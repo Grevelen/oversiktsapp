@@ -2,10 +2,13 @@
   "expo": {
     "name": "Overs",
     "slug": "overs",
-    "version": "0.1.1",
+    "version": "0.2.0",
     "icon": "./assets/images/icon.png",
     "orientation": "portrait",
-    "scheme": "overs",
+    "scheme": [
+      "overs",
+      "com.googleusercontent.apps.224584201639-eggotq5l6bl8cengt8v7stamfhgmh1rh"
+    ],
     "userInterfaceStyle": "light",
     "plugins": [
       "expo-router",
