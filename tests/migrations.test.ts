@@ -1,0 +1,98 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  DATA_VERSION,
+  countAppDataItems,
+  migrateAppData,
+  parseStoredAppData,
+} from "../src/domain/migrations";
+
+describe("migrations", () => {
+  it("normalizes empty or malformed input to a clean seed structure", () => {
+    const result = migrateAppData(null);
+    assert.equal(result.dataVersion, DATA_VERSION);
+    assert.deepEqual(result.incomes, []);
+    assert.deepEqual(result.expenses, []);
+    assert.deepEqual(result.insurance, []);
+    assert.deepEqual(result.subscriptions, []);
+    assert.deepEqual(result.goals, []);
+    assert.equal(result.onboardingComplete, false);
+  });
+
+  it("backfills registeredAmount, registeredPeriod, and insuredValueUnit", () => {
+    const migrated = migrateAppData({
+      incomes: [{ id: "in1", name: "Lønn", category: "Lønn", monthly: 45000 }],
+      insurance: [
+        {
+          id: "i1",
+          type: "Bilforsikring",
+          provider: "If",
+          monthly: 800,
+          coverage: "Kasko",
+          renewal: "01.06.2027",
+        },
+      ],
+      dismissedInsights: [
+        "negative-123",
+        "negative-456",
+        "buffer-new",
+        "surplus-999",
+      ],
+      skippedSetup: ["income", "invalid-step"],
+    });
+
+    assert.equal(migrated.incomes[0].registeredAmount, 45000);
+    assert.equal(migrated.incomes[0].registeredPeriod, "month");
+    assert.equal(migrated.insurance[0].insuredValueUnit, "kr");
+    assert.equal(migrated.onboardingComplete, true);
+    assert.deepEqual(migrated.dismissedInsights, [
+      "negative-budget",
+      "buffer-missing",
+      "budget-surplus",
+    ]);
+    assert.deepEqual(migrated.skippedSetup, ["income"]);
+  });
+
+  it("counts all five entity collections including insurance", () => {
+    const data = migrateAppData({
+      incomes: [{ id: "1", name: "Lønn", category: "Lønn", monthly: 30000 }],
+      expenses: [{ id: "2", name: "Husleie", category: "Bolig", monthly: 12000 }],
+      insurance: [
+        {
+          id: "3",
+          type: "Innbo",
+          provider: "Tryg",
+          monthly: 200,
+          coverage: "",
+          renewal: "",
+        },
+      ],
+      subscriptions: [
+        {
+          id: "4",
+          name: "Spotify",
+          category: "Musikk",
+          monthly: 129,
+          renewal: "",
+        },
+      ],
+      goals: [
+        {
+          id: "5",
+          name: "Buffer",
+          category: "Buffer",
+          monthly: 2000,
+          saved: 10000,
+          target: 50000,
+          targetDate: "",
+        },
+      ],
+    });
+    assert.equal(countAppDataItems(data), 5);
+  });
+
+  it("returns null when stored JSON is invalid", () => {
+    assert.equal(parseStoredAppData("{invalid json"), null);
+    assert.ok(parseStoredAppData("{}"));
+  });
+});

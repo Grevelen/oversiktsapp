@@ -1,0 +1,18 @@
+export const C = {
+  bg: "#EEE7D6",
+  white: "#FFF",
+  surface: "#F8F3E8",
+  surfaceStrong: "#F3ECDE",
+  ink: "#13231E",
+  sub: "#66716C",
+  muted: "#8A918E",
+  green: "#0C624E",
+  dark: "#173D32",
+  pale: "#DDF3E9",
+  icon: "#DCEAE4",
+  line: "#C8BEAC",
+  red: "#A8453C",
+  redPale: "#FBEAE8",
+  amber: "#95610F",
+  amberPale: "#FFF3D7",
+} as const;

@@ -1,5 +1,13 @@
-import { StyleSheet } from "react-native";
-import { C } from "./model";
+﻿import { StyleSheet, type ImageStyle } from "react-native";
+import { C } from "./colors";
+
+const absoluteFill = {
+  position: "absolute",
+  top: 0,
+  right: 0,
+  bottom: 0,
+  left: 0,
+} as const;
 
 export const S = StyleSheet.create({
   safe: { flex: 1, backgroundColor: C.bg },
@@ -71,7 +79,7 @@ export const S = StyleSheet.create({
     marginBottom: 12,
   },
   insightsToggleLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
-  insightsToggleText: { color: C.ink, fontSize: 14, fontWeight: "850" },
+  insightsToggleText: { color: C.ink, fontSize: 14, fontWeight: "800" },
   pitch: {
     backgroundColor: C.pale,
     borderWidth: 1.25,
@@ -102,15 +110,15 @@ export const S = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 1,
   },
-  pitchTitle: { color: C.dark, fontSize: 17, fontWeight: "850", marginTop: 3 },
+  pitchTitle: { color: C.dark, fontSize: 17, fontWeight: "800", marginTop: 3 },
   pitchTitleLight: {
     color: C.white,
     fontSize: 22,
-    fontWeight: "850",
+    fontWeight: "800",
     marginTop: 5,
   },
   small: { color: "#51766B", fontSize: 12, lineHeight: 18, marginTop: 3 },
-  link: { color: C.green, fontWeight: "850", fontSize: 12, marginTop: 9 },
+  link: { color: C.green, fontWeight: "800", fontSize: 12, marginTop: 9 },
   section: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -169,7 +177,7 @@ export const S = StyleSheet.create({
   summaryAmount: {
     color: C.white,
     fontSize: 29,
-    fontWeight: "850",
+    fontWeight: "800",
     marginTop: 5,
   },
   summaryText: { color: "#B9CEC7", fontSize: 12, marginTop: 8 },
@@ -182,9 +190,9 @@ export const S = StyleSheet.create({
     marginBottom: 11,
   },
   cardTop: { flexDirection: "row", alignItems: "center", gap: 12 },
-  cardTitle: { color: C.ink, fontSize: 15, fontWeight: "750", flexShrink: 1 },
+  cardTitle: { color: C.ink, fontSize: 15, fontWeight: "700", flexShrink: 1 },
   cardSub: { color: C.sub, fontSize: 12, marginTop: 3 },
-  sourceTag: { color: C.green, fontSize: 10, fontWeight: "750", marginTop: 7 },
+  sourceTag: { color: C.green, fontSize: 10, fontWeight: "700", marginTop: 7 },
   detail: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -217,7 +225,7 @@ export const S = StyleSheet.create({
   },
   groupTitle: {
     fontSize: 17,
-    fontWeight: "850",
+    fontWeight: "800",
     color: C.ink,
     marginTop: 10,
     marginBottom: 8,
@@ -231,9 +239,9 @@ export const S = StyleSheet.create({
     marginBottom: 13,
   },
   goalImage: { height: 175, justifyContent: "flex-end" },
-  goalImageInner: { borderTopLeftRadius: 20, borderTopRightRadius: 20 },
+  goalImageInner: { borderTopLeftRadius: 20, borderTopRightRadius: 20 } as ImageStyle,
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...absoluteFill,
     backgroundColor: "rgba(10,25,20,.42)",
   },
   goalText: { padding: 17 },
@@ -247,7 +255,7 @@ export const S = StyleSheet.create({
   },
   trashFloat: { position: "absolute", right: 12, top: 12 },
   goalBody: { padding: 17 },
-  goalAmount: { fontSize: 22, fontWeight: "850", color: C.dark },
+  goalAmount: { fontSize: 22, fontWeight: "800", color: C.dark },
   goalTarget: { fontSize: 12, color: C.muted },
   track: {
     height: 9,
@@ -277,7 +285,7 @@ export const S = StyleSheet.create({
     paddingVertical: 10,
     marginTop: 5,
   },
-  primaryText: { color: C.white, fontWeight: "850" },
+  primaryText: { color: C.white, fontWeight: "800" },
   everyAmount: {
     color: C.white,
     fontSize: 18,
@@ -300,7 +308,7 @@ export const S = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  summaryLabel: { color: C.sub, fontSize: 12, fontWeight: "750" },
+  summaryLabel: { color: C.sub, fontSize: 12, fontWeight: "700" },
   summaryValue: { color: C.ink, fontSize: 20, fontWeight: "900" },
   collapseButton: {
     alignSelf: "center",
@@ -349,7 +357,7 @@ export const S = StyleSheet.create({
   },
   formLabel: {
     fontSize: 13,
-    fontWeight: "850",
+    fontWeight: "800",
     color: C.ink,
     marginBottom: 8,
     marginTop: 8,
@@ -376,7 +384,7 @@ export const S = StyleSheet.create({
   noteText: { color: C.amber, fontSize: 11, lineHeight: 17, flex: 1 },
   modalWrap: { flex: 1, justifyContent: "flex-end" },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...absoluteFill,
     backgroundColor: "rgba(13,30,24,.35)",
   },
   modal: {
@@ -392,9 +400,9 @@ export const S = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: 14,
   },
-  modalTitle: { fontSize: 21, fontWeight: "850", color: C.ink },
+  modalTitle: { fontSize: 21, fontWeight: "800", color: C.ink },
   aboutBrand: { flexDirection: "row", alignItems: "center", gap: 11 },
-  aboutBrandLogo: { width: 38, height: 38, borderRadius: 10 },
+  aboutBrandLogo: { width: 38, height: 38, borderRadius: 10 } as ImageStyle,
   aboutBrandTitle: { color: C.ink, fontSize: 26, fontWeight: "900" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 12 },
   chip: {
@@ -497,7 +505,7 @@ export const S = StyleSheet.create({
     alignItems: "flex-end",
     paddingRight: 18,
   },
-  swipeActionText: { color: C.white, fontWeight: "850" },
+  swipeActionText: { color: C.white, fontWeight: "800" },
   moreButton: {
     backgroundColor: C.icon,
     borderRadius: 13,
@@ -505,7 +513,7 @@ export const S = StyleSheet.create({
     alignItems: "center",
     marginBottom: 10,
   },
-  moreButtonText: { color: C.green, fontWeight: "850" },
+  moreButtonText: { color: C.green, fontWeight: "800" },
   suggestionWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -561,7 +569,7 @@ export const S = StyleSheet.create({
     justifyContent: "center",
     gap: 4,
   },
-  topAddText: { color: C.white, fontWeight: "850" },
+  topAddText: { color: C.white, fontWeight: "800" },
   monthCard: {
     backgroundColor: C.white,
     borderWidth: 1.25,
@@ -578,7 +586,7 @@ export const S = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: C.line,
   },
-  monthValue: { color: C.ink, fontSize: 16, fontWeight: "850", marginTop: 2 },
+  monthValue: { color: C.ink, fontSize: 16, fontWeight: "800", marginTop: 2 },
   insuranceModalRoot: {
     flex: 1,
     alignItems: "center",
@@ -587,7 +595,7 @@ export const S = StyleSheet.create({
     paddingVertical: 50,
   },
   insuranceModalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...absoluteFill,
     backgroundColor: "rgba(13,30,24,.48)",
   },
   insuranceModalCard: {
@@ -639,7 +647,7 @@ export const S = StyleSheet.create({
   budgetHeroValue: {
     color: C.white,
     fontSize: 29,
-    fontWeight: "850",
+    fontWeight: "800",
     marginTop: 5,
   },
   budgetInfoButton: {
@@ -659,7 +667,7 @@ export const S = StyleSheet.create({
     paddingHorizontal: 22,
   },
   moneyInfoBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...absoluteFill,
     backgroundColor: "rgba(19,35,30,.42)",
   },
   moneyInfoCard: {
@@ -684,10 +692,10 @@ export const S = StyleSheet.create({
   moneyInfoFormula: { borderRadius: 17, backgroundColor: C.pale, padding: 14, gap: 9, marginBottom: 12 },
   moneyInfoFormulaRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   moneyInfoFormulaLabel: { color: C.sub, fontSize: 12, fontWeight: "700" },
-  moneyInfoFormulaValue: { color: C.ink, fontSize: 12, fontWeight: "850" },
+  moneyInfoFormulaValue: { color: C.ink, fontSize: 12, fontWeight: "800" },
   moneyInfoDivider: { height: 1, backgroundColor: C.line, marginVertical: 2 },
   moneyInfoResultLabel: { color: C.ink, fontSize: 13, fontWeight: "900" },
-  moneyInfoResultValue: { color: C.green, fontSize: 15, fontWeight: "950" },
+  moneyInfoResultValue: { color: C.green, fontSize: 15, fontWeight: "900" },
   moneyInfoNote: { color: C.muted, fontSize: 11, lineHeight: 17, marginBottom: 10 },
   addSection: { marginTop: 7, marginBottom: 4 },
   editMini: {
@@ -744,7 +752,7 @@ export const S = StyleSheet.create({
   expenseSelectedTitle: {
     color: C.ink,
     fontSize: 20,
-    fontWeight: "850",
+    fontWeight: "800",
     marginBottom: 10,
   },
   expenseOptionList: {
@@ -776,7 +784,7 @@ export const S = StyleSheet.create({
   mortgageTotal: {
     color: C.ink,
     fontSize: 13,
-    fontWeight: "850",
+    fontWeight: "800",
     textAlign: "right",
     marginTop: -2,
     marginBottom: 4,
@@ -809,7 +817,7 @@ export const S = StyleSheet.create({
   monthMetricValue: {
     color: C.ink,
     fontSize: 20,
-    fontWeight: "850",
+    fontWeight: "800",
     marginTop: 3,
   },
   insProviderRow: {
@@ -833,13 +841,13 @@ export const S = StyleSheet.create({
   },
   insEyebrow: {
     fontSize: 9,
-    fontWeight: "850",
+    fontWeight: "800",
     letterSpacing: 1.2,
     color: C.green,
   },
   insProvider: {
     fontSize: 17,
-    fontWeight: "850",
+    fontWeight: "800",
     color: C.ink,
     marginTop: 2,
     flexShrink: 1,
@@ -853,8 +861,8 @@ export const S = StyleSheet.create({
     alignItems: "flex-end",
     justifyContent: "space-between",
   },
-  insPrice: { color: C.white, fontSize: 28, fontWeight: "850", marginTop: 4 },
-  insPriceUnit: { fontSize: 13, fontWeight: "650" },
+  insPrice: { color: C.white, fontSize: 28, fontWeight: "800", marginTop: 4 },
+  insPriceUnit: { fontSize: 13, fontWeight: "600" },
   insAnnual: { alignItems: "flex-end" },
   insAnnualLabel: { color: "#B9CEC6", fontSize: 10 },
   insAnnualValue: {
@@ -903,7 +911,7 @@ export const S = StyleSheet.create({
     paddingVertical: 7,
     marginBottom: 14,
   },
-  insBudgetTagText: { color: C.green, fontSize: 11, fontWeight: "850" },
+  insBudgetTagText: { color: C.green, fontSize: 11, fontWeight: "800" },
   budgetHeroDetail: { color: "#B9CEC7", fontSize: 12, marginTop: 7 },
   extraToggle: {
     marginTop: 14,
@@ -925,7 +933,7 @@ export const S = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  extraToggleText: { flex: 1, color: C.green, fontSize: 12, fontWeight: "850" },
+  extraToggleText: { flex: 1, color: C.green, fontSize: 12, fontWeight: "800" },
   showInsights: {
     flexDirection: "row",
     alignItems: "center",
@@ -935,7 +943,7 @@ export const S = StyleSheet.create({
     marginTop: -5,
     marginBottom: 8,
   },
-  showInsightsText: { color: C.green, fontSize: 12, fontWeight: "850" },
+  showInsightsText: { color: C.green, fontSize: 12, fontWeight: "800" },
   insightList: { gap: 8, marginBottom: 12 },
   insightRow: {
     backgroundColor: C.surface,
@@ -966,7 +974,7 @@ export const S = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 8,
   },
-  reviewedButtonText: { color: C.green, fontSize: 11, fontWeight: "850" },
+  reviewedButtonText: { color: C.green, fontSize: 11, fontWeight: "800" },
   editButtonBorder: { backgroundColor: C.pale },
   accountIdentity: {
     flexDirection: "row",
@@ -1003,7 +1011,7 @@ export const S = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 7,
   },
-  groupActionText: { color: C.green, fontSize: 9.5, fontWeight: "850" },
+  groupActionText: { color: C.green, fontSize: 9.5, fontWeight: "800" },
   groupActionDelete: { backgroundColor: C.redPale },
   groupActionDeleteText: { color: C.red },
   groupCardKicker: {
@@ -1057,7 +1065,7 @@ export const S = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 7,
   },
-  cloudStatusText: { color: C.green, fontSize: 11, fontWeight: "750" },
+  cloudStatusText: { color: C.green, fontSize: 11, fontWeight: "700" },
   inviteCodeCard: {
     borderRadius: 13,
     backgroundColor: C.pale,
@@ -1065,8 +1073,8 @@ export const S = StyleSheet.create({
     paddingVertical: 11,
     gap: 3,
   },
-  inviteCodeLabel: { color: C.sub, fontSize: 9, fontWeight: "850", letterSpacing: 0.8 },
-  inviteCodeValue: { color: C.ink, fontSize: 24, fontWeight: "950", letterSpacing: 2 },
+  inviteCodeLabel: { color: C.sub, fontSize: 9, fontWeight: "800", letterSpacing: 0.8 },
+  inviteCodeValue: { color: C.ink, fontSize: 24, fontWeight: "900", letterSpacing: 2 },
   joinGroupCard: {
     marginTop: 14,
     borderTopWidth: 1,
@@ -1108,7 +1116,7 @@ export const S = StyleSheet.create({
     paddingVertical: 5,
     paddingHorizontal: 3,
   },
-  rowDoneText: { color: C.green, fontSize: 10, fontWeight: "850" },
+  rowDoneText: { color: C.green, fontSize: 10, fontWeight: "800" },
   insightComplete: {
     backgroundColor: C.surface,
     borderWidth: 1,
@@ -1143,7 +1151,7 @@ export const S = StyleSheet.create({
     paddingVertical: 10,
     marginBottom: 8,
   },
-  revisitText: { color: C.green, fontSize: 11, fontWeight: "850" },
+  revisitText: { color: C.green, fontSize: 11, fontWeight: "800" },
   insightLinkRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1228,7 +1236,7 @@ export const S = StyleSheet.create({
     borderColor: C.line,
     backgroundColor: C.surface,
   },
-  skipIntroductionText: { color: C.green, fontSize: 12, fontWeight: "850" },
+  skipIntroductionText: { color: C.green, fontSize: 12, fontWeight: "800" },
   skipConfirmRoot: {
     flex: 1,
     justifyContent: "center",
@@ -1236,7 +1244,7 @@ export const S = StyleSheet.create({
     paddingHorizontal: 24,
   },
   skipConfirmBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...absoluteFill,
     backgroundColor: "rgba(19,35,30,.38)",
   },
   skipConfirmCard: {
@@ -1279,7 +1287,7 @@ export const S = StyleSheet.create({
   },
   skipConfirmPrimary: { width: "100%", minHeight: 50, justifyContent: "center" },
   skipConfirmSecondary: { paddingVertical: 13, paddingHorizontal: 14, marginTop: 3 },
-  skipConfirmSecondaryText: { color: C.green, fontSize: 12, fontWeight: "850" },
+  skipConfirmSecondaryText: { color: C.green, fontSize: 12, fontWeight: "800" },
   skipSetupButton: {
     alignSelf: "flex-start",
     marginLeft: 45,
@@ -1319,7 +1327,7 @@ export const S = StyleSheet.create({
     paddingLeft: 4,
     paddingRight: 14,
   },
-  insEditActionText: { color: C.green, fontSize: 13, fontWeight: "850" },
+  insEditActionText: { color: C.green, fontSize: 13, fontWeight: "800" },
   insDeleteAction: {
     width: 44,
     height: 44,
@@ -1335,7 +1343,7 @@ export const S = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 2,
   },
-  insightOpenActionText: { color: C.green, fontSize: 12, fontWeight: "850" },
+  insightOpenActionText: { color: C.green, fontSize: 12, fontWeight: "800" },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   headerCloudStatus: {
     width: 42,
@@ -1353,7 +1361,7 @@ export const S = StyleSheet.create({
     paddingHorizontal: 22,
   },
   cloudInfoBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...absoluteFill,
     backgroundColor: "rgba(19,35,30,.42)",
   },
   cloudInfoCard: {
@@ -1480,7 +1488,7 @@ export const S = StyleSheet.create({
     color: C.ink,
     fontSize: 11,
     lineHeight: 17,
-    fontWeight: "750",
+    fontWeight: "700",
   },
   surplusDoneButton: {
     flex: 1,
@@ -1510,7 +1518,7 @@ export const S = StyleSheet.create({
     paddingVertical: 4,
   },
   insightReason: { color: C.muted, fontSize: 10, lineHeight: 15, marginTop: 7 },
-  surplusDoneButtonText: { color: C.white, fontSize: 11, fontWeight: "850" },
+  surplusDoneButtonText: { color: C.white, fontSize: 11, fontWeight: "800" },
   aboutRoot: { flex: 1, justifyContent: "flex-end" },
   aboutSheet: {
     maxHeight: "82%",
@@ -1549,7 +1557,7 @@ export const S = StyleSheet.create({
     color: C.green,
     fontSize: 11,
     lineHeight: 17,
-    fontWeight: "850",
+    fontWeight: "800",
   },
   aboutPrivacyLinkText: { color: C.muted, fontSize: 9, marginTop: 2 },
   aboutReset: {
@@ -1562,7 +1570,7 @@ export const S = StyleSheet.create({
     gap: 7,
     marginTop: 4,
   },
-  aboutResetText: { color: C.red, fontSize: 12, fontWeight: "850" },
+  aboutResetText: { color: C.red, fontSize: 12, fontWeight: "800" },
   brandTitle: { flexDirection: "row", alignItems: "center", gap: 10 },
   headerLogo: { width: 24, height: 24, borderRadius: 6 },
   formScroll: { paddingBottom: 86 },
@@ -1582,9 +1590,9 @@ export const S = StyleSheet.create({
     shadowRadius: 10,
     elevation: 10,
   },
-  floatingSaveText: { color: C.white, fontSize: 13, fontWeight: "850" },
-  goalMonthly: { fontSize: 20, fontWeight: "850", color: C.dark },
-  goalSaved: { fontSize: 14, fontWeight: "750", color: C.sub, marginTop: 4 },
+  floatingSaveText: { color: C.white, fontSize: 13, fontWeight: "800" },
+  goalMonthly: { fontSize: 20, fontWeight: "800", color: C.dark },
+  goalSaved: { fontSize: 14, fontWeight: "700", color: C.sub, marginTop: 4 },
   insNoteText: { color: C.ink, fontSize: 12, lineHeight: 18 },
   sortRow: {
     flexDirection: "row",
@@ -1603,7 +1611,7 @@ export const S = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 7,
   },
-  sortButtonText: { color: C.green, fontSize: 11, fontWeight: "850" },
+  sortButtonText: { color: C.green, fontSize: 11, fontWeight: "800" },
   budgetDetailCard: {
     width: "100%",
     borderWidth: 1.25,
@@ -1634,7 +1642,7 @@ export const S = StyleSheet.create({
     gap: 2,
     opacity: 0.78,
   },
-  periodToggleText: { color: C.white, fontSize: 9, fontWeight: "750" },
+  periodToggleText: { color: C.white, fontSize: 9, fontWeight: "700" },
   summaryLabelRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   budgetGroup: { marginBottom: 15 },
   budgetGroupHead: {
@@ -1648,10 +1656,10 @@ export const S = StyleSheet.create({
     borderBottomColor: C.line,
   },
   budgetGroupTitle: { fontSize: 13, fontWeight: "900", color: C.ink },
-  budgetGroupTotal: { fontSize: 11, fontWeight: "850", color: C.green },
+  budgetGroupTotal: { fontSize: 11, fontWeight: "800", color: C.green },
   sortModalRoot: { flex: 1, justifyContent: "flex-end" },
   sortBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...absoluteFill,
     backgroundColor: "rgba(19,35,30,.28)",
   },
   sortSheet: {
@@ -1681,7 +1689,7 @@ export const S = StyleSheet.create({
     borderColor: C.line,
   },
   sortOptionOn: { backgroundColor: C.pale, borderColor: C.green },
-  sortOptionText: { fontSize: 13, fontWeight: "750", color: C.ink },
+  sortOptionText: { fontSize: 13, fontWeight: "700", color: C.ink },
   sortOptionTextOn: { color: C.green, fontWeight: "900" },
   globalPeriodRow: {
     paddingHorizontal: 22,
@@ -1722,10 +1730,10 @@ export const S = StyleSheet.create({
   },
   inlinePeriodText: {
     fontSize: 11,
-    fontWeight: "750",
+    fontWeight: "700",
     color: "rgba(255,255,255,.52)",
   },
-  inlinePeriodActive: { color: "#FFFFFF", fontWeight: "950" },
+  inlinePeriodActive: { color: "#FFFFFF", fontWeight: "900" },
   inlinePeriodSlash: {
     fontSize: 11,
     fontWeight: "700",
@@ -1735,5 +1743,9 @@ export const S = StyleSheet.create({
     fontSize: 11,
     fontWeight: "800",
     color: "rgba(255,255,255,.76)",
+  },
+  textArea: {
+    minHeight: 88,
+    paddingTop: 12,
   },
 });
