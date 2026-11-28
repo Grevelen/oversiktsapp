@@ -3,8 +3,8 @@ import { Modal, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { Icon, SortMode } from "../domain/types";
 import {
-  NORWEGIAN_MONTHS_SHORT,
   formatMonthLabel,
+  getMonthsShort,
   kr,
   normalizeSearchText,
   shiftMonthKey,
@@ -12,10 +12,52 @@ import {
 } from "../domain/formatters";
 import { isPlaceholderCategory } from "../domain/categoryMatcher";
 import { SORT_OPTIONS } from "../domain/catalogs";
+import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 
 export type TextSuggestion = { group: string; label: string };
+
+export function SheetHandle() {
+  return <View style={S.sheetHandle} />;
+}
+
+export function EmptyState({
+  icon,
+  title,
+  subtitle,
+  actionLabel,
+  onAction,
+}: {
+  icon: Icon;
+  title: string;
+  subtitle: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <View style={S.emptyStateCard}>
+      <View style={S.emptyStateIcon}>
+        <Ionicons name={icon} size={24} color={C.green} />
+      </View>
+      <Text style={S.emptyStateTitle}>{title}</Text>
+      <Text style={S.emptyStateSub}>{subtitle}</Text>
+      {actionLabel && onAction ? (
+        <Pressable
+          onPress={onAction}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            S.emptyStateAction,
+            pressed && S.pressedSoft,
+          ]}
+        >
+          <Ionicons name="add" size={18} color={C.white} />
+          <Text style={S.emptyStateActionText}>{actionLabel}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
 
 export function TextSuggestions({
   query,
@@ -26,8 +68,9 @@ export function TextSuggestions({
   groups: [string, string[]][];
   onSelect: (suggestion: TextSuggestion) => void;
 }) {
+  const { trCat } = useI18n();
   const normalizedQuery = normalizeSearchText(query);
-  if (normalizedQuery.length < 2) return null;
+  if (normalizedQuery.length < 1) return null;
 
   const seen = new Set<string>();
   const matches = groups
@@ -35,11 +78,11 @@ export function TextSuggestions({
     .filter(({ group, label }) => {
       if (isPlaceholderCategory(label)) return false;
       const normLabel = normalizeSearchText(label);
-      if (normLabel === normalizedQuery) return false;
-      const matchesQuery = `${normalizeSearchText(group)} ${normLabel}`.includes(
-        normalizedQuery,
-      );
-      if (!matchesQuery) return false;
+      const normTranslated = normalizeSearchText(trCat(label));
+      if (normLabel === normalizedQuery || normTranslated === normalizedQuery)
+        return false;
+      const haystack = `${normalizeSearchText(group)} ${normalizeSearchText(trCat(group))} ${normLabel} ${normTranslated}`;
+      if (!haystack.includes(normalizedQuery)) return false;
       const key = `${group}-${normLabel}`;
       if (seen.has(key)) return false;
       seen.add(key);
@@ -55,9 +98,12 @@ export function TextSuggestions({
         <Pressable
           key={`${suggestion.group}-${suggestion.label}`}
           onPress={() => onSelect(suggestion)}
-          style={S.suggestionChip}
+          style={({ pressed }) => [
+            S.suggestionChip,
+            pressed && S.pressedSubtle,
+          ]}
         >
-          <Text style={S.suggestionText}>{suggestion.label}</Text>
+          <Text style={S.suggestionText}>{trCat(suggestion.label)}</Text>
         </Pressable>
       ))}
     </View>
@@ -71,6 +117,8 @@ export function PeriodControl({
   annual: boolean;
   toggle: () => void;
 }) {
+  const { tr } = useI18n();
+
   return (
     <Pressable
       onPress={(e) => {
@@ -79,19 +127,25 @@ export function PeriodControl({
       }}
       hitSlop={{ top: 12, bottom: 12, left: 10, right: 14 }}
       accessibilityRole="button"
-      accessibilityLabel="Bytt mellom måned og år"
-      accessibilityHint="Bytter visning mellom måned og år"
+      accessibilityLabel={tr(
+        "Bytt mellom måned og år",
+        "Switch between month and year",
+      )}
+      accessibilityHint={tr(
+        "Bytter visning mellom måned og år",
+        "Toggles display between monthly and annual totals",
+      )}
       style={({ pressed }) => [
         S.inlinePeriod,
         pressed && S.inlinePeriodPressed,
       ]}
     >
       <Text style={[S.inlinePeriodText, !annual && S.inlinePeriodActive]}>
-        mnd
+        {tr("mnd", "mo")}
       </Text>
       <Text style={S.inlinePeriodSlash}>/</Text>
       <Text style={[S.inlinePeriodText, annual && S.inlinePeriodActive]}>
-        år
+        {tr("år", "yr")}
       </Text>
     </Pressable>
   );
@@ -101,11 +155,14 @@ export function SortControl({
   value,
   setValue,
   showPersonSort = false,
+  kind = "cost",
 }: {
   value: SortMode;
   setValue: (v: SortMode) => void;
   showPersonSort?: boolean;
+  kind?: "cost" | "amount";
 }) {
+  const { tr, trSort } = useI18n();
   const [open, setOpen] = useState(false);
   const options = showPersonSort
     ? SORT_OPTIONS
@@ -117,11 +174,11 @@ export function SortControl({
         <Pressable
           onPress={() => setOpen(true)}
           accessibilityRole="button"
-          accessibilityLabel="Sorter"
-          style={S.sortButton}
+          accessibilityLabel={tr("Sorter", "Sort")}
+          style={({ pressed }) => [S.sortButton, pressed && S.pressedSoft]}
         >
           <Ionicons name="funnel-outline" size={16} color={C.green} />
-          <Text style={S.sortButtonText}>Sorter</Text>
+          <Text style={S.sortButtonText}>{tr("Sorter", "Sort")}</Text>
         </Pressable>
       </View>
       <Modal
@@ -134,9 +191,18 @@ export function SortControl({
         <View style={S.sortModalRoot}>
           <Pressable style={S.sortBackdrop} onPress={() => setOpen(false)} />
           <View style={S.sortSheet}>
+            <SheetHandle />
             <View style={S.sortSheetHead}>
-              <Text style={S.sortSheetTitle}>Sorter</Text>
-              <Pressable onPress={() => setOpen(false)} style={S.closeCircle}>
+              <Text style={S.sortSheetTitle}>{tr("Sorter", "Sort")}</Text>
+              <Pressable
+                onPress={() => setOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel={tr("Lukk", "Close")}
+                style={({ pressed }) => [
+                  S.closeCircle,
+                  pressed && S.pressedSoft,
+                ]}
+              >
                 <Ionicons name="close" size={21} color={C.ink} />
               </Pressable>
             </View>
@@ -147,7 +213,11 @@ export function SortControl({
                   setValue(option.value);
                   setOpen(false);
                 }}
-                style={[S.sortOption, value === option.value && S.sortOptionOn]}
+                style={({ pressed }) => [
+                  S.sortOption,
+                  value === option.value && S.sortOptionOn,
+                  pressed && S.pressedSubtle,
+                ]}
               >
                 <Text
                   style={[
@@ -155,7 +225,7 @@ export function SortControl({
                     value === option.value && S.sortOptionTextOn,
                   ]}
                 >
-                  {option.label}
+                  {trSort(option.value, kind)}
                 </Text>
                 {value === option.value ? (
                   <Ionicons name="checkmark" size={19} color={C.green} />
@@ -173,20 +243,51 @@ export function MonthMetric({
   icon,
   label,
   value,
+  onPress,
 }: {
   icon: Icon;
   label: string;
   value: string;
+  onPress?: () => void;
 }) {
-  return (
-    <View style={S.monthMetric}>
-      <View style={S.monthMetricIcon}>
-        <Ionicons name={icon} size={19} color={C.green} />
+  const inner = (
+    <>
+      <View style={S.monthMetricTop}>
+        <View style={S.monthMetricIcon}>
+          <Ionicons name={icon} size={19} color={C.green} />
+        </View>
+        {onPress ? (
+          <Ionicons name="chevron-forward" size={15} color={C.muted} />
+        ) : null}
       </View>
-      <Text style={S.monthMetricLabel}>{label}</Text>
-      <Text style={S.monthMetricValue}>{value}</Text>
-    </View>
+      <Text numberOfLines={1} style={S.monthMetricLabel}>
+        {label}
+      </Text>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.75}
+        style={S.monthMetricValue}
+      >
+        {value}
+      </Text>
+    </>
   );
+
+  if (onPress) {
+    return (
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value}`}
+        style={({ pressed }) => [S.monthMetric, pressed && S.pressedSoft]}
+      >
+        {inner}
+      </Pressable>
+    );
+  }
+
+  return <View style={S.monthMetric}>{inner}</View>;
 }
 
 export function Section({
@@ -202,7 +303,11 @@ export function Section({
     <View style={S.section}>
       <Text style={S.sectionTitle}>{title}</Text>
       {action ? (
-        <Pressable onPress={onPress} style={S.add}>
+        <Pressable
+          onPress={onPress}
+          accessibilityRole="button"
+          style={({ pressed }) => [S.add, pressed && S.pressedSoft]}
+        >
           <Ionicons name="add" size={18} color={C.green} />
           <Text style={S.addText}>{action}</Text>
         </Pressable>
@@ -231,7 +336,14 @@ export function Summary({
         <Text style={S.kicker}>{kicker}</Text>
         <PeriodControl annual={annual} toggle={togglePeriod} />
       </View>
-      <Text style={S.summaryAmount}>{displayAmount}</Text>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.72}
+        style={S.summaryAmount}
+      >
+        {displayAmount}
+      </Text>
       <Text style={S.summaryText}>{detail}</Text>
     </View>
   );
@@ -247,12 +359,13 @@ export function FactRow({ label, value }: { label: string; value: string }) {
 }
 
 export function Trash({ onPress }: { onPress: () => void }) {
+  const { tr } = useI18n();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel="Slett"
-      style={S.trash}
+      accessibilityLabel={tr("Slett", "Delete")}
+      style={({ pressed }) => [S.trash, pressed && S.pressedSoft]}
     >
       <Ionicons name="trash-outline" size={18} color={C.red} />
     </Pressable>
@@ -272,8 +385,17 @@ export function Progress({ val }: { val: number }) {
 export function Stat({ label, value }: { label: string; value: string }) {
   return (
     <View style={S.flex}>
-      <Text style={S.statLabel}>{label}</Text>
-      <Text style={S.statValue}>{value}</Text>
+      <Text numberOfLines={1} style={S.statLabel}>
+        {label}
+      </Text>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.72}
+        style={S.statValue}
+      >
+        {value}
+      </Text>
     </View>
   );
 }
@@ -287,6 +409,7 @@ export function MonthNavigator({
   onChange: (nextMonthKey: string) => void;
   annual: boolean;
 }) {
+  const { tr, locale } = useI18n();
   const [pickerOpen, setPickerOpen] = useState(false);
   const currentMonthKey = toMonthKey();
   const currentYear = currentMonthKey.slice(0, 4);
@@ -303,6 +426,8 @@ export function MonthNavigator({
     setPickerOpen(true);
   };
 
+  const shortMonths = getMonthsShort(locale);
+
   return (
     <>
       <View style={S.monthNav}>
@@ -310,7 +435,11 @@ export function MonthNavigator({
           onPress={() => onChange(shiftMonthKey(monthKey, annual ? -12 : -1))}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={annual ? "Forrige år" : "Forrige måned"}
+          accessibilityLabel={
+            annual
+              ? tr("Forrige år", "Previous year")
+              : tr("Forrige måned", "Previous month")
+          }
           style={({ pressed }) => [
             S.monthNavBtn,
             pressed && S.monthNavBtnPressed,
@@ -323,7 +452,11 @@ export function MonthNavigator({
           onPress={openPicker}
           hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
           accessibilityRole="button"
-          accessibilityLabel={annual ? "Velg år" : "Velg måned og år"}
+          accessibilityLabel={
+            annual
+              ? tr("Velg år", "Choose year")
+              : tr("Velg måned og år", "Choose month and year")
+          }
           style={({ pressed }) => [
             S.monthNavCenter,
             !isCurrent && S.monthNavCenterShifted,
@@ -331,7 +464,7 @@ export function MonthNavigator({
           ]}
         >
           <Text style={[S.monthNavText, !isCurrent && S.monthNavTextShifted]}>
-            {annual ? selectedYear : formatMonthLabel(monthKey)}
+            {annual ? selectedYear : formatMonthLabel(monthKey, locale)}
           </Text>
           <Ionicons
             name="chevron-down"
@@ -344,7 +477,11 @@ export function MonthNavigator({
           onPress={() => onChange(shiftMonthKey(monthKey, annual ? 12 : 1))}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={annual ? "Neste år" : "Neste måned"}
+          accessibilityLabel={
+            annual
+              ? tr("Neste år", "Next year")
+              : tr("Neste måned", "Next month")
+          }
           style={({ pressed }) => [
             S.monthNavBtn,
             pressed && S.monthNavBtnPressed,
@@ -367,15 +504,21 @@ export function MonthNavigator({
             onPress={() => setPickerOpen(false)}
           />
           <View style={S.sortSheet}>
+            <SheetHandle />
             <View style={S.sortSheetHead}>
               <Text style={S.sortSheetTitle}>
-                {annual ? "Velg år" : "Velg måned"}
+                {annual
+                  ? tr("Velg år", "Choose year")
+                  : tr("Velg måned", "Choose month")}
               </Text>
               <Pressable
                 onPress={() => setPickerOpen(false)}
                 accessibilityRole="button"
-                accessibilityLabel="Lukk"
-                style={S.closeCircle}
+                accessibilityLabel={tr("Lukk", "Close")}
+                style={({ pressed }) => [
+                  S.closeCircle,
+                  pressed && S.pressedSoft,
+                ]}
               >
                 <Ionicons name="close" size={21} color={C.ink} />
               </Pressable>
@@ -387,8 +530,11 @@ export function MonthNavigator({
                   <Pressable
                     onPress={() => setPickerYear((y) => y - 1)}
                     accessibilityRole="button"
-                    accessibilityLabel="Forrige år"
-                    style={S.monthPickerYearBtn}
+                    accessibilityLabel={tr("Forrige år", "Previous year")}
+                    style={({ pressed }) => [
+                      S.monthPickerYearBtn,
+                      pressed && S.pressedSoft,
+                    ]}
                   >
                     <Ionicons name="chevron-back" size={18} color={C.green} />
                   </Pressable>
@@ -396,8 +542,11 @@ export function MonthNavigator({
                   <Pressable
                     onPress={() => setPickerYear((y) => y + 1)}
                     accessibilityRole="button"
-                    accessibilityLabel="Neste år"
-                    style={S.monthPickerYearBtn}
+                    accessibilityLabel={tr("Neste år", "Next year")}
+                    style={({ pressed }) => [
+                      S.monthPickerYearBtn,
+                      pressed && S.pressedSoft,
+                    ]}
                   >
                     <Ionicons
                       name="chevron-forward"
@@ -408,7 +557,7 @@ export function MonthNavigator({
                 </View>
 
                 <View style={S.monthPickerGrid}>
-                  {NORWEGIAN_MONTHS_SHORT.map((label, idx) => {
+                  {shortMonths.map((label, idx) => {
                     const candidateKey = `${pickerYear}-${String(idx + 1).padStart(2, "0")}`;
                     const isSelected = candidateKey === monthKey;
                     const isTodayMonth =
@@ -421,10 +570,11 @@ export function MonthNavigator({
                           setPickerOpen(false);
                         }}
                         accessibilityRole="button"
-                        style={[
+                        style={({ pressed }) => [
                           S.monthPickerCell,
                           isTodayMonth && S.monthPickerCellToday,
                           isSelected && S.monthPickerCellOn,
+                          pressed && S.pressedSubtle,
                         ]}
                       >
                         <Text
@@ -447,8 +597,11 @@ export function MonthNavigator({
                   <Pressable
                     onPress={() => setPickerYear((y) => y - 9)}
                     accessibilityRole="button"
-                    accessibilityLabel="Tidligere år"
-                    style={S.monthPickerYearBtn}
+                    accessibilityLabel={tr("Tidligere år", "Earlier years")}
+                    style={({ pressed }) => [
+                      S.monthPickerYearBtn,
+                      pressed && S.pressedSoft,
+                    ]}
                   >
                     <Ionicons name="chevron-back" size={18} color={C.green} />
                   </Pressable>
@@ -458,8 +611,11 @@ export function MonthNavigator({
                   <Pressable
                     onPress={() => setPickerYear((y) => y + 9)}
                     accessibilityRole="button"
-                    accessibilityLabel="Senere år"
-                    style={S.monthPickerYearBtn}
+                    accessibilityLabel={tr("Senere år", "Later years")}
+                    style={({ pressed }) => [
+                      S.monthPickerYearBtn,
+                      pressed && S.pressedSoft,
+                    ]}
                   >
                     <Ionicons
                       name="chevron-forward"
@@ -483,10 +639,11 @@ export function MonthNavigator({
                             setPickerOpen(false);
                           }}
                           accessibilityRole="button"
-                          style={[
+                          style={({ pressed }) => [
                             S.monthPickerCell,
                             isCurrentYr && S.monthPickerCellToday,
                             isSelected && S.monthPickerCellOn,
+                            pressed && S.pressedSubtle,
                           ]}
                         >
                           <Text
@@ -513,13 +670,19 @@ export function MonthNavigator({
                   setPickerOpen(false);
                 }}
                 accessibilityRole="button"
-                style={S.monthPickerReset}
+                style={({ pressed }) => [
+                  S.monthPickerReset,
+                  pressed && S.pressedSoft,
+                ]}
               >
                 <Ionicons name="calendar-outline" size={16} color={C.green} />
                 <Text style={S.monthPickerResetText}>
                   {annual
-                    ? "Tilbake til inneværende år"
-                    : "Tilbake til inneværende måned"}
+                    ? tr("Tilbake til inneværende år", "Back to current year")
+                    : tr(
+                        "Tilbake til inneværende måned",
+                        "Back to current month",
+                      )}
                 </Text>
               </Pressable>
             ) : null}

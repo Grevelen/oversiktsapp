@@ -15,8 +15,10 @@ import type { Session } from "@supabase/supabase-js";
 
 import type {
   AppData,
+  AppLocale,
   BudgetItem,
   BudgetRow,
+  CurrencyCode,
   CustomCategoryKind,
   FormKind,
   Goal,
@@ -29,7 +31,14 @@ import { calculateBudget } from "../src/domain/budgetEngine";
 import { getVisibleInsights } from "../src/domain/insightsEngine";
 import { removePersonFromData } from "../src/domain/peopleEngine";
 import { addCustomCategory } from "../src/domain/categoryMatcher";
-import { uid, toMonthKey, dateText } from "../src/domain/formatters";
+import {
+  dateText,
+  kr,
+  setFormattingPreferences,
+  toMonthKey,
+  uid,
+} from "../src/domain/formatters";
+import { I18nProvider } from "../src/i18n";
 import { getSession, onAuthStateChange } from "../src/services/authService";
 import { useAppStorage } from "../src/hooks/useAppStorage";
 import { useCloudSync } from "../src/hooks/useCloudSync";
@@ -39,8 +48,12 @@ import { S } from "../src/theme/styles";
 import { Header } from "../src/components/Header";
 import { NavBar } from "../src/components/NavBar";
 import { CloudStatusModal } from "../src/components/CloudStatusModal";
-import { MoreMenuModal } from "../src/components/MoreMenuModal";
+import {
+  MoreMenuModal,
+  type MoreMenuSection,
+} from "../src/components/MoreMenuModal";
 import { StatisticsModal } from "../src/components/StatisticsModal";
+import { QuickAddModal } from "../src/components/QuickAddModal";
 import {
   ItemFormModal,
   type FormInitialValue,
@@ -64,16 +77,25 @@ export default function App() {
     null,
   );
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [menuInitialSection, setMenuInitialSection] = useState<
-    "menu" | "account" | "people"
-  >("menu");
+  const [menuInitialSection, setMenuInitialSection] =
+    useState<MoreMenuSection>("menu");
   const [statsOpen, setStatsOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [annualView, setAnnualView] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [cloudStatusOpen, setCloudStatusOpen] = useState(false);
 
   const { data, setData, ready, clearLocalStorage } = useAppStorage();
+
+  const activeLocale: AppLocale = data.locale === "en" ? "en" : "nb";
+  const activeCurrency: CurrencyCode = data.currency || "NOK";
+  setFormattingPreferences(activeCurrency, activeLocale);
+
+  const tr = useCallback(
+    (nb: string, en: string) => (activeLocale === "en" ? en : nb),
+    [activeLocale],
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -96,12 +118,18 @@ export default function App() {
     };
   }, []);
 
-  const handleCloudConflict = useCallback((overwrittenLocal: AppData) => {
-    setUndo({
-      data: JSON.parse(JSON.stringify(overwrittenLocal)),
-      label: "Oppdatert fra skyen (lokal endring erstattet)",
-    });
-  }, []);
+  const handleCloudConflict = useCallback(
+    (overwrittenLocal: AppData) => {
+      setUndo({
+        data: JSON.parse(JSON.stringify(overwrittenLocal)),
+        label: tr(
+          "Oppdatert fra skyen (lokal endring erstattet)",
+          "Updated from cloud (local change replaced)",
+        ),
+      });
+    },
+    [tr],
+  );
 
   const {
     personalCloudEnabled,
@@ -131,9 +159,24 @@ export default function App() {
     [data, activeMonthKey],
   );
   const insights = useMemo(
-    () => getVisibleInsights(data, budget),
-    [data, budget],
+    () => getVisibleInsights(data, budget, activeMonthKey, activeLocale),
+    [data, budget, activeMonthKey, activeLocale],
   );
+
+  const recentOneTimeExpenses = useMemo(() => {
+    const seen = new Set<string>();
+    const list: BudgetItem[] = [];
+    for (let i = data.expenses.length - 1; i >= 0; i -= 1) {
+      const item = data.expenses[i];
+      if (item.registeredPeriod !== "once") continue;
+      const key = item.name.toLocaleLowerCase("nb-NO").trim();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(item);
+      if (list.length >= 3) break;
+    }
+    return list;
+  }, [data.expenses]);
 
   const dismissInsight = (id: string) =>
     setData((d) => ({
@@ -159,14 +202,20 @@ export default function App() {
 
   const resetAppData = () =>
     Alert.alert(
-      "Nullstill appdata?",
+      tr("Nullstill appdata?", "Reset app data?"),
       personalCloudEnabled
-        ? "Dette sletter alle registrerte data i Overs (både lokalt og i Min sky) og starter førstegangsoppsettet på nytt."
-        : "Dette sletter alle registrerte data i Overs på denne enheten og starter førstegangsoppsettet på nytt.",
+        ? tr(
+            "Dette sletter alle registrerte data i Overs (både lokalt og i Min sky) og starter førstegangsoppsettet på nytt.",
+            "This deletes all recorded data in Overs (both locally and in My Cloud) and restarts onboarding.",
+          )
+        : tr(
+            "Dette sletter alle registrerte data i Overs på denne enheten og starter førstegangsoppsettet på nytt.",
+            "This deletes all recorded data in Overs on this device and restarts onboarding.",
+          ),
       [
-        { text: "Avbryt", style: "cancel" },
+        { text: tr("Avbryt", "Cancel"), style: "cancel" },
         {
-          text: "Nullstill",
+          text: tr("Nullstill", "Reset"),
           style: "destructive",
           onPress: async () => {
             await clearLocalStorage();
@@ -180,6 +229,21 @@ export default function App() {
     setEditId(null);
     setDuplicateDraft(null);
     setForm(kind);
+  };
+
+  const openQuickOneTimeExpense = () => {
+    setEditId(null);
+    setDuplicateDraft({
+      id: "draft-once",
+      name: "",
+      category: "",
+      monthly: 0,
+      registeredAmount: 0,
+      registeredPeriod: "once",
+      monthKey: activeMonthKey,
+      date: dateText(new Date()),
+    });
+    setForm("expense");
   };
 
   const openEdit = (kind: Exclude<FormKind, null>, id: string) => {
@@ -206,16 +270,20 @@ export default function App() {
     setForm("income");
   };
 
-  const duplicateExpense = (row: BudgetRow) => {
-    const item = data.expenses.find((x) => x.id === row.id);
-    if (!item) return;
+  const duplicateExpenseItem = (item: BudgetItem) => {
     setEditId(null);
     setDuplicateDraft({
       ...item,
       date: dateText(new Date()),
-      monthKey: toMonthKey(),
+      monthKey: activeMonthKey,
     });
     setForm("expense");
+  };
+
+  const duplicateExpense = (row: BudgetRow) => {
+    const item = data.expenses.find((x) => x.id === row.id);
+    if (!item) return;
+    duplicateExpenseItem(item);
   };
 
   const initialForm: FormInitialValue = useMemo(() => {
@@ -240,13 +308,15 @@ export default function App() {
     id: string,
     title: string,
   ) =>
-    Alert.alert("Fjern post?", title, [
-      { text: "Avbryt", style: "cancel" },
+    Alert.alert(tr("Slett post?", "Delete item?"), title, [
+      { text: tr("Avbryt", "Cancel"), style: "cancel" },
       {
-        text: "Fjern",
+        text: tr("Slett", "Delete"),
         style: "destructive",
         onPress: () => {
-          snapshot(`${title} ble slettet`);
+          snapshot(
+            tr(`${title} ble slettet`, `${title} was deleted`),
+          );
           setData((d) =>
             kind === "insurance"
               ? { ...d, insurance: d.insurance.filter((x) => x.id !== id) }
@@ -264,13 +334,15 @@ export default function App() {
   const deleteIncome = (id: string) => {
     const item = data.incomes.find((x) => x.id === id);
     if (!item) return;
-    Alert.alert("Fjern post?", item.category, [
-      { text: "Avbryt", style: "cancel" },
+    Alert.alert(tr("Slett post?", "Delete item?"), item.category, [
+      { text: tr("Avbryt", "Cancel"), style: "cancel" },
       {
-        text: "Fjern",
+        text: tr("Slett", "Delete"),
         style: "destructive",
         onPress: () => {
-          snapshot(`${item.category} ble slettet`);
+          snapshot(
+            tr(`${item.category} ble slettet`, `${item.category} was deleted`),
+          );
           setData((d) => ({
             ...d,
             incomes: d.incomes.filter((x) => x.id !== id),
@@ -290,13 +362,13 @@ export default function App() {
     if (row.source === "saving") {
       return remove("goal", row.sourceId!, row.name);
     }
-    Alert.alert("Fjern post?", row.name, [
-      { text: "Avbryt", style: "cancel" },
+    Alert.alert(tr("Slett post?", "Delete item?"), row.name, [
+      { text: tr("Avbryt", "Cancel"), style: "cancel" },
       {
-        text: "Fjern",
+        text: tr("Slett", "Delete"),
         style: "destructive",
         onPress: () => {
-          snapshot(`${row.name} ble slettet`);
+          snapshot(tr(`${row.name} ble slettet`, `${row.name} was deleted`));
           setData((d) => ({
             ...d,
             expenses: d.expenses.filter((x) => x.id !== row.id),
@@ -329,7 +401,11 @@ export default function App() {
 
   const saveExpense = (x: Omit<BudgetItem, "id">) => {
     setData((d) => {
-      if (!editId && x.registeredPeriod !== "once" && x.category === "Forsikringer") {
+      if (
+        !editId &&
+        x.registeredPeriod !== "once" &&
+        x.category === "Forsikringer"
+      ) {
         return {
           ...d,
           insurance: [
@@ -349,7 +425,11 @@ export default function App() {
           ],
         };
       }
-      if (!editId && x.registeredPeriod !== "once" && x.category === "Abonnement") {
+      if (
+        !editId &&
+        x.registeredPeriod !== "once" &&
+        x.category === "Abonnement"
+      ) {
         return {
           ...d,
           subscriptions: [
@@ -432,209 +512,245 @@ export default function App() {
     [setData],
   );
 
+  const changeLocale = (nextLocale: AppLocale) => {
+    setFormattingPreferences(activeCurrency, nextLocale);
+    setData((d) => ({ ...d, locale: nextLocale }));
+  };
+
+  const changeCurrency = (nextCurrency: CurrencyCode) => {
+    setFormattingPreferences(nextCurrency, activeLocale);
+    setData((d) => ({ ...d, currency: nextCurrency }));
+  };
+
   const togglePeriod = () => setAnnualView((v) => !v);
 
   return (
-    <SafeAreaView style={S.safe}>
-      <StatusBar style="dark" />
-      <View style={S.page}>
-        <Header
-          title={tab}
-          onReset={resetAppData}
-          onOpenAbout={() => {
-            setMenuInitialSection("menu");
-            setAboutOpen(true);
-          }}
-          cloudSyncStatus={cloudSyncStatus}
-          personalCloudEnabled={personalCloudEnabled}
-          onCloudPress={() => setCloudStatusOpen(true)}
-        />
-        <ScrollView
-          contentContainerStyle={S.scroll}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-          automaticallyAdjustKeyboardInsets
-          alwaysBounceVertical
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={pullToRefresh}
-              tintColor={C.green}
-              colors={[C.green]}
-            />
-          }
-        >
-          {tab === "Oversikt" && (
-            <OverviewScreen
-              annual={annualView}
-              togglePeriod={togglePeriod}
-              monthKey={activeMonthKey}
-              onChangeMonth={setActiveMonthKey}
-              data={data}
-              setData={setData}
-              budget={budget}
-              insights={insights}
-              dismissedCount={(data.dismissedInsights || []).length}
-              onDismiss={dismissInsight}
-              onReset={resetInsights}
-              openBudget={() => setTab("Budsjett")}
-              openStatistics={() => setStatsOpen(true)}
-              go={setTab}
-            />
-          )}
-          {tab === "Budsjett" && (
-            <BudgetScreen
-              annual={annualView}
-              togglePeriod={togglePeriod}
-              monthKey={activeMonthKey}
-              onChangeMonth={setActiveMonthKey}
-              data={data}
-              budget={budget}
-              addIncome={() => openAdd("income")}
-              addExpense={() => openAdd("expense")}
-              go={setTab}
-              deleteIncome={deleteIncome}
-              deleteExpense={deleteBudget}
-              editIncome={editIncome}
-              editExpense={editExpense}
-              duplicateIncome={duplicateIncome}
-              duplicateExpense={duplicateExpense}
-            />
-          )}
-          {tab === "Forsikringer" && (
-            <InsuranceScreen
-              annual={annualView}
-              togglePeriod={togglePeriod}
-              items={data.insurance}
-              people={data.people}
-              add={() => openAdd("insurance")}
-              del={(id, title) => remove("insurance", id, title)}
-              edit={(id) => openEdit("insurance", id)}
-            />
-          )}
-          {tab === "Sparing" && (
-            <SavingsScreen
-              annual={annualView}
-              togglePeriod={togglePeriod}
-              goals={data.goals}
-              people={data.people}
-              add={() => openAdd("goal")}
-              del={(id, title) => remove("goal", id, title)}
-              edit={(id) => openEdit("goal", id)}
-              update={(id, amount) =>
-                setData((d) => ({
-                  ...d,
-                  goals: d.goals.map((g) =>
-                    g.id === id
-                      ? { ...g, saved: Math.max(0, g.saved + amount) }
-                      : g,
-                  ),
-                }))
-              }
-            />
-          )}
-          {tab === "Abonnement" && (
-            <SubscriptionsScreen
-              annual={annualView}
-              togglePeriod={togglePeriod}
-              items={data.subscriptions}
-              people={data.people}
-              add={() => openAdd("subscription")}
-              del={(id, title) => remove("subscription", id, title)}
-              edit={(id) => openEdit("subscription", id)}
-            />
-          )}
-        </ScrollView>
+    <I18nProvider locale={activeLocale} currency={activeCurrency}>
+      <SafeAreaView style={S.safe}>
+        <StatusBar style="dark" />
+        <View style={S.page}>
+          <Header
+            title={tab}
+            onOpenAbout={() => {
+              setMenuInitialSection("menu");
+              setAboutOpen(true);
+            }}
+            cloudSyncStatus={cloudSyncStatus}
+            personalCloudEnabled={personalCloudEnabled}
+            signedIn={!!session}
+            onCloudPress={() => setCloudStatusOpen(true)}
+          />
+          <ScrollView
+            contentContainerStyle={S.scroll}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={
+              Platform.OS === "ios" ? "interactive" : "on-drag"
+            }
+            automaticallyAdjustKeyboardInsets
+            alwaysBounceVertical
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={pullToRefresh}
+                tintColor={C.green}
+                colors={[C.green]}
+              />
+            }
+          >
+            {tab === "Oversikt" && (
+              <OverviewScreen
+                annual={annualView}
+                togglePeriod={togglePeriod}
+                monthKey={activeMonthKey}
+                onChangeMonth={setActiveMonthKey}
+                data={data}
+                setData={setData}
+                budget={budget}
+                insights={insights}
+                dismissedCount={(data.dismissedInsights || []).length}
+                onDismiss={dismissInsight}
+                onReset={resetInsights}
+                openBudget={() => setTab("Budsjett")}
+                openStatistics={() => setStatsOpen(true)}
+                openQuickAdd={() => setQuickAddOpen(true)}
+                openAdd={openAdd}
+                go={setTab}
+              />
+            )}
+            {tab === "Budsjett" && (
+              <BudgetScreen
+                annual={annualView}
+                togglePeriod={togglePeriod}
+                monthKey={activeMonthKey}
+                onChangeMonth={setActiveMonthKey}
+                data={data}
+                budget={budget}
+                addIncome={() => openAdd("income")}
+                addExpense={() => openAdd("expense")}
+                addGoal={() => openAdd("goal")}
+                go={setTab}
+                deleteIncome={deleteIncome}
+                deleteExpense={deleteBudget}
+                editIncome={editIncome}
+                editExpense={editExpense}
+                duplicateIncome={duplicateIncome}
+                duplicateExpense={duplicateExpense}
+              />
+            )}
+            {tab === "Forsikringer" && (
+              <InsuranceScreen
+                annual={annualView}
+                togglePeriod={togglePeriod}
+                items={data.insurance}
+                people={data.people}
+                add={() => openAdd("insurance")}
+                del={(id, title) => remove("insurance", id, title)}
+                edit={(id) => openEdit("insurance", id)}
+              />
+            )}
+            {tab === "Sparing" && (
+              <SavingsScreen
+                annual={annualView}
+                togglePeriod={togglePeriod}
+                goals={data.goals}
+                people={data.people}
+                add={() => openAdd("goal")}
+                del={(id, title) => remove("goal", id, title)}
+                edit={(id) => openEdit("goal", id)}
+                update={(id, amount) => {
+                  const targetGoal = data.goals.find((g) => g.id === id);
+                  snapshot(
+                    tr(
+                      `${kr(amount)} lagt til på ${targetGoal?.name || "sparing"}`,
+                      `${kr(amount)} added to ${targetGoal?.name || "savings"}`,
+                    ),
+                  );
+                  setData((d) => ({
+                    ...d,
+                    goals: d.goals.map((g) =>
+                      g.id === id
+                        ? { ...g, saved: Math.max(0, g.saved + amount) }
+                        : g,
+                    ),
+                  }));
+                }}
+              />
+            )}
+            {tab === "Abonnement" && (
+              <SubscriptionsScreen
+                annual={annualView}
+                togglePeriod={togglePeriod}
+                items={data.subscriptions}
+                people={data.people}
+                add={() => openAdd("subscription")}
+                del={(id, title) => remove("subscription", id, title)}
+                edit={(id) => openEdit("subscription", id)}
+              />
+            )}
+          </ScrollView>
 
-        <NavBar active={tab} go={setTab} />
+          <NavBar active={tab} go={setTab} />
 
-        <CloudStatusModal
-          visible={cloudStatusOpen}
-          close={() => setCloudStatusOpen(false)}
-          status={cloudSyncStatus}
-          enabled={personalCloudEnabled}
-          lastSyncAt={lastCloudSyncAt}
-          syncing={refreshing}
-          onSync={pullToRefresh}
-          openAccount={() => {
-            setCloudStatusOpen(false);
-            setMenuInitialSection("account");
-            setAboutOpen(true);
-          }}
-        />
+          <CloudStatusModal
+            visible={cloudStatusOpen}
+            close={() => setCloudStatusOpen(false)}
+            status={cloudSyncStatus}
+            enabled={personalCloudEnabled}
+            signedIn={!!session}
+            lastSyncAt={lastCloudSyncAt}
+            syncing={refreshing}
+            onSync={pullToRefresh}
+            openAccount={() => {
+              setCloudStatusOpen(false);
+              setMenuInitialSection("account");
+              setAboutOpen(true);
+            }}
+          />
 
-        <MoreMenuModal
-          visible={aboutOpen}
-          close={() => {
-            setAboutOpen(false);
-            setMenuInitialSection("menu");
-          }}
-          initialSection={menuInitialSection}
-          onOpenStatistics={() => setStatsOpen(true)}
-          onReset={resetAppData}
-          onAccountDeleted={handleAccountDeleted}
-          session={session}
-          onSessionChange={setSession}
-          authReady={authReady}
-          localData={data}
-          personalCloudEnabled={personalCloudEnabled}
-          cloudSyncStatus={cloudSyncStatus}
-          onEnablePersonalCloud={activatePersonalCloud}
-          onRefreshPersonalCloud={refreshPersonalCloud}
-          onAddPerson={addPerson}
-          onUpdatePerson={updatePerson}
-          onDeletePerson={deletePerson}
-        />
+          <MoreMenuModal
+            visible={aboutOpen}
+            close={() => {
+              setAboutOpen(false);
+              setMenuInitialSection("menu");
+            }}
+            initialSection={menuInitialSection}
+            onOpenStatistics={() => setStatsOpen(true)}
+            onReset={resetAppData}
+            onAccountDeleted={handleAccountDeleted}
+            session={session}
+            onSessionChange={setSession}
+            authReady={authReady}
+            localData={data}
+            personalCloudEnabled={personalCloudEnabled}
+            cloudSyncStatus={cloudSyncStatus}
+            onEnablePersonalCloud={activatePersonalCloud}
+            onRefreshPersonalCloud={refreshPersonalCloud}
+            onAddPerson={addPerson}
+            onUpdatePerson={updatePerson}
+            onDeletePerson={deletePerson}
+            onChangeLocale={changeLocale}
+            onChangeCurrency={changeCurrency}
+          />
 
-        <StatisticsModal
-          visible={statsOpen}
-          close={() => setStatsOpen(false)}
-          data={data}
-          monthKey={activeMonthKey}
-          onChangeMonth={setActiveMonthKey}
-          annual={annualView}
-          togglePeriod={togglePeriod}
-          onOpenPeople={() => {
-            setMenuInitialSection("people");
-            setAboutOpen(true);
-          }}
-        />
+          <StatisticsModal
+            visible={statsOpen}
+            close={() => setStatsOpen(false)}
+            data={data}
+            monthKey={activeMonthKey}
+            onChangeMonth={setActiveMonthKey}
+            annual={annualView}
+            togglePeriod={togglePeriod}
+            onOpenPeople={() => {
+              setMenuInitialSection("people");
+              setAboutOpen(true);
+            }}
+          />
 
-        <ItemFormModal
-          kind={form}
-          initial={initialForm}
-          editing={!!editId}
-          activeMonthKey={activeMonthKey}
-          people={data.people}
-          customCategories={data.customCategories}
-          onSaveCustomCategory={saveCustomCategory}
-          close={closeForm}
-          saveIncome={saveIncome}
-          saveExpense={saveExpense}
-          saveInsurance={saveInsurance}
-          saveSubscription={saveSubscription}
-          saveGoal={saveGoal}
-        />
+          <QuickAddModal
+            visible={quickAddOpen}
+            close={() => setQuickAddOpen(false)}
+            onSelectKind={openAdd}
+            onQuickOneTime={openQuickOneTimeExpense}
+            recentOneTime={recentOneTimeExpenses}
+            onRepeatRecent={duplicateExpenseItem}
+          />
 
-        {undo ? (
-          <View style={S.undoBar}>
-            <Text style={S.undoText}>{undo.label}</Text>
-            <Pressable
-              onPress={() => {
-                setData(undo.data);
-                setUndo(null);
-              }}
-              style={S.undoButton}
-            >
-              <Text style={S.undoButtonText}>Angre</Text>
-            </Pressable>
-            <Pressable onPress={() => setUndo(null)}>
-              <Ionicons name="close" size={18} color={C.white} />
-            </Pressable>
-          </View>
-        ) : null}
-      </View>
-    </SafeAreaView>
+          <ItemFormModal
+            kind={form}
+            initial={initialForm}
+            editing={!!editId}
+            activeMonthKey={activeMonthKey}
+            people={data.people}
+            customCategories={data.customCategories}
+            onSaveCustomCategory={saveCustomCategory}
+            close={closeForm}
+            saveIncome={saveIncome}
+            saveExpense={saveExpense}
+            saveInsurance={saveInsurance}
+            saveSubscription={saveSubscription}
+            saveGoal={saveGoal}
+          />
+
+          {undo ? (
+            <View style={S.undoBar}>
+              <Text style={S.undoText}>{undo.label}</Text>
+              <Pressable
+                onPress={() => {
+                  setData(undo.data);
+                  setUndo(null);
+                }}
+                style={S.undoButton}
+              >
+                <Text style={S.undoButtonText}>{tr("Angre", "Undo")}</Text>
+              </Pressable>
+              <Pressable onPress={() => setUndo(null)}>
+                <Ionicons name="close" size={18} color={C.white} />
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+      </SafeAreaView>
+    </I18nProvider>
   );
 }

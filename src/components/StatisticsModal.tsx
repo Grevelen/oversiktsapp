@@ -1,13 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import {
+  LayoutAnimation,
+  Modal,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type { AppData, PersonFilter } from "../domain/types";
 import { computeStatistics } from "../domain/statisticsEngine";
-import { countText, kr } from "../domain/formatters";
+import { countText, fmtPct, kr } from "../domain/formatters";
+import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
-import { MonthNavigator, PeriodControl } from "./Common";
+import { MonthNavigator, PeriodControl, SheetHandle } from "./Common";
 import { PersonFilterBar } from "./PersonFilterBar";
 
 export function StatisticsModal({
@@ -30,6 +38,7 @@ export function StatisticsModal({
   onOpenPeople: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { tr, trCat } = useI18n();
   const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
   const [showAllCategories, setShowAllCategories] = useState(false);
   const [expandedPersonId, setExpandedPersonId] = useState<string | null>(null);
@@ -63,7 +72,7 @@ export function StatisticsModal({
     [data, monthKey, annual, personFilter],
   );
 
-  const unit = annual ? "/år" : "/mnd";
+  const unit = annual ? tr("/år", "/yr") : tr("/mnd", "/mo");
   const visibleCategories = showAllCategories
     ? stats.categories
     : stats.categories.slice(0, 5);
@@ -101,9 +110,12 @@ export function StatisticsModal({
             { paddingBottom: Math.max(24, insets.bottom + 12) },
           ]}
         >
+          <SheetHandle />
           <View style={[S.modalHead, { alignItems: "center" }]}>
             <View style={S.statsHeadLeft}>
-              <Text style={S.modalTitle}>Statistikk</Text>
+              <Text style={S.modalTitle}>
+                {tr("Statistikk", "Statistics")}
+              </Text>
               <View style={S.statsPeriodPillWrap}>
                 <PeriodControl annual={annual} toggle={togglePeriod} />
               </View>
@@ -111,10 +123,10 @@ export function StatisticsModal({
             <Pressable
               onPress={close}
               accessibilityRole="button"
-              accessibilityLabel="Lukk statistikk"
-              style={S.closeCircle}
+              accessibilityLabel={tr("Lukk statistikk", "Close statistics")}
+              style={({ pressed }) => [S.closeCircle, pressed && S.pressedSoft]}
             >
-              <Ionicons name="close" size={22} color={C.ink} />
+              <Ionicons name="close" size={21} color={C.ink} />
             </Pressable>
           </View>
 
@@ -136,8 +148,10 @@ export function StatisticsModal({
 
             {/* Kort 1: Slik fordeles inntekten */}
             <View style={S.statsCard}>
-              <Text style={S.greenKicker}>OVERSIKT</Text>
-              <Text style={S.statsCardTitle}>Slik fordeles inntekten</Text>
+              <Text style={S.greenKicker}>{tr("OVERSIKT", "OVERVIEW")}</Text>
+              <Text style={S.statsCardTitle}>
+                {tr("Slik fordeles inntekten", "How your income is split")}
+              </Text>
               {showIncomeBar ? (
                 <>
                   <View style={S.stackedBar}>
@@ -158,7 +172,7 @@ export function StatisticsModal({
                           S.stackedBarSeg,
                           {
                             flex: barSavingFlex,
-                            backgroundColor: "#365F8D",
+                            backgroundColor: C.savingBlue,
                           },
                         ]}
                       />
@@ -181,15 +195,20 @@ export function StatisticsModal({
                         style={[S.personDot, { backgroundColor: C.red }]}
                       />
                       <Text style={S.statsLegendText}>
-                        Utgifter {kr(Math.round(stats.expense))}
+                        {tr("Utgifter", "Expenses")}{" "}
+                        {kr(Math.round(stats.expense))}
                       </Text>
                     </View>
                     <View style={S.statsLegendItem}>
                       <View
-                        style={[S.personDot, { backgroundColor: "#365F8D" }]}
+                        style={[
+                          S.personDot,
+                          { backgroundColor: C.savingBlue },
+                        ]}
                       />
                       <Text style={S.statsLegendText}>
-                        Sparing {kr(Math.round(stats.saving))}
+                        {tr("Sparing", "Savings")}{" "}
+                        {kr(Math.round(stats.saving))}
                       </Text>
                     </View>
                     <View style={S.statsLegendItem}>
@@ -197,7 +216,8 @@ export function StatisticsModal({
                         style={[S.personDot, { backgroundColor: C.green }]}
                       />
                       <Text style={S.statsLegendText}>
-                        Til overs {kr(Math.round(stats.left))}
+                        {tr("Til overs", "Left over")}{" "}
+                        {kr(Math.round(stats.left))}
                       </Text>
                     </View>
                   </View>
@@ -208,9 +228,13 @@ export function StatisticsModal({
 
             {/* Kort 2: Hvor går pengene? */}
             <View style={S.statsCard}>
-              <Text style={S.greenKicker}>KATEGORIER</Text>
+              <Text style={S.greenKicker}>
+                {tr("KATEGORIER", "CATEGORIES")}
+              </Text>
               <View style={S.statsCardHeadRow}>
-                <Text style={S.statsCardTitle}>Hvor går pengene?</Text>
+                <Text style={S.statsCardTitle}>
+                  {tr("Hvor går pengene?", "Where does your money go?")}
+                </Text>
                 <Text style={S.statsCardTotal}>
                   {kr(Math.round(stats.expense))}
                   {unit}
@@ -219,7 +243,10 @@ export function StatisticsModal({
 
               {stats.categories.length === 0 ? (
                 <Text style={S.aboutText}>
-                  Ingen utgifter registrert for dette valget ennå.
+                  {tr(
+                    "Ingen utgifter registrert for dette valget ennå.",
+                    "No expenses recorded for this selection yet.",
+                  )}
                 </Text>
               ) : (
                 <>
@@ -260,10 +287,12 @@ export function StatisticsModal({
                                 { backgroundColor: cat.color },
                               ]}
                             />
-                            <Text style={S.statsRowName}>{cat.name}</Text>
+                            <Text style={S.statsRowName}>
+                              {trCat(cat.name)}
+                            </Text>
                           </View>
                           <Text style={S.statsRowValue}>
-                            {kr(Math.round(cat.amount))} · {cat.pct} %
+                            {kr(Math.round(cat.amount))} • {fmtPct(cat.pct)}
                           </Text>
                         </View>
                         <View style={S.statsMiniTrack}>
@@ -283,13 +312,21 @@ export function StatisticsModal({
 
                   {stats.categories.length > 5 ? (
                     <Pressable
-                      onPress={() => setShowAllCategories((v) => !v)}
+                      onPress={() => {
+                        LayoutAnimation.configureNext(
+                          LayoutAnimation.Presets.easeInEaseOut,
+                        );
+                        setShowAllCategories((v) => !v);
+                      }}
                       style={S.statsMoreLink}
                     >
                       <Text style={S.statsMoreLinkText}>
                         {showAllCategories
-                          ? "Vis færre kategorier"
-                          : `Vis alle (${stats.categories.length})`}
+                          ? tr("Vis færre kategorier", "Show fewer categories")
+                          : tr(
+                              `Vis alle (${stats.categories.length})`,
+                              `Show all (${stats.categories.length})`,
+                            )}
                       </Text>
                       <Ionicons
                         name={showAllCategories ? "chevron-up" : "chevron-down"}

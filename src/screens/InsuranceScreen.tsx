@@ -10,9 +10,16 @@ import {
   getPersonSortKey,
   getShareForFilter,
 } from "../domain/statisticsEngine";
+import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
-import { FactRow, Section, SortControl, Summary } from "../components/Common";
+import {
+  EmptyState,
+  FactRow,
+  Section,
+  SortControl,
+  Summary,
+} from "../components/Common";
 import { PersonFilterBar } from "../components/PersonFilterBar";
 import { GestureBudgetLine } from "../components/GestureBudgetLine";
 
@@ -33,6 +40,7 @@ export function InsuranceScreen({
   del: (id: string, title: string) => void;
   edit: (id: string) => void;
 }) {
+  const { tr, trCat, locale, currency } = useI18n();
   const [selected, setSelected] = useState<Insurance | null>(null);
   const [sort, setSort] = useState<SortMode>("cost-desc");
   const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
@@ -46,6 +54,12 @@ export function InsuranceScreen({
       setPersonFilter("all");
     }
   }, [people, personFilter]);
+
+  useEffect(() => {
+    if (people.length === 0 && sort === "person-asc") {
+      setSort("cost-desc");
+    }
+  }, [people.length, sort]);
 
   const validPersonIds = useMemo(
     () => new Set(people.map((p) => p.id)),
@@ -78,59 +92,105 @@ export function InsuranceScreen({
       <Summary
         annual={annual}
         togglePeriod={togglePeriod}
-        kicker="SAMLET FORSIKRING"
+        kicker={tr("SAMLET FORSIKRING", "TOTAL INSURANCE")}
         monthlyAmount={monthlyTotal}
         detail={countText(
           filteredItems.length,
-          "registrert avtale",
-          "registrerte avtaler",
+          tr("registrert avtale", "recorded policy"),
+          tr("registrerte avtaler", "recorded policies"),
         )}
       />
-      <Section title="Mine forsikringer" action="Legg til" onPress={add} />
-      <SortControl
-        value={sort}
-        setValue={setSort}
-        showPersonSort={people.length > 0}
+      <Section
+        title={tr("Mine forsikringer", "My insurance")}
+        action={tr("Legg til", "Add")}
+        onPress={add}
       />
-      {[...filteredItems]
-        .sort((a, b) =>
-          sort === "person-asc"
-            ? getPersonSortKey(a.item.splits, people).localeCompare(
-                getPersonSortKey(b.item.splits, people),
-                "nb",
-              ) || b.item.monthly - a.item.monthly
-            : sort === "category-asc"
-              ? a.item.type.localeCompare(b.item.type, "nb")
-              : sort === "category-desc"
-                ? b.item.type.localeCompare(a.item.type, "nb")
-                : sort === "cost-asc"
-                  ? a.item.monthly * a.share - b.item.monthly * b.share
-                  : b.item.monthly * b.share - a.item.monthly * a.share,
-        )
-        .map(({ item: x, share }) => {
-          const peopleTag = formatSplitsSummary(x.splits, people);
-          const mult = annual ? 12 : 1;
-          const shareHint = formatFilteredShareHint(
-            share,
-            kr(Math.round(x.monthly * mult)),
-          );
-          const sub = [x.provider, shareHint || peopleTag || null, x.note || null]
-            .filter(Boolean)
-            .join(" • ");
-          return (
-            <GestureBudgetLine
-              key={x.id}
-              icon={insIcon(x.type)}
-              name={x.type}
-              sub={sub}
-              value={x.monthly * (share / 100) * mult}
-              period={annual ? "år" : "mnd"}
-              onPress={() => setSelected(x)}
-              onEdit={() => edit(x.id)}
-              onDelete={() => del(x.id, x.type)}
-            />
-          );
-        })}
+      {filteredItems.length > 0 ? (
+        <SortControl
+          value={sort}
+          setValue={setSort}
+          showPersonSort={people.length > 0}
+        />
+      ) : null}
+
+      {filteredItems.length === 0 ? (
+        <EmptyState
+          icon="shield-checkmark-outline"
+          title={
+            items.length === 0
+              ? tr("Ingen forsikringer ennå", "No insurance policies yet")
+              : tr("Ingen treff på valgt person", "No policies for this person")
+          }
+          subtitle={
+            items.length === 0
+              ? tr(
+                  "Samle bil-, innbo-, reise- og personforsikringer her for full oversikt over årskostnaden.",
+                  "Gather your car, home, travel, and personal policies here to track annual costs.",
+                )
+              : tr(
+                  "Velg «Alle» over eller knytt en forsikring til denne personen.",
+                  "Select “All” above or assign a policy to this person.",
+                )
+          }
+          actionLabel={
+            items.length === 0
+              ? tr("Legg til forsikring", "Add insurance")
+              : undefined
+          }
+          onAction={items.length === 0 ? add : undefined}
+        />
+      ) : (
+        [...filteredItems]
+          .sort((a, b) =>
+            sort === "person-asc"
+              ? getPersonSortKey(a.item.splits, people).localeCompare(
+                  getPersonSortKey(b.item.splits, people),
+                  "nb",
+                ) || b.item.monthly - a.item.monthly
+              : sort === "category-asc"
+                ? trCat(a.item.type).localeCompare(
+                    trCat(b.item.type),
+                    locale === "en" ? "en" : "nb",
+                  )
+                : sort === "category-desc"
+                  ? trCat(b.item.type).localeCompare(
+                      trCat(a.item.type),
+                      locale === "en" ? "en" : "nb",
+                    )
+                  : sort === "cost-asc"
+                    ? a.item.monthly * a.share - b.item.monthly * b.share
+                    : b.item.monthly * b.share - a.item.monthly * a.share,
+          )
+          .map(({ item: x, share }) => {
+            const peopleTag = formatSplitsSummary(x.splits, people);
+            const mult = annual ? 12 : 1;
+            const shareHint = formatFilteredShareHint(
+              share,
+              kr(Math.round(x.monthly * mult)),
+            );
+            const sub = [
+              x.provider,
+              shareHint || peopleTag || null,
+              x.note || null,
+            ]
+              .filter(Boolean)
+              .join(" • ");
+            return (
+              <GestureBudgetLine
+                key={x.id}
+                icon={insIcon(x.type)}
+                name={trCat(x.type)}
+                sub={sub}
+                value={x.monthly * (share / 100) * mult}
+                period={annual ? tr("år", "yr") : tr("mnd", "mo")}
+                onPress={() => setSelected(x)}
+                onEdit={() => edit(x.id)}
+                onDelete={() => del(x.id, x.type)}
+              />
+            );
+          })
+      )}
+
       <Modal
         visible={selected !== null}
         transparent
@@ -151,16 +211,21 @@ export function InsuranceScreen({
               >
                 <View style={S.modalHead}>
                   <View style={S.flex}>
-                    <Text style={S.greenKicker}>FORSIKRING</Text>
-                    <Text style={S.modalTitle}>{selected.type}</Text>
+                    <Text style={S.greenKicker}>
+                      {tr("FORSIKRING", "INSURANCE")}
+                    </Text>
+                    <Text style={S.modalTitle}>{trCat(selected.type)}</Text>
                   </View>
                   <Pressable
                     onPress={() => setSelected(null)}
                     accessibilityRole="button"
-                    accessibilityLabel="Lukk"
-                    style={S.closeCircle}
+                    accessibilityLabel={tr("Lukk", "Close")}
+                    style={({ pressed }) => [
+                      S.closeCircle,
+                      pressed && S.pressedSoft,
+                    ]}
                   >
-                    <Ionicons name="close" size={22} color={C.ink} />
+                    <Ionicons name="close" size={21} color={C.ink} />
                   </Pressable>
                 </View>
                 <View style={S.insProviderRow}>
@@ -171,90 +236,114 @@ export function InsuranceScreen({
                       color={C.green}
                     />
                   </View>
-                  <View>
-                    <Text style={S.insEyebrow}>SELSKAP</Text>
+                  <View style={S.flex}>
+                    <Text style={S.insEyebrow}>
+                      {tr("SELSKAP", "PROVIDER")}
+                    </Text>
                     <Text style={S.insProvider}>{selected.provider}</Text>
                   </View>
                 </View>
                 <View style={S.insPricePanel}>
                   <View>
-                    <Text style={[S.insEyebrow, { color: C.white }]}>PRIS</Text>
+                    <Text style={[S.insEyebrow, { color: C.heroMuted }]}>
+                      {tr("PRIS", "PRICE")}
+                    </Text>
                     <Text style={S.insPrice}>
                       {kr(Math.round(selected.monthly))}
-                      <Text style={S.insPriceUnit}>/mnd</Text>
+                      <Text style={S.insPriceUnit}>
+                        /{tr("mnd", "mo")}
+                      </Text>
                     </Text>
                   </View>
                   <View style={S.insAnnual}>
-                    <Text style={S.insAnnualLabel}>Per år</Text>
+                    <Text style={S.insAnnualLabel}>
+                      {tr("Per år", "Per year")}
+                    </Text>
                     <Text style={S.insAnnualValue}>
                       {kr(Math.round(selected.monthly * 12))}
                     </Text>
                   </View>
                 </View>
                 <View style={S.insSection}>
-                  <Text style={S.insSectionTitle}>Premie</Text>
+                  <Text style={S.insSectionTitle}>
+                    {tr("Premie", "Premium")}
+                  </Text>
                   <FactRow
-                    label="Registrert beløp"
-                    value={`${kr(selected.registeredAmount ?? selected.monthly)} • ${periodLabel(selected.registeredPeriod ?? "month").toLowerCase()}`}
+                    label={tr("Registrert beløp", "Recorded amount")}
+                    value={`${kr(selected.registeredAmount ?? selected.monthly)} • ${periodLabel(selected.registeredPeriod ?? "month", locale).toLowerCase()}`}
                   />
                 </View>
                 <View style={S.insSection}>
-                  <Text style={S.insSectionTitle}>Avtalen</Text>
+                  <Text style={S.insSectionTitle}>
+                    {tr("Avtalen", "Policy")}
+                  </Text>
                   <FactRow
-                    label="Dekning"
+                    label={tr("Dekning", "Coverage")}
                     value={
                       selected.coverage ||
                       selected.coverageType ||
-                      "Ikke registrert"
+                      tr("Ikke registrert", "Not recorded")
                     }
                   />
                   <FactRow
-                    label="Fornyelse"
+                    label={tr("Fornyelse", "Renewal")}
                     value={
                       selected.expiryDate ||
                       selected.renewal ||
-                      "Ikke registrert"
+                      tr("Ikke registrert", "Not recorded")
                     }
                   />
                   <FactRow
-                    label="Egenandel"
-                    value={selected.deductible || "Ikke registrert"}
+                    label={tr("Egenandel", "Deductible")}
+                    value={
+                      selected.deductible ||
+                      tr("Ikke registrert", "Not recorded")
+                    }
                   />
                   {formatSplitsSummary(selected.splits, people) ? (
                     <FactRow
-                      label="Tilknyttet"
+                      label={tr("Tilknyttet", "Assigned to")}
                       value={formatSplitsSummary(selected.splits, people)}
                     />
                   ) : null}
                 </View>
                 <View style={S.insSection}>
-                  <Text style={S.insSectionTitle}>Notat</Text>
+                  <Text style={S.insSectionTitle}>{tr("Notat", "Note")}</Text>
                   <Text style={S.insNoteText}>
-                    {selected.note || "Ikke registrert"}
+                    {selected.note || tr("Ikke registrert", "Not recorded")}
                   </Text>
                 </View>
                 <View style={S.insSection}>
-                  <Text style={S.insSectionTitle}>Flere detaljer</Text>
+                  <Text style={S.insSectionTitle}>
+                    {tr("Flere detaljer", "More details")}
+                  </Text>
                   <FactRow
-                    label="Bonus"
-                    value={selected.bonus || "Ikke registrert"}
-                  />
-                  <FactRow
-                    label="Forsikringssum"
+                    label={tr("Bonus", "No-claims bonus")}
                     value={
-                      selected.insuredValue
-                        ? `${selected.insuredValue} ${selected.insuredValueUnit === "G" ? "G" : "kr"}`
-                        : "Ikke registrert"
+                      selected.bonus || tr("Ikke registrert", "Not recorded")
                     }
                   />
                   <FactRow
-                    label="Tegningsdato"
-                    value={selected.startDate || "Ikke registrert"}
+                    label={tr("Forsikringssum", "Insured value")}
+                    value={
+                      selected.insuredValue
+                        ? `${selected.insuredValue} ${selected.insuredValueUnit === "G" && currency === "NOK" ? "G" : currency === "NOK" ? "kr" : currency}`
+                        : tr("Ikke registrert", "Not recorded")
+                    }
+                  />
+                  <FactRow
+                    label={tr("Startdato", "Start date")}
+                    value={
+                      selected.startDate ||
+                      tr("Ikke registrert", "Not recorded")
+                    }
                   />
                 </View>
                 <View style={S.insBudgetTag}>
                   <Ionicons name="checkmark-circle" size={17} color={C.green} />
-                  <Text style={S.insBudgetTagText}>Lagt til i budsjett</Text>
+                  <Text style={S.insBudgetTagText}>
+                    {tr("Lagt til i budsjettet", "Included in your budget")}
+                  </Text>
                 </View>
                 <View style={S.popupActions}>
                   <Pressable
@@ -264,11 +353,16 @@ export function InsuranceScreen({
                       edit(id);
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel="Rediger"
-                    style={S.insEditAction}
+                    accessibilityLabel={tr("Rediger", "Edit")}
+                    style={({ pressed }) => [
+                      S.insEditAction,
+                      pressed && S.pressedSoft,
+                    ]}
                   >
                     <Ionicons name="pencil-outline" size={18} color={C.green} />
-                    <Text style={S.insEditActionText}>Rediger</Text>
+                    <Text style={S.insEditActionText}>
+                      {tr("Rediger", "Edit")}
+                    </Text>
                   </Pressable>
                   <Pressable
                     onPress={() => {
@@ -277,8 +371,11 @@ export function InsuranceScreen({
                       del(current.id, current.type);
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel="Slett"
-                    style={S.insDeleteAction}
+                    accessibilityLabel={tr("Slett", "Delete")}
+                    style={({ pressed }) => [
+                      S.insDeleteAction,
+                      pressed && S.pressedSoft,
+                    ]}
                   >
                     <Ionicons name="trash-outline" size={20} color={C.red} />
                   </Pressable>

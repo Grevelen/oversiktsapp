@@ -20,14 +20,28 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Constants from "expo-constants";
 import { Ionicons } from "@expo/vector-icons";
 import type { Session } from "@supabase/supabase-js";
-import type { AppData, CloudSyncStatus, Icon, Person } from "../domain/types";
+import type {
+  AppData,
+  AppLocale,
+  CloudSyncStatus,
+  CurrencyCode,
+  Icon,
+  Person,
+} from "../domain/types";
 import { seed } from "../domain/migrations";
-import { countText, uid } from "../domain/formatters";
+import {
+  CURRENCY_OPTIONS,
+  countText,
+  getCurrencyMeta,
+  uid,
+} from "../domain/formatters";
 import {
   PERSON_COLORS,
   countItemsForPerson,
   nextPersonColor,
 } from "../domain/peopleEngine";
+import { useI18n } from "../i18n";
+import { SheetHandle } from "./Common";
 import {
   useFormAutoScroll,
   useKeyboardVisible,
@@ -70,6 +84,7 @@ export type MoreMenuSection =
   | "account"
   | "people"
   | "groups"
+  | "preferences"
   | "privacy"
   | "about";
 
@@ -103,6 +118,8 @@ export function MoreMenuModal({
   onAddPerson,
   onUpdatePerson,
   onDeletePerson,
+  onChangeLocale,
+  onChangeCurrency,
 }: {
   visible: boolean;
   close: () => void;
@@ -124,8 +141,11 @@ export function MoreMenuModal({
   onAddPerson: (person: Person) => void;
   onUpdatePerson: (person: Person) => void;
   onDeletePerson: (personId: string) => void;
+  onChangeLocale: (next: AppLocale) => void;
+  onChangeCurrency: (next: CurrencyCode) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { tr, locale, currency } = useI18n();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const personInputRef = useRef<TextInputInstance>(null);
   const { keyboardVisible } = useKeyboardVisible(visible);
@@ -765,13 +785,15 @@ export function MoreMenuModal({
 
   const sectionTitle: Record<MoreMenuSection, string> = {
     menu: "Overs",
-    account: "Konto og sky",
-    people: "Personer",
-    groups: "Grupper og deling",
-    privacy: "Data og personvern",
-    about: "Om Overs",
+    account: tr("Konto og sky", "Account & cloud"),
+    people: tr("Personer", "People"),
+    groups: tr("Grupper og deling", "Groups & sharing"),
+    preferences: tr("Språk og valuta", "Language & currency"),
+    privacy: tr("Data og personvern", "Data & privacy"),
+    about: tr("Om Overs", "About Overs"),
   };
 
+  const currencyMeta = getCurrencyMeta(currency);
   const menuRows: {
     id: Exclude<MoreMenuSection, "menu">;
     icon: Icon;
@@ -781,36 +803,60 @@ export function MoreMenuModal({
     {
       id: "account",
       icon: "person-circle-outline",
-      title: "Konto og sky",
+      title: tr("Konto og sky", "Account & cloud"),
       subtitle: session
-        ? `${userDisplayName} • ${personalCloudEnabled ? "Min sky aktiv" : "Kobler til"}`
-        : "Logg inn med Apple, Google eller e-post",
+        ? `${userDisplayName} • ${personalCloudEnabled ? tr("Min sky aktiv", "My Cloud active") : tr("Kobler til", "Connecting")}`
+        : tr(
+            "Logg inn med Apple, Google eller e-post",
+            "Sign in with Apple, Google, or email",
+          ),
     },
     {
       id: "people",
       icon: "people-outline",
-      title: "Personer",
+      title: tr("Personer", "People"),
       subtitle: localData.people.length
-        ? countText(localData.people.length, "person registrert", "personer registrert")
-        : "Legg til personer for å fordele poster",
+        ? countText(
+            localData.people.length,
+            tr("person for budsjettfordeling", "person for budget splits"),
+            tr("personer for budsjettfordeling", "people for budget splits"),
+          )
+        : tr(
+            "Fordel poster mellom personer i budsjettet",
+            "Split budget items across people",
+          ),
     },
     {
       id: "groups",
       icon: "share-social-outline",
-      title: "Grupper og deling",
-      subtitle: firstGroupName || "Del oversikten med partner eller familie",
+      title: tr("Grupper og deling", "Groups & sharing"),
+      subtitle:
+        firstGroupName ||
+        tr(
+          "Del sikkerhetskopi med partner eller familie",
+          "Share backup with partner or family",
+        ),
+    },
+    {
+      id: "preferences",
+      icon: "globe-outline",
+      title: tr("Språk og valuta", "Language & currency"),
+      subtitle: `${locale === "en" ? "English" : "Norsk"} • ${currencyMeta.code} (${currencyMeta.symbol})`,
     },
     {
       id: "privacy",
       icon: "shield-checkmark-outline",
-      title: "Data og personvern",
-      subtitle: "Eksport, personvernerklæring og nullstilling",
+      title: tr("Data og personvern", "Data & privacy"),
+      subtitle: tr(
+        "Eksport, personvernerklæring og nullstilling",
+        "Export, privacy policy, and reset",
+      ),
     },
     {
       id: "about",
       icon: "information-circle-outline",
-      title: "Om Overs",
-      subtitle: `Versjon ${appVersion}`,
+      title: tr("Om Overs", "About Overs"),
+      subtitle: `${tr("Versjon", "Version")} ${appVersion}`,
     },
   ];
 
@@ -843,13 +889,14 @@ export function MoreMenuModal({
             style={[
               S.aboutSheet,
               {
-                maxHeight: keyboardVisible ? "100%" : "82%",
+                maxHeight: keyboardVisible ? "100%" : "86%",
                 paddingBottom: keyboardVisible
                   ? 12
                   : Math.max(24, insets.bottom + 12),
               },
             ]}
           >
+            <SheetHandle />
             <View style={[S.modalHead, { alignItems: "center" }]}>
               {section === "menu" ? (
                 <View style={S.aboutBrand}>
@@ -1977,6 +2024,93 @@ export function MoreMenuModal({
                   <Ionicons name="trash-outline" size={18} color={C.red} />
                   <Text style={S.aboutResetText}>Nullstill appdata</Text>
                 </Pressable>
+              </>
+            ) : null}
+
+            {section === "preferences" ? (
+              <>
+                <View style={S.aboutSection}>
+                  <Text style={S.aboutTitle}>
+                    {tr("Språk", "Language")}
+                  </Text>
+                  <Text style={S.aboutText}>
+                    {tr(
+                      "Velg språk i Overs. Eksisterende poster og kategorier beholdes trygt når du bytter språk.",
+                      "Choose your language in Overs. Your existing entries and categories stay intact when switching languages.",
+                    )}
+                  </Text>
+                  <View style={S.settingsChipRow}>
+                    {(
+                      [
+                        ["nb", "Norsk"],
+                        ["en", "English"],
+                      ] as const
+                    ).map(([code, label]) => {
+                      const active = locale === code;
+                      return (
+                        <Pressable
+                          key={code}
+                          onPress={() => onChangeLocale(code)}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          style={({ pressed }) => [
+                            S.settingsChip,
+                            active && S.settingsChipOn,
+                            pressed && S.pressedSubtle,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              S.settingsChipText,
+                              active && S.settingsChipTextOn,
+                            ]}
+                          >
+                            {label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={S.aboutSection}>
+                  <Text style={S.aboutTitle}>
+                    {tr("Valuta", "Currency")}
+                  </Text>
+                  <Text style={S.aboutText}>
+                    {tr(
+                      "Velg valuta for visning av beløp i budsjett, sparing og statistikk.",
+                      "Choose the currency used to display amounts across budget, savings, and statistics.",
+                    )}
+                  </Text>
+                  <View style={S.settingsChipRow}>
+                    {CURRENCY_OPTIONS.map((opt) => {
+                      const active = currency === opt.code;
+                      return (
+                        <Pressable
+                          key={opt.code}
+                          onPress={() => onChangeCurrency(opt.code)}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          style={({ pressed }) => [
+                            S.settingsChip,
+                            active && S.settingsChipOn,
+                            pressed && S.pressedSubtle,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              S.settingsChipText,
+                              active && S.settingsChipTextOn,
+                            ]}
+                          >
+                            {opt.code} ({opt.symbol})
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
               </>
             ) : null}
 

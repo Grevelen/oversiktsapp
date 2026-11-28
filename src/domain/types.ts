@@ -29,6 +29,10 @@ export type InsuredValueUnit = "kr" | "G";
 
 export type Period = "month" | "quarter" | "year" | "once";
 
+export type CurrencyCode = "NOK" | "SEK" | "DKK" | "EUR" | "USD" | "GBP";
+
+export type AppLocale = "nb" | "en";
+
 export type SortMode =
   | "cost-desc"
   | "cost-asc"
@@ -134,6 +138,8 @@ export type CustomCategories = {
 
 export type AppData = {
   dataVersion: number;
+  currency?: CurrencyCode;
+  locale?: AppLocale;
   people: Person[];
   insurance: Insurance[];
   subscriptions: Subscription[];

@@ -29,7 +29,15 @@ import {
   matchCategoryInput,
   normalizeCategoryText,
 } from "../../domain/categoryMatcher";
-import { dateText, groupDigits, num, parseDate } from "../../domain/formatters";
+import {
+  dateText,
+  groupDigits,
+  kr,
+  num,
+  parseDate,
+  periodToMonthly,
+} from "../../domain/formatters";
+import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { TextSuggestions } from "../Common";
@@ -405,14 +413,11 @@ export function ExpenseForm({
             keyboardType="decimal-pad"
             style={S.input}
           />
-          <TextInput
-            value={groupDigits(
-              String(num(fields.interest) + num(fields.principal)),
-            )}
-            editable={false}
-            placeholder="Total termin per måned"
-            style={S.input}
-          />
+          {num(fields.interest) + num(fields.principal) > 0 ? (
+            <Text style={S.mortgageTotal}>
+              Total termin: {kr(num(fields.interest) + num(fields.principal))}/mnd
+            </Text>
+          ) : null}
         </View>
       ) : null}
 
@@ -457,6 +462,12 @@ export function ExpenseForm({
             keyboardType="decimal-pad"
             style={S.input}
           />
+          {num(fields.monthly) > 0 &&
+          (expensePeriod === "quarter" || expensePeriod === "year") ? (
+            <Text style={S.periodPreviewText}>
+              = {kr(Math.round(periodToMonthly(num(fields.monthly), expensePeriod)))}/mnd
+            </Text>
+          ) : null}
           {expensePeriod === "once" ? (
             <>
               <Text style={S.formLabel}>Dato (gjelder for den måneden)</Text>
@@ -479,15 +490,27 @@ export function ExpenseForm({
                 <Ionicons name="calendar-outline" size={21} color={C.green} />
               </Pressable>
               {showDate ? (
-                <DateTimePicker
-                  value={parseDate(fields.date) || new Date()}
-                  mode="date"
-                  display={Platform.OS === "ios" ? "spinner" : "default"}
-                  onValueChange={(_, d) => {
-                    if (d) setField("date", dateText(d));
-                  }}
-                  onDismiss={() => setShowDate(false)}
-                />
+                <>
+                  {Platform.OS === "ios" ? (
+                    <View style={S.datePickerDoneRow}>
+                      <Pressable
+                        onPress={() => setShowDate(false)}
+                        style={S.datePickerDoneBtn}
+                      >
+                        <Text style={S.datePickerDoneText}>Ferdig</Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                  <DateTimePicker
+                    value={parseDate(fields.date) || new Date()}
+                    mode="date"
+                    display={Platform.OS === "ios" ? "spinner" : "default"}
+                    onValueChange={(_, d) => {
+                      if (d) setField("date", dateText(d));
+                    }}
+                    onDismiss={() => setShowDate(false)}
+                  />
+                </>
               ) : null}
             </>
           ) : null}

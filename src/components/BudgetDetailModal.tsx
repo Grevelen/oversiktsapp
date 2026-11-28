@@ -1,6 +1,7 @@
 import { Modal, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { kr } from "../domain/formatters";
+import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import { FactRow } from "./Common";
@@ -14,6 +15,7 @@ export type SelectedBudgetDetail = {
   onEdit?: () => void;
   onDelete?: () => void;
   onDuplicate?: () => void;
+  onOpenTab?: { label: string; onPress: () => void };
 };
 
 export function BudgetDetailModal({
@@ -27,11 +29,14 @@ export function BudgetDetailModal({
   annual: boolean;
   toggle: () => void;
 }) {
+  const { tr, trCat } = useI18n();
+
   return (
     <Modal
       visible={!!selected}
       transparent
       animationType="fade"
+      statusBarTranslucent
       onRequestClose={close}
     >
       <View style={S.insuranceModalRoot}>
@@ -40,19 +45,37 @@ export function BudgetDetailModal({
           <View style={S.budgetDetailCard}>
             <View style={S.modalHead}>
               <View style={S.flex}>
-                <Text style={S.greenKicker}>BUDSJETTPOST</Text>
+                <Text style={S.greenKicker}>
+                  {tr("BUDSJETTPOST", "BUDGET ITEM")}
+                </Text>
                 <Text style={S.modalTitle}>{selected.title}</Text>
-                <Text style={S.cardSub}>{selected.category}</Text>
+                <Text style={S.cardSub}>{trCat(selected.category)}</Text>
               </View>
-              <Pressable onPress={close} style={S.closeCircle}>
-                <Ionicons name="close" size={22} color={C.ink} />
+              <Pressable
+                onPress={close}
+                accessibilityRole="button"
+                accessibilityLabel={tr("Lukk", "Close")}
+                style={({ pressed }) => [
+                  S.closeCircle,
+                  pressed && S.pressedSoft,
+                ]}
+              >
+                <Ionicons name="close" size={21} color={C.ink} />
               </Pressable>
             </View>
             <Pressable
               onPress={selected.isOneTime ? undefined : toggle}
-              style={S.insPricePanel}
+              style={({ pressed }) => [
+                S.insPricePanel,
+                !selected.isOneTime && pressed && S.pressedSubtle,
+              ]}
             >
-              <Text style={S.insPrice}>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={S.insPrice}
+              >
                 {kr(
                   Math.round(
                     selected.monthly *
@@ -61,10 +84,10 @@ export function BudgetDetailModal({
                 )}
                 <Text style={S.insPriceUnit}>
                   {selected.isOneTime
-                    ? " enkeltpost"
+                    ? tr(" enkeltpost", " one-time")
                     : annual
-                      ? "/år"
-                      : "/mnd"}
+                      ? tr("/år", "/yr")
+                      : tr("/mnd", "/mo")}
                 </Text>
               </Text>
             </Pressable>
@@ -79,10 +102,33 @@ export function BudgetDetailModal({
               <Ionicons name="checkmark-circle" size={17} color={C.green} />
               <Text style={S.insBudgetTagText}>
                 {selected.isOneTime
-                  ? "Registrert som enkeltpost i budsjettet"
-                  : "Lagt til i budsjett"}
+                  ? tr(
+                      "Registrert som enkeltpost i budsjettet",
+                      "Recorded as a one-time budget item",
+                    )
+                  : tr("Lagt til i budsjettet", "Included in your budget")}
               </Text>
             </View>
+            {selected.onOpenTab ? (
+              <Pressable
+                onPress={() => {
+                  const fn = selected.onOpenTab?.onPress;
+                  close();
+                  fn?.();
+                }}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  S.cloudActionButton,
+                  { marginTop: 10 },
+                  pressed && S.pressedSoft,
+                ]}
+              >
+                <Ionicons name="open-outline" size={17} color={C.green} />
+                <Text style={S.reviewedButtonText}>
+                  {selected.onOpenTab.label}
+                </Text>
+              </Pressable>
+            ) : null}
             {selected.onDuplicate ? (
               <Pressable
                 onPress={() => {
@@ -91,10 +137,16 @@ export function BudgetDetailModal({
                   fn?.();
                 }}
                 accessibilityRole="button"
-                style={[S.cloudActionButton, { marginTop: 10 }]}
+                style={({ pressed }) => [
+                  S.cloudActionButton,
+                  { marginTop: 10 },
+                  pressed && S.pressedSoft,
+                ]}
               >
                 <Ionicons name="copy-outline" size={17} color={C.green} />
-                <Text style={S.reviewedButtonText}>Gjenta for ny måned</Text>
+                <Text style={S.reviewedButtonText}>
+                  {tr("Gjenta for ny måned", "Repeat for another month")}
+                </Text>
               </Pressable>
             ) : null}
             {selected.onEdit || selected.onDelete ? (
@@ -107,11 +159,16 @@ export function BudgetDetailModal({
                       fn?.();
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel="Rediger"
-                    style={S.insEditAction}
+                    accessibilityLabel={tr("Rediger", "Edit")}
+                    style={({ pressed }) => [
+                      S.insEditAction,
+                      pressed && S.pressedSoft,
+                    ]}
                   >
                     <Ionicons name="pencil-outline" size={18} color={C.green} />
-                    <Text style={S.insEditActionText}>Rediger</Text>
+                    <Text style={S.insEditActionText}>
+                      {tr("Rediger", "Edit")}
+                    </Text>
                   </Pressable>
                 ) : (
                   <View />
@@ -124,8 +181,11 @@ export function BudgetDetailModal({
                       fn?.();
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel="Slett"
-                    style={S.insDeleteAction}
+                    accessibilityLabel={tr("Slett", "Delete")}
+                    style={({ pressed }) => [
+                      S.insDeleteAction,
+                      pressed && S.pressedSoft,
+                    ]}
                   >
                     <Ionicons name="trash-outline" size={20} color={C.red} />
                   </Pressable>

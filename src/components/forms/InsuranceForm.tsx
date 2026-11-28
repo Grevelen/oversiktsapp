@@ -20,7 +20,15 @@ import {
   isPlaceholderCategory,
   matchCategoryInput,
 } from "../../domain/categoryMatcher";
-import { dateText, groupDigits, parseDate } from "../../domain/formatters";
+import {
+  dateText,
+  groupDigits,
+  kr,
+  num,
+  parseDate,
+  periodToMonthly,
+} from "../../domain/formatters";
+import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { TextSuggestions } from "../Common";
@@ -218,12 +226,19 @@ export function InsuranceForm({
         style={S.input}
       />
 
+      {num(fields.monthly) > 0 &&
+      (insurancePeriod === "quarter" || insurancePeriod === "year") ? (
+        <Text style={S.periodPreviewText}>
+          = {kr(Math.round(periodToMonthly(num(fields.monthly), insurancePeriod)))}/mnd
+        </Text>
+      ) : null}
+
       <TextInput
         value={fields.note || ""}
         onChangeText={(v) => setField("note", v)}
         onFocus={onInputFocus}
         returnKeyType="done"
-        placeholder="Notat (vises i oversikten)"
+        placeholder="Notat (valgfritt)"
         style={S.input}
       />
 
@@ -255,21 +270,23 @@ export function InsuranceForm({
             style={S.input}
           />
           <Text style={S.formLabel}>Forsikringssum</Text>
-          <View style={S.chips}>
-            {(["kr", "G"] as InsuredValueUnit[]).map((v) => (
-              <Pressable
-                key={v}
-                onPress={() => setInsuredValueUnit(v)}
-                style={[S.chip, insuredValueUnit === v && S.chipOn]}
-              >
-                <Text
-                  style={[S.chipText, insuredValueUnit === v && S.chipTextOn]}
+          {useI18n().currency === "NOK" ? (
+            <View style={S.chips}>
+              {(["kr", "G"] as InsuredValueUnit[]).map((v) => (
+                <Pressable
+                  key={v}
+                  onPress={() => setInsuredValueUnit(v)}
+                  style={[S.chip, insuredValueUnit === v && S.chipOn]}
                 >
-                  {v}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+                  <Text
+                    style={[S.chipText, insuredValueUnit === v && S.chipTextOn]}
+                  >
+                    {v}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
           <TextInput
             value={fields.insuredValue || ""}
             onChangeText={(v) => setField("insuredValue", groupDigits(v))}

@@ -1,11 +1,24 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { Modal, Pressable, Text, View } from "react-native";
+import { LayoutAnimation, Modal, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import type { AppData, BudgetSummary, Insight, Tab } from "../domain/types";
-import { kr } from "../domain/formatters";
+import type {
+  AppData,
+  BudgetSummary,
+  FormKind,
+  Insight,
+  Tab,
+} from "../domain/types";
+import { fmtPct, kr } from "../domain/formatters";
+import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
-import { MonthMetric, MonthNavigator, PeriodControl, Section, Stat } from "../components/Common";
+import {
+  MonthMetric,
+  MonthNavigator,
+  PeriodControl,
+  Section,
+  Stat,
+} from "../components/Common";
 import { IntroCelebrationModal } from "../components/IntroCelebrationModal";
 
 export function OverviewScreen({
@@ -22,6 +35,8 @@ export function OverviewScreen({
   onReset,
   openBudget,
   openStatistics,
+  openQuickAdd,
+  openAdd,
   go,
 }: {
   annual: boolean;
@@ -37,8 +52,11 @@ export function OverviewScreen({
   onReset: () => void;
   openBudget: () => void;
   openStatistics: () => void;
+  openQuickAdd: () => void;
+  openAdd: (kind: Exclude<FormKind, null>) => void;
   go: (t: Tab) => void;
 }) {
+  const { tr } = useI18n();
   const [all, setAll] = useState(false);
   const [insightsOpen, setInsightsOpen] = useState(false);
   const [showIntroCelebration, setShowIntroCelebration] = useState(false);
@@ -51,36 +69,56 @@ export function OverviewScreen({
   const setup = [
     {
       id: "income",
-      label: "Legg til en inntekt",
-      detail: "Start med det som kommer inn hver måned.",
+      kind: "income" as const,
+      label: tr("Legg til en inntekt", "Add an income"),
+      detail: tr(
+        "Start med det som kommer inn hver måned.",
+        "Start with what comes in each month.",
+      ),
       done: data.incomes.length > 0,
       target: "Budsjett" as Tab,
     },
     {
       id: "expense",
-      label: "Legg til en utgift",
-      detail: "Registrer en fast eller variabel utgift.",
+      kind: "expense" as const,
+      label: tr("Legg til en utgift", "Add an expense"),
+      detail: tr(
+        "Registrer en fast eller variabel utgift.",
+        "Record a fixed or one-time expense.",
+      ),
       done: data.expenses.length > 0,
       target: "Budsjett" as Tab,
     },
     {
       id: "insurance",
-      label: "Legg til en forsikring",
-      detail: "Registrer en forsikring. Resten kan legges til senere.",
+      kind: "insurance" as const,
+      label: tr("Legg til en forsikring", "Add insurance"),
+      detail: tr(
+        "Registrer en forsikring. Resten kan legges til senere.",
+        "Add one policy now — the rest can wait.",
+      ),
       done: data.insurance.length > 0,
       target: "Forsikringer" as Tab,
     },
     {
       id: "subscription",
-      label: "Legg til et abonnement",
-      detail: "Registrer en løpende tjeneste eller et medlemskap.",
+      kind: "subscription" as const,
+      label: tr("Legg til et abonnement", "Add a subscription"),
+      detail: tr(
+        "Registrer en løpende tjeneste eller et medlemskap.",
+        "Record a recurring service or membership.",
+      ),
       done: data.subscriptions.length > 0,
       target: "Abonnement" as Tab,
     },
     {
       id: "goal",
-      label: "Opprett et sparemål",
-      detail: "Lag et sparemål eller en buffer.",
+      kind: "goal" as const,
+      label: tr("Opprett et sparemål", "Create a savings goal"),
+      detail: tr(
+        "Lag et sparemål eller en buffer.",
+        "Set up a savings goal or emergency fund.",
+      ),
       done: data.goals.length > 0,
       target: "Sparing" as Tab,
     },
@@ -97,26 +135,43 @@ export function OverviewScreen({
   const skipIntroduction = () => setShowSkipIntroConfirm(true);
   const confirmSkipIntroduction = () => {
     setShowSkipIntroConfirm(false);
-    showCelebration();
+    if (setupDone > 0) {
+      showCelebration();
+    } else {
+      finishIntroduction();
+    }
   };
 
   if (!data.onboardingComplete) {
     return (
       <>
         <View style={S.pitch}>
-          <Text style={S.greenKicker}>KOM I GANG</Text>
-          <Text style={S.pitchTitle}>Bygg oversikten din</Text>
-          <Text style={S.small}>
-            {setupDone} av {setup.length} registrert.
+          <Text style={S.greenKicker}>{tr("KOM I GANG", "GET STARTED")}</Text>
+          <Text style={S.pitchTitle}>
+            {tr("Bygg oversikten din", "Build your overview")}
           </Text>
           <Text style={S.small}>
-            Når grunnlaget er lagt inn bidrar Overs til å gi deg økonomisk
-            oversikt.
+            {tr(
+              `${setupDone} av ${setup.length} registrert.`,
+              `${setupDone} of ${setup.length} completed.`,
+            )}
+          </Text>
+          <Text style={S.small}>
+            {tr(
+              "Trykk på et punkt under for å legge inn med én gang — eller hopp rett inn i appen.",
+              "Tap any step below to add it right away — or jump straight into the app.",
+            )}
           </Text>
         </View>
         {setup.map((x, i) => (
           <View key={x.id} style={S.onboardingRow}>
-            <Pressable onPress={() => go(x.target)} style={S.onboardingMain}>
+            <Pressable
+              onPress={() => openAdd(x.kind)}
+              style={({ pressed }) => [
+                S.onboardingMain,
+                pressed && S.pressedSubtle,
+              ]}
+            >
               <View style={[S.onboardingNumber, x.done && S.onboardingDone]}>
                 {x.done ? (
                   <Ionicons name="checkmark" size={18} color={C.white} />
@@ -126,34 +181,49 @@ export function OverviewScreen({
               </View>
               <View style={S.flex}>
                 <Text style={S.cardTitle}>{x.label}</Text>
+                <Text style={S.cardSub}>{x.detail}</Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={C.green} />
+              <Ionicons name="add-circle-outline" size={20} color={C.green} />
             </Pressable>
           </View>
         ))}
         {setupReady ? (
           <View style={S.onboardingReview}>
-            <Text style={S.pitchTitle}>Godt jobbet med første steg</Text>
-            <Text style={S.small}>
-              Du er nå godt i gang på vei mot bedre økonomisk oversikt.
+            <Text style={S.pitchTitle}>
+              {tr("Godt jobbet med første steg", "Great start")}
             </Text>
-            <Pressable onPress={showCelebration} style={S.primary}>
-              <Text style={S.primaryText}>Fortsett</Text>
+            <Text style={S.small}>
+              {tr(
+                "Du er nå godt i gang på vei mot bedre økonomisk oversikt.",
+                "You are well on your way to a calmer financial overview.",
+              )}
+            </Text>
+            <Pressable
+              onPress={showCelebration}
+              style={({ pressed }) => [S.primary, pressed && S.pressedSoft]}
+            >
+              <Text style={S.primaryText}>{tr("Fortsett", "Continue")}</Text>
             </Pressable>
           </View>
         ) : (
           <Pressable
             onPress={skipIntroduction}
             accessibilityRole="button"
-            style={S.skipIntroductionButton}
+            style={({ pressed }) => [
+              S.skipIntroductionButton,
+              pressed && S.pressedSubtle,
+            ]}
           >
-            <Text style={S.skipIntroductionText}>Hopp over introduksjon</Text>
+            <Text style={S.skipIntroductionText}>
+              {tr("Hopp over introduksjon", "Skip introduction")}
+            </Text>
           </Pressable>
         )}
         <Modal
           visible={showSkipIntroConfirm}
           transparent
           animationType="fade"
+          statusBarTranslucent
           onRequestClose={() => setShowSkipIntroConfirm(false)}
         >
           <View style={S.skipConfirmRoot}>
@@ -165,23 +235,36 @@ export function OverviewScreen({
               <View style={S.skipConfirmIcon}>
                 <Ionicons name="compass-outline" size={26} color={C.green} />
               </View>
-              <Text style={S.skipConfirmTitle}>Hoppe over introduksjonen?</Text>
+              <Text style={S.skipConfirmTitle}>
+                {tr("Hoppe over introduksjonen?", "Skip the introduction?")}
+              </Text>
               <Text style={S.skipConfirmText}>
-                Du kan når som helst legge til inntekter, utgifter, forsikringer,
-                abonnement og sparemål senere.
+                {tr(
+                  "Du kan når som helst legge til inntekter, utgifter, forsikringer, abonnement og sparemål senere.",
+                  "You can add income, expenses, insurance, subscriptions, and savings goals at any time later.",
+                )}
               </Text>
               <Pressable
                 onPress={() => setShowSkipIntroConfirm(false)}
-                style={[S.primary, S.skipConfirmPrimary]}
+                style={({ pressed }) => [
+                  S.primary,
+                  S.skipConfirmPrimary,
+                  pressed && S.pressedSoft,
+                ]}
               >
-                <Text style={S.primaryText}>Fortsett introduksjonen</Text>
+                <Text style={S.primaryText}>
+                  {tr("Fortsett introduksjonen", "Continue introduction")}
+                </Text>
               </Pressable>
               <Pressable
                 onPress={confirmSkipIntroduction}
-                style={S.skipConfirmSecondary}
+                style={({ pressed }) => [
+                  S.skipConfirmSecondary,
+                  pressed && S.pressedSubtle,
+                ]}
               >
                 <Text style={S.skipConfirmSecondaryText}>
-                  Hopp over introduksjonen
+                  {tr("Hopp over introduksjonen", "Skip introduction")}
                 </Text>
               </Pressable>
             </View>
@@ -202,23 +285,41 @@ export function OverviewScreen({
     (a, b) => a + b.monthly,
     0,
   );
+  const savingsRatePct =
+    activeTotals.income > 0
+      ? Math.round((activeTotals.saving / activeTotals.income) * 100)
+      : 0;
+  const hasUrgentInsight = insights.some(
+    (i) => i.id === "negative-budget" || i.id.startsWith("duplicate-sub-"),
+  );
 
   const insightActionLabel = (insight: Insight): string => {
     switch (insight.id) {
       case "income-missing":
-        return "Legg til inntekt";
+        return tr("Legg til inntekt", "Add income");
       case "expense-missing":
-        return "Legg til utgift";
+        return tr("Legg til utgift", "Add expense");
       case "subscription-missing":
-        return "Legg til abonnement";
+        return tr("Legg til abonnement", "Add subscription");
       case "insurance-missing":
-        return "Legg til forsikring";
+        return tr("Legg til forsikring", "Add insurance");
       default:
-        if (insight.target === "Forsikringer") return "Åpne forsikringer";
-        if (insight.target === "Abonnement") return "Åpne abonnement";
-        if (insight.target === "Sparing") return "Åpne sparemål";
-        return "Åpne budsjett";
+        if (insight.target === "Forsikringer")
+          return tr("Åpne forsikringer", "Open insurance");
+        if (insight.target === "Abonnement")
+          return tr("Åpne abonnement", "Open subscriptions");
+        if (insight.target === "Sparing")
+          return tr("Åpne sparemål", "Open savings");
+        return tr("Åpne budsjett", "Open budget");
     }
+  };
+
+  const handleInsightAction = (insight: Insight) => {
+    if (insight.id === "income-missing") return openAdd("income");
+    if (insight.id === "expense-missing") return openAdd("expense");
+    if (insight.id === "subscription-missing") return openAdd("subscription");
+    if (insight.id === "insurance-missing") return openAdd("insurance");
+    go(insight.target);
   };
 
   return (
@@ -231,18 +332,45 @@ export function OverviewScreen({
       <OverviewHero
         budget={budget}
         openBudget={openBudget}
+        openQuickAdd={openQuickAdd}
         annual={annual}
         togglePeriod={togglePeriod}
       />
       <Pressable
-        onPress={() => setInsightsOpen((value) => !value)}
-        style={S.insightsToggle}
+        onPress={() => {
+          LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+          setInsightsOpen((value) => !value);
+        }}
+        style={({ pressed }) => [S.insightsToggle, pressed && S.pressedSoft]}
         accessibilityRole="button"
         accessibilityState={{ expanded: insightsOpen }}
       >
         <View style={S.insightsToggleLeft}>
-          <Ionicons name="bulb-outline" size={18} color={C.green} />
-          <Text style={S.insightsToggleText}>Økonomisk innsikt</Text>
+          <Ionicons
+            name={hasUrgentInsight ? "alert-circle-outline" : "bulb-outline"}
+            size={18}
+            color={hasUrgentInsight ? C.red : C.green}
+          />
+          <Text style={S.insightsToggleText}>
+            {tr("Økonomisk innsikt", "Financial insights")}
+          </Text>
+          {insights.length > 0 ? (
+            <View
+              style={[
+                S.insightsBadge,
+                hasUrgentInsight && S.insightsBadgeAlert,
+              ]}
+            >
+              <Text
+                style={[
+                  S.insightsBadgeText,
+                  hasUrgentInsight && S.insightsBadgeTextAlert,
+                ]}
+              >
+                {insights.length}
+              </Text>
+            </View>
+          ) : null}
         </View>
         <Ionicons
           name={insightsOpen ? "chevron-up" : "chevron-down"}
@@ -261,13 +389,15 @@ export function OverviewScreen({
                   </View>
                   <View style={S.flex}>
                     <View style={S.insightHeadingRow}>
-                      <Text style={S.greenKicker}>ØKONOMISK INNSIKT</Text>
+                      <Text style={S.greenKicker}>
+                        {tr("ØKONOMISK INNSIKT", "FINANCIAL INSIGHT")}
+                      </Text>
                       <Text style={S.insightKind}>
                         {first.kind === "action"
-                          ? "HANDLING"
+                          ? tr("HANDLING", "ACTION")
                           : first.kind === "positive"
-                            ? "POSITIVT"
-                            : "OBSERVASJON"}
+                            ? tr("POSITIVT", "POSITIVE")
+                            : tr("OBSERVASJON", "OBSERVATION")}
                       </Text>
                     </View>
                     <Text style={S.pitchTitle}>{first.title}</Text>
@@ -278,31 +408,44 @@ export function OverviewScreen({
                   {first.id === "budget-surplus" ? (
                     <Pressable
                       onPress={() => onDismiss(first.id)}
-                      style={S.surplusDoneButton}
+                      style={({ pressed }) => [
+                        S.surplusDoneButton,
+                        pressed && S.pressedSoft,
+                      ]}
                     >
                       <Ionicons
                         name="checkmark-circle-outline"
                         size={18}
                         color={C.white}
                       />
-                      <Text style={S.surplusDoneButtonText}>Topp</Text>
+                      <Text style={S.surplusDoneButtonText}>
+                        {tr("Topp", "Great")}
+                      </Text>
                     </Pressable>
                   ) : first.id === "buffer-missing" ? (
                     <>
                       <Pressable
                         onPress={() => onDismiss(first.id)}
-                        style={S.reviewedButton}
+                        style={({ pressed }) => [
+                          S.reviewedButton,
+                          pressed && S.pressedSoft,
+                        ]}
                       >
                         <Ionicons
                           name="play-skip-forward-outline"
                           size={18}
                           color={C.green}
                         />
-                        <Text style={S.reviewedButtonText}>Hopp over</Text>
+                        <Text style={S.reviewedButtonText}>
+                          {tr("Hopp over", "Skip")}
+                        </Text>
                       </Pressable>
                       <Pressable
-                        onPress={() => go("Sparing")}
-                        style={S.reviewedButton}
+                        onPress={() => openAdd("goal")}
+                        style={({ pressed }) => [
+                          S.reviewedButton,
+                          pressed && S.pressedSoft,
+                        ]}
                       >
                         <Ionicons
                           name="add-circle-outline"
@@ -310,7 +453,7 @@ export function OverviewScreen({
                           color={C.green}
                         />
                         <Text style={S.reviewedButtonText}>
-                          Opprett sparemål
+                          {tr("Opprett sparemål", "Create goal")}
                         </Text>
                       </Pressable>
                     </>
@@ -318,7 +461,10 @@ export function OverviewScreen({
                     <>
                       <Pressable
                         onPress={() => onDismiss(first.id)}
-                        style={S.reviewedButton}
+                        style={({ pressed }) => [
+                          S.reviewedButton,
+                          pressed && S.pressedSoft,
+                        ]}
                       >
                         <Ionicons
                           name={
@@ -333,15 +479,18 @@ export function OverviewScreen({
                         />
                         <Text style={S.reviewedButtonText}>
                           {first.kind === "positive"
-                            ? "Topp"
+                            ? tr("Topp", "Great")
                             : first.kind === "action"
-                              ? "Hopp over"
-                              : "Gjennomgått"}
+                              ? tr("Hopp over", "Skip")
+                              : tr("Gjennomgått", "Done")}
                         </Text>
                       </Pressable>
                       <Pressable
-                        onPress={() => go(first.target)}
-                        style={S.insightOpenAction}
+                        onPress={() => handleInsightAction(first)}
+                        style={({ pressed }) => [
+                          S.insightOpenAction,
+                          pressed && S.pressedSubtle,
+                        ]}
                       >
                         <Text style={S.insightOpenActionText}>
                           {insightActionLabel(first)}
@@ -358,13 +507,21 @@ export function OverviewScreen({
               </View>
               {insights.length > 1 ? (
                 <Pressable
-                  onPress={() => setAll((v) => !v)}
+                  onPress={() => {
+                    LayoutAnimation.configureNext(
+                      LayoutAnimation.Presets.easeInEaseOut,
+                    );
+                    setAll((v) => !v);
+                  }}
                   style={S.showInsights}
                 >
                   <Text style={S.showInsightsText}>
                     {all
-                      ? "Skjul innsikter"
-                      : `Se ${insights.length - 1} flere innsikter`}
+                      ? tr("Skjul innsikter", "Hide insights")
+                      : tr(
+                          `Se ${insights.length - 1} flere innsikter`,
+                          `Show ${insights.length - 1} more insights`,
+                        )}
                   </Text>
                   <Ionicons
                     name={all ? "chevron-up" : "chevron-down"}
@@ -378,7 +535,7 @@ export function OverviewScreen({
                   {shown.map((r, i) => (
                     <View key={r.id} style={S.insightRow}>
                       <Pressable
-                        onPress={() => go(r.target)}
+                        onPress={() => handleInsightAction(r)}
                         style={S.insightRowMain}
                       >
                         <View style={S.insightNumber}>
@@ -389,10 +546,10 @@ export function OverviewScreen({
                             <Text style={S.cardTitle}>{r.title}</Text>
                             <Text style={S.insightKind}>
                               {r.kind === "action"
-                                ? "HANDLING"
+                                ? tr("HANDLING", "ACTION")
                                 : r.kind === "positive"
-                                  ? "POSITIVT"
-                                  : "OBSERVASJON"}
+                                  ? tr("POSITIVT", "POSITIVE")
+                                  : tr("OBSERVASJON", "OBSERVATION")}
                             </Text>
                           </View>
                           <Text style={S.cardSub}>{r.detail}</Text>
@@ -406,7 +563,10 @@ export function OverviewScreen({
                       <View style={S.insightRowFooter}>
                         <Pressable
                           onPress={() => onDismiss(r.id)}
-                          style={S.rowDone}
+                          style={({ pressed }) => [
+                            S.rowDone,
+                            pressed && S.pressedSoft,
+                          ]}
                         >
                           <Ionicons
                             name={
@@ -421,10 +581,10 @@ export function OverviewScreen({
                           />
                           <Text style={S.rowDoneText}>
                             {r.kind === "positive"
-                              ? "Topp"
+                              ? tr("Topp", "Great")
                               : r.kind === "action"
-                                ? "Hopp over"
-                                : "Gjennomgått"}
+                                ? tr("Hopp over", "Skip")
+                                : tr("Gjennomgått", "Done")}
                           </Text>
                         </Pressable>
                       </View>
@@ -438,17 +598,23 @@ export function OverviewScreen({
               <View style={S.insightCompleteIcon}>
                 <Ionicons name="leaf-outline" size={24} color={C.green} />
               </View>
-              <Text style={S.insightCompleteTitle}>God oversikt</Text>
+              <Text style={S.insightCompleteTitle}>
+                {tr("God oversikt", "All caught up")}
+              </Text>
               <Text style={S.insightCompleteText}>
-                Du har gått gjennom innsiktene. Oppdater Overs når økonomien
-                endrer seg.
+                {tr(
+                  "Du har gått gjennom innsiktene. Oppdater Overs når økonomien endrer seg.",
+                  "You have reviewed all insights. Update Overs whenever your finances change.",
+                )}
               </Text>
             </View>
           )}
           {dismissedCount > 0 ? (
             <Pressable onPress={onReset} style={S.revisitInsights}>
               <Ionicons name="refresh-outline" size={16} color={C.green} />
-              <Text style={S.revisitText}>Vis innsiktene på nytt</Text>
+              <Text style={S.revisitText}>
+                {tr("Vis innsiktene på nytt", "Show dismissed insights again")}
+              </Text>
             </Pressable>
           ) : null}
         </>
@@ -456,37 +622,58 @@ export function OverviewScreen({
       <Pressable
         onPress={openStatistics}
         accessibilityRole="button"
-        accessibilityLabel="Åpne statistikk og fordeling"
-        style={S.insightsToggle}
+        accessibilityLabel={tr(
+          "Åpne statistikk og fordeling",
+          "Open statistics and breakdown",
+        )}
+        style={({ pressed }) => [S.insightsToggle, pressed && S.pressedSoft]}
       >
         <View style={S.insightsToggleLeft}>
           <Ionicons name="bar-chart-outline" size={18} color={C.green} />
-          <Text style={S.insightsToggleText}>Statistikk og fordeling</Text>
+          <Text style={S.insightsToggleText}>
+            {tr("Statistikk og fordeling", "Statistics & breakdown")}
+          </Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={C.green} />
       </Pressable>
-      <Section title="Økonomien din" />
+      <Section title={tr("Økonomien din", "Your finances")} />
       <View style={S.monthGrid}>
-        <MonthMetric
-          icon="wallet-outline"
-          label="Til overs"
-          value={kr(Math.round(activeTotals.left))}
-        />
-        <MonthMetric
-          icon="flag-outline"
-          label="Sparing"
-          value={kr(Math.round(activeTotals.saving))}
-        />
-        <MonthMetric
-          icon="shield-checkmark-outline"
-          label="Forsikringer"
-          value={kr(Math.round(totalInsurance * mult))}
-        />
-        <MonthMetric
-          icon="repeat-outline"
-          label="Abonnement"
-          value={kr(Math.round(totalSubscriptions * mult))}
-        />
+        <View style={S.monthGridRow}>
+          <MonthMetric
+            icon="pie-chart-outline"
+            label={
+              activeTotals.income > 0
+                ? tr("Sparekvote", "Savings rate")
+                : tr("Faste utgifter", "Fixed costs")
+            }
+            value={
+              activeTotals.income > 0
+                ? fmtPct(savingsRatePct)
+                : kr(Math.round(activeTotals.expense))
+            }
+            onPress={openStatistics}
+          />
+          <MonthMetric
+            icon="flag-outline"
+            label={tr("Sparing", "Savings")}
+            value={kr(Math.round(activeTotals.saving))}
+            onPress={() => go("Sparing")}
+          />
+        </View>
+        <View style={S.monthGridRow}>
+          <MonthMetric
+            icon="shield-checkmark-outline"
+            label={tr("Forsikringer", "Insurance")}
+            value={kr(Math.round(totalInsurance * mult))}
+            onPress={() => go("Forsikringer")}
+          />
+          <MonthMetric
+            icon="repeat-outline"
+            label={tr("Abonnement", "Subscriptions")}
+            value={kr(Math.round(totalSubscriptions * mult))}
+            onPress={() => go("Abonnement")}
+          />
+        </View>
       </View>
     </>
   );
@@ -495,39 +682,72 @@ export function OverviewScreen({
 function OverviewHero({
   budget,
   openBudget,
+  openQuickAdd,
   annual,
   togglePeriod,
 }: {
   budget: BudgetSummary;
   openBudget: () => void;
+  openQuickAdd: () => void;
   annual: boolean;
   togglePeriod: () => void;
 }) {
+  const { tr } = useI18n();
   const totals = annual ? budget.annual : budget;
   return (
     <View style={[S.hero, totals.left < 0 && S.heroNegative]}>
       <View style={S.inlinePeriodRow}>
         <Text style={S.heroLabel}>
-          {totals.left < 0 ? "Minus" : "Penger til overs"}
+          {totals.left < 0
+            ? tr("Minus", "Deficit")
+            : tr("Til overs", "Left over")}
         </Text>
         <PeriodControl annual={annual} toggle={togglePeriod} />
       </View>
-      <Text style={S.heroAmount}>{kr(Math.round(totals.left))}</Text>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
+        style={S.heroAmount}
+      >
+        {kr(Math.round(totals.left))}
+      </Text>
       <View style={S.row}>
-        <Stat label="Inntekter" value={kr(Math.round(totals.income))} />
-        <Stat label="Utgifter" value={kr(Math.round(totals.expense))} />
-        <Stat label="Sparing" value={kr(Math.round(totals.saving))} />
+        <Stat
+          label={tr("Inntekter", "Income")}
+          value={kr(Math.round(totals.income))}
+        />
+        <Stat
+          label={tr("Utgifter", "Expenses")}
+          value={kr(Math.round(totals.expense))}
+        />
+        <Stat
+          label={tr("Sparing", "Savings")}
+          value={kr(Math.round(totals.saving))}
+        />
       </View>
       <View style={S.heroLinkRow}>
         <Pressable
-          onPress={openBudget}
+          onPress={openQuickAdd}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessibilityRole="button"
-          accessibilityLabel="Åpne budsjett"
-          hitSlop={{ top: 10, bottom: 10, left: 12, right: 10 }}
+          accessibilityLabel={tr("Legg til post raskt", "Quick add item")}
+          style={({ pressed }) => [S.heroQuickAdd, pressed && S.pressedSoft]}
+        >
+          <Ionicons name="add" size={16} color={C.dark} />
+          <Text style={S.heroQuickAddText}>{tr("Legg til", "Quick add")}</Text>
+        </Pressable>
+        <Pressable
+          onPress={openBudget}
+          hitSlop={{ top: 8, bottom: 8, left: 10, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel={tr("Åpne budsjett", "Open budget")}
           style={({ pressed }) => [S.heroLink, pressed && S.heroLinkPressed]}
         >
-          <Text style={S.heroLinkText}>Åpne budsjett</Text>
-          <Ionicons name="chevron-forward" size={16} color="#D9E8E2" />
+          <Text style={S.heroLinkText}>
+            {tr("Åpne budsjett", "Open budget")}
+          </Text>
+          <Ionicons name="chevron-forward" size={14} color={C.white} />
         </Pressable>
       </View>
     </View>

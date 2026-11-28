@@ -1,6 +1,7 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import {
   Keyboard,
+  LayoutAnimation,
   Platform,
   Pressable,
   Text,
@@ -19,7 +20,15 @@ import {
   isPlaceholderCategory,
   matchCategoryInput,
 } from "../../domain/categoryMatcher";
-import { dateText, groupDigits, parseDate } from "../../domain/formatters";
+import {
+  dateText,
+  groupDigits,
+  kr,
+  num,
+  parseDate,
+  periodToMonthly,
+} from "../../domain/formatters";
+import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { TextSuggestions } from "../Common";
@@ -54,8 +63,12 @@ export function SubscriptionForm({
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
   onTargetFocus?: (target: unknown) => void;
 }) {
+  const { tr } = useI18n();
   const autoOpenedRef = useRef(false);
   const noteInputRef = useRef<TextInputInstance>(null);
+  const [moreOpen, setMoreOpen] = useState(
+    Boolean(fields.note || fields.date),
+  );
 
   const groups = getSubscriptionGroups(customCategories);
   const inputState = matchCategoryInput(
@@ -233,55 +246,113 @@ export function SubscriptionForm({
         onFocus={onInputFocus}
         placeholder={
           subscriptionPeriod === "quarter"
-            ? "Kostnad per kvartal"
+            ? tr("Kostnad per kvartal", "Cost per quarter")
             : subscriptionPeriod === "year"
-              ? "Kostnad per år"
-              : "Kostnad per måned"
+              ? tr("Kostnad per år", "Cost per year")
+              : tr("Kostnad per måned", "Cost per month")
         }
         keyboardType="decimal-pad"
         style={S.input}
       />
 
-      <Text style={S.formLabel}>Notat (valgfritt)</Text>
-      <TextInput
-        ref={noteInputRef}
-        value={fields.note || ""}
-        onChangeText={(v) => setField("note", v)}
-        onFocus={onInputFocus}
-        onContentSizeChange={() => onTargetFocus?.(noteInputRef.current)}
-        placeholder="F.eks. familieabonnement, jobb, student eller annet"
-        style={[S.input, S.textArea]}
-        multiline
-        textAlignVertical="top"
-      />
+      {num(fields.monthly) > 0 &&
+      (subscriptionPeriod === "quarter" || subscriptionPeriod === "year") ? (
+        <Text style={S.periodPreviewText}>
+          = {kr(Math.round(periodToMonthly(num(fields.monthly), subscriptionPeriod)))}/
+          {tr("mnd", "mo")}
+        </Text>
+      ) : null}
 
-      <Text style={S.formLabel}>Neste betaling / fornyelse</Text>
       <Pressable
         onPress={() => {
-          Keyboard.dismiss();
-          setShowDate(true);
+          LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+          setMoreOpen((v) => !v);
         }}
-        accessibilityRole="button"
-        accessibilityLabel="Velg neste betaling eller fornyelse"
-        style={S.datePickerButton}
+        style={S.extraToggle}
       >
-        <Text
-          style={fields.date ? S.datePickerValue : S.datePickerPlaceholder}
-        >
-          {fields.date || "Velg dato"}
+        <Text style={S.extraToggleText}>
+          {moreOpen
+            ? tr("Skjul notat og fornyelse", "Hide note & renewal")
+            : tr(
+                "Notat og fornyelsesdato (valgfritt)",
+                "Note & renewal date (optional)",
+              )}
         </Text>
-        <Ionicons name="calendar-outline" size={21} color={C.green} />
-      </Pressable>
-      {showDate ? (
-        <DateTimePicker
-          value={parseDate(fields.date) || new Date()}
-          mode="date"
-          display={Platform.OS === "ios" ? "spinner" : "default"}
-          onValueChange={(_, d) => {
-            if (d) setField("date", dateText(d));
-          }}
-          onDismiss={() => setShowDate(false)}
+        <Ionicons
+          name={moreOpen ? "chevron-up" : "chevron-down"}
+          size={17}
+          color={C.green}
         />
+      </Pressable>
+
+      {moreOpen ? (
+        <>
+          <Text style={S.formLabel}>
+            {tr("Notat (valgfritt)", "Note (optional)")}
+          </Text>
+          <TextInput
+            ref={noteInputRef}
+            value={fields.note || ""}
+            onChangeText={(v) => setField("note", v)}
+            onFocus={onInputFocus}
+            onContentSizeChange={() => onTargetFocus?.(noteInputRef.current)}
+            placeholder={tr(
+              "F.eks. familieabonnement, jobb, student eller annet",
+              "E.g. family plan, work, student, etc.",
+            )}
+            style={[S.input, S.textArea]}
+            multiline
+            textAlignVertical="top"
+          />
+
+          <Text style={S.formLabel}>
+            {tr("Neste betaling / fornyelse", "Next billing / renewal")}
+          </Text>
+          <Pressable
+            onPress={() => {
+              Keyboard.dismiss();
+              setShowDate(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={tr(
+              "Velg neste betaling eller fornyelse",
+              "Choose next billing or renewal date",
+            )}
+            style={S.datePickerButton}
+          >
+            <Text
+              style={fields.date ? S.datePickerValue : S.datePickerPlaceholder}
+            >
+              {fields.date || tr("Velg dato", "Choose date")}
+            </Text>
+            <Ionicons name="calendar-outline" size={21} color={C.green} />
+          </Pressable>
+          {showDate ? (
+            <>
+              {Platform.OS === "ios" ? (
+                <View style={S.datePickerDoneRow}>
+                  <Pressable
+                    onPress={() => setShowDate(false)}
+                    style={S.datePickerDoneBtn}
+                  >
+                    <Text style={S.datePickerDoneText}>
+                      {tr("Ferdig", "Done")}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+              <DateTimePicker
+                value={parseDate(fields.date) || new Date()}
+                mode="date"
+                display={Platform.OS === "ios" ? "spinner" : "default"}
+                onValueChange={(_, d) => {
+                  if (d) setField("date", dateText(d));
+                }}
+                onDismiss={() => setShowDate(false)}
+              />
+            </>
+          ) : null}
+        </>
       ) : null}
     </>
   );

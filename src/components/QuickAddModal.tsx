@@ -1,0 +1,184 @@
+import { Modal, Pressable, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import type { BudgetItem, FormKind, Icon } from "../domain/types";
+import { kr } from "../domain/formatters";
+import { useI18n } from "../i18n";
+import { C } from "../theme/colors";
+import { S } from "../theme/styles";
+
+export function QuickAddModal({
+  visible,
+  close,
+  onSelectKind,
+  onQuickOneTime,
+  recentOneTime,
+  onRepeatRecent,
+}: {
+  visible: boolean;
+  close: () => void;
+  onSelectKind: (kind: Exclude<FormKind, null>) => void;
+  onQuickOneTime: () => void;
+  recentOneTime: BudgetItem[];
+  onRepeatRecent: (item: BudgetItem) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const { tr } = useI18n();
+
+  const actions: {
+    id: string;
+    icon: Icon;
+    title: string;
+    sub: string;
+    onPress: () => void;
+  }[] = [
+    {
+      id: "once",
+      icon: "flash-outline",
+      title: tr("Enkeltpost", "One-time expense"),
+      sub: tr("Engangsutgift denne måneden", "Single expense this month"),
+      onPress: () => {
+        close();
+        onQuickOneTime();
+      },
+    },
+    {
+      id: "expense",
+      icon: "card-outline",
+      title: tr("Fast utgift", "Recurring expense"),
+      sub: tr("Bolig, mat, transport m.m.", "Housing, food, transport, etc."),
+      onPress: () => {
+        close();
+        onSelectKind("expense");
+      },
+    },
+    {
+      id: "income",
+      icon: "cash-outline",
+      title: tr("Inntekt", "Income"),
+      sub: tr("Lønn, tillegg eller utbetaling", "Salary, bonus, or payout"),
+      onPress: () => {
+        close();
+        onSelectKind("income");
+      },
+    },
+    {
+      id: "subscription",
+      icon: "repeat-outline",
+      title: tr("Abonnement", "Subscription"),
+      sub: tr("Strømming, mobil, trening", "Streaming, mobile, gym"),
+      onPress: () => {
+        close();
+        onSelectKind("subscription");
+      },
+    },
+    {
+      id: "insurance",
+      icon: "shield-checkmark-outline",
+      title: tr("Forsikring", "Insurance"),
+      sub: tr("Bil, innbo, reise m.m.", "Car, home, travel, etc."),
+      onPress: () => {
+        close();
+        onSelectKind("insurance");
+      },
+    },
+    {
+      id: "goal",
+      icon: "flag-outline",
+      title: tr("Sparing", "Savings"),
+      sub: tr("Buffer, fond eller sparemål", "Emergency fund, funds, goal"),
+      onPress: () => {
+        close();
+        onSelectKind("goal");
+      },
+    },
+  ];
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      onRequestClose={close}
+    >
+      <View style={S.sortModalRoot}>
+        <Pressable style={S.sortBackdrop} onPress={close} />
+        <View
+          style={[
+            S.sortSheet,
+            { paddingBottom: Math.max(24, insets.bottom + 14) },
+          ]}
+        >
+          <View style={S.sheetHandle} />
+          <View style={S.sortSheetHead}>
+            <Text style={S.sortSheetTitle}>
+              {tr("Legg til raskt", "Quick add")}
+            </Text>
+            <Pressable
+              onPress={close}
+              accessibilityRole="button"
+              accessibilityLabel={tr("Lukk", "Close")}
+              style={({ pressed }) => [S.closeCircle, pressed && S.pressedSoft]}
+            >
+              <Ionicons name="close" size={21} color={C.ink} />
+            </Pressable>
+          </View>
+
+          {recentOneTime.length > 0 ? (
+            <View style={S.quickRepeatSection}>
+              <Text style={S.quickRepeatLabel}>
+                {tr("Gjenta nylig enkeltpost", "Repeat recent one-time")}
+              </Text>
+              <View style={S.quickRepeatRow}>
+                {recentOneTime.slice(0, 3).map((item) => (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => {
+                      close();
+                      onRepeatRecent(item);
+                    }}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      S.quickRepeatChip,
+                      pressed && S.pressedSoft,
+                    ]}
+                  >
+                    <Ionicons name="refresh-outline" size={14} color={C.green} />
+                    <Text numberOfLines={1} style={S.quickRepeatChipText}>
+                      {item.name} • {kr(Math.round(item.monthly))}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          <View style={S.quickAddGrid}>
+            {actions.map((a) => (
+              <Pressable
+                key={a.id}
+                onPress={a.onPress}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  S.quickAddTile,
+                  pressed && S.pressedSoft,
+                ]}
+              >
+                <View style={S.quickAddIcon}>
+                  <Ionicons name={a.icon} size={20} color={C.green} />
+                </View>
+                <Text numberOfLines={1} style={S.quickAddTitle}>
+                  {a.title}
+                </Text>
+                <Text numberOfLines={1} style={S.quickAddSub}>
+                  {a.sub}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  LayoutAnimation,
   Pressable,
   Text,
   TextInput,
@@ -8,7 +9,9 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { Person, PersonSplit } from "../../domain/types";
+import { fmtPct } from "../../domain/formatters";
 import { equalSplits } from "../../domain/peopleEngine";
+import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 
@@ -25,6 +28,7 @@ export function PersonSplitPicker({
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
   onExpandSplit?: () => void;
 }) {
+  const { tr } = useI18n();
   const [customOpen, setCustomOpen] = useState(false);
 
   if (people.length === 0) return null;
@@ -32,6 +36,7 @@ export function PersonSplitPicker({
   const selectedIds = splits.map((s) => s.personId);
   const isSharedFelles = splits.length === 0;
   const totalPercent = splits.reduce((acc, s) => acc + s.share, 0);
+  const remainingPercent = 100 - totalPercent;
 
   const togglePerson = (personId: string) => {
     const exists = selectedIds.includes(personId);
@@ -52,19 +57,37 @@ export function PersonSplitPicker({
     );
   };
 
+  const fillRemaining = () => {
+    if (splits.length === 0 || remainingPercent <= 0) return;
+    const lastIdx = splits.length - 1;
+    onChange(
+      splits.map((s, idx) =>
+        idx === lastIdx
+          ? { ...s, share: Math.min(100, s.share + remainingPercent) }
+          : s,
+      ),
+    );
+  };
+
   return (
     <>
-      <Text style={S.formLabel}>Tilknyttet person</Text>
+      <Text style={S.formLabel}>
+        {tr("Tilknyttet person", "Assigned person")}
+      </Text>
       <View style={S.chips}>
         <Pressable
           onPress={() => {
             setCustomOpen(false);
             onChange([]);
           }}
-          style={[S.chip, isSharedFelles && S.chipOn]}
+          style={({ pressed }) => [
+            S.chip,
+            isSharedFelles && S.chipOn,
+            pressed && S.pressedSubtle,
+          ]}
         >
           <Text style={[S.chipText, isSharedFelles && S.chipTextOn]}>
-            Felles
+            {tr("Felles", "Shared")}
           </Text>
         </Pressable>
         {people.map((person) => {
@@ -74,21 +97,31 @@ export function PersonSplitPicker({
             <Pressable
               key={person.id}
               onPress={() => togglePerson(person.id)}
-              style={[
+              style={({ pressed }) => [
                 S.chip,
                 { flexDirection: "row", alignItems: "center", gap: 6 },
                 active && S.chipOn,
+                pressed && S.pressedSubtle,
               ]}
             >
               <View
                 style={[
                   S.personDot,
-                  { backgroundColor: active ? C.white : person.color },
+                  { backgroundColor: person.color },
+                  active && {
+                    borderWidth: 1.5,
+                    borderColor: C.white,
+                    width: 10,
+                    height: 10,
+                    borderRadius: 5,
+                  },
                 ]}
               />
               <Text style={[S.chipText, active && S.chipTextOn]}>
                 {person.name}
-                {active && splits.length > 1 ? ` (${share}%)` : ""}
+                {active && splits.length > 1 && share !== undefined
+                  ? ` (${fmtPct(share)})`
+                  : ""}
               </Text>
             </Pressable>
           );
@@ -99,6 +132,9 @@ export function PersonSplitPicker({
         <>
           <Pressable
             onPress={() => {
+              LayoutAnimation.configureNext(
+                LayoutAnimation.Presets.easeInEaseOut,
+              );
               const nextOpen = !customOpen;
               setCustomOpen(nextOpen);
               if (nextOpen) onExpandSplit?.();
@@ -111,7 +147,9 @@ export function PersonSplitPicker({
               color={C.green}
             />
             <Text style={S.splitToggleLinkText}>
-              {customOpen ? "Skjul fordeling" : "Tilpass fordeling (%)"}
+              {customOpen
+                ? tr("Skjul fordeling", "Hide split")
+                : tr("Tilpass fordeling (%)", "Customize split (%)")}
             </Text>
           </Pressable>
           {customOpen ? (
@@ -152,24 +190,44 @@ export function PersonSplitPicker({
                   </View>
                 );
               })}
-              <View style={[S.splitRow, { marginTop: 2 }]}>
+              <View style={[S.splitRow, { marginTop: 2, flexWrap: "wrap", gap: 8 }]}>
                 <Text
                   style={[
                     S.cardSub,
                     totalPercent !== 100 && { color: C.amber },
                   ]}
                 >
-                  Sum: {totalPercent} %
+                  {tr("Sum", "Total")}: {fmtPct(totalPercent)}
                   {totalPercent !== 100
-                    ? " (justeres automatisk til 100 % ved lagring)"
+                    ? tr(
+                        " (justeres ved lagring)",
+                        " (auto-adjusted on save)",
+                      )
                     : ""}
                 </Text>
-                <Pressable
-                  onPress={() => onChange(equalSplits(selectedIds))}
-                  accessibilityRole="button"
-                >
-                  <Text style={S.splitToggleLinkText}>Del likt</Text>
-                </Pressable>
+                <View style={{ flexDirection: "row", gap: 12 }}>
+                  {remainingPercent > 0 ? (
+                    <Pressable
+                      onPress={fillRemaining}
+                      accessibilityRole="button"
+                    >
+                      <Text style={S.splitToggleLinkText}>
+                        {tr(
+                          `Fyll rest (${fmtPct(remainingPercent)})`,
+                          `Fill rest (${fmtPct(remainingPercent)})`,
+                        )}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    onPress={() => onChange(equalSplits(selectedIds))}
+                    accessibilityRole="button"
+                  >
+                    <Text style={S.splitToggleLinkText}>
+                      {tr("Del likt", "Split equally")}
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
             </View>
           ) : null}

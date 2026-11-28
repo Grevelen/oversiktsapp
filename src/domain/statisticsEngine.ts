@@ -7,7 +7,12 @@ import type {
   PersonSplit,
   Subscription,
 } from "./types";
-import { normalizeSearchText, toMonthKey } from "./formatters";
+import {
+  fmtPct,
+  getFormattingPreferences,
+  normalizeSearchText,
+  toMonthKey,
+} from "./formatters";
 import { PERSON_COLORS, normalizeSplits } from "./peopleEngine";
 
 export type OwnerBucketId = "shared" | string;
@@ -138,7 +143,10 @@ export function formatFilteredShareHint(
   fullAmountText: string,
 ): string {
   if (share >= 100) return "";
-  return `${share} % av ${fullAmountText}`;
+  const { locale } = getFormattingPreferences();
+  return locale === "en"
+    ? `${fmtPct(share, locale)} of ${fullAmountText}`
+    : `${fmtPct(share, locale)} av ${fullAmountText}`;
 }
 
 /**

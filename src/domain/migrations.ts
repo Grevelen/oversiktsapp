@@ -1,24 +1,32 @@
 import type {
   AppData,
+  AppLocale,
   BudgetItem,
+  CurrencyCode,
   Goal,
   Insurance,
   Person,
   Subscription,
 } from "./types";
 
-import { monthKeyFromDateText, toMonthKey } from "./formatters";
+import {
+  VALID_CURRENCIES,
+  monthKeyFromDateText,
+  toMonthKey,
+} from "./formatters";
 import { PERSON_COLORS, normalizeSplits } from "./peopleEngine";
 import {
   EMPTY_CUSTOM_CATEGORIES,
   normalizeCustomCategories,
 } from "./categoryMatcher";
 
-export const DATA_VERSION = 7;
+export const DATA_VERSION = 8;
 export const STORAGE_KEY = "@oversiktsapp/v061";
 
 export const seed: AppData = {
   dataVersion: DATA_VERSION,
+  currency: "NOK",
+  locale: "nb",
   people: [],
   incomes: [],
   expenses: [],
@@ -143,8 +151,18 @@ export function migrateAppData(input: unknown): AppData {
     ["income", "expense", "insurance", "subscription", "goal"].includes(x),
   );
 
+  const currency: CurrencyCode =
+    typeof old.currency === "string" &&
+    VALID_CURRENCIES.has(old.currency as CurrencyCode)
+      ? (old.currency as CurrencyCode)
+      : "NOK";
+
+  const locale: AppLocale = old.locale === "en" ? "en" : "nb";
+
   return {
     dataVersion: DATA_VERSION,
+    currency,
+    locale,
     people,
     incomes,
     expenses,

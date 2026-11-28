@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, Text, View } from "react-native";
 import type { Person, PersonFilter } from "../domain/types";
+import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 
@@ -12,6 +13,7 @@ export function PersonFilterBar({
   value: PersonFilter;
   onChange: (next: PersonFilter) => void;
 }) {
+  const { tr } = useI18n();
   if (people.length === 0) return null;
 
   return (
@@ -24,7 +26,11 @@ export function PersonFilterBar({
         onPress={() => onChange("all")}
         accessibilityRole="button"
         accessibilityState={{ selected: value === "all" }}
-        style={[S.personFilterChip, value === "all" && S.personFilterChipOn]}
+        style={({ pressed }) => [
+          S.personFilterChip,
+          value === "all" && S.personFilterChipOn,
+          pressed && S.pressedSubtle,
+        ]}
       >
         <Text
           style={[
@@ -32,7 +38,7 @@ export function PersonFilterBar({
             value === "all" && S.personFilterTextOn,
           ]}
         >
-          Alle
+          {tr("Alle", "All")}
         </Text>
       </Pressable>
 
@@ -40,9 +46,10 @@ export function PersonFilterBar({
         onPress={() => onChange("shared")}
         accessibilityRole="button"
         accessibilityState={{ selected: value === "shared" }}
-        style={[
+        style={({ pressed }) => [
           S.personFilterChip,
           value === "shared" && S.personFilterChipOn,
+          pressed && S.pressedSubtle,
         ]}
       >
         <Text
@@ -51,7 +58,7 @@ export function PersonFilterBar({
             value === "shared" && S.personFilterTextOn,
           ]}
         >
-          Felles
+          {tr("Felles", "Shared")}
         </Text>
       </Pressable>
 
@@ -63,12 +70,23 @@ export function PersonFilterBar({
             onPress={() => onChange(person.id)}
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
-            style={[S.personFilterChip, active && S.personFilterChipOn]}
+            style={({ pressed }) => [
+              S.personFilterChip,
+              active && S.personFilterChipOn,
+              pressed && S.pressedSubtle,
+            ]}
           >
             <View
               style={[
                 S.personDot,
-                { backgroundColor: active ? C.white : person.color },
+                { backgroundColor: person.color },
+                active && {
+                  borderWidth: 1.5,
+                  borderColor: C.white,
+                  width: 10,
+                  height: 10,
+                  borderRadius: 5,
+                },
               ]}
             />
             <Text

@@ -1,16 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
-import { ImageBackground, Pressable, Text, View } from "react-native";
-import Slider from "@react-native-community/slider";
+import {
+  ImageBackground,
+  LayoutAnimation,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { Goal, Person, PersonFilter, SortMode } from "../domain/types";
 import { calculateGoalMetrics } from "../domain/budgetEngine";
-import { kr } from "../domain/formatters";
+import { fmtPct, groupDigits, kr, num } from "../domain/formatters";
 import { GOAL_CATEGORIES, goalIcon } from "../domain/catalogs";
 import { formatSplitsSummary } from "../domain/peopleEngine";
-import { getShareForFilter } from "../domain/statisticsEngine";
+import {
+  formatFilteredShareHint,
+  getPersonSortKey,
+  getShareForFilter,
+} from "../domain/statisticsEngine";
+import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import {
+  EmptyState,
   Progress,
   Section,
   SortControl,
@@ -18,6 +30,8 @@ import {
   Trash,
 } from "../components/Common";
 import { PersonFilterBar } from "../components/PersonFilterBar";
+
+const QUICK_DEPOSIT_PRESETS = [500, 1000, 2500, 5000];
 
 export function SavingsScreen({
   annual,
@@ -38,6 +52,7 @@ export function SavingsScreen({
   edit: (id: string) => void;
   update: (id: string, amount: number) => void;
 }) {
+  const { tr, trGoalCat, locale } = useI18n();
   const [sort, setSort] = useState<SortMode>("cost-desc");
   const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
 
@@ -50,6 +65,12 @@ export function SavingsScreen({
       setPersonFilter("all");
     }
   }, [people, personFilter]);
+
+  useEffect(() => {
+    if (people.length === 0 && sort === "person-asc") {
+      setSort("cost-desc");
+    }
+  }, [people.length, sort]);
 
   const validPersonIds = useMemo(
     () => new Set(people.map((p) => p.id)),
@@ -69,8 +90,8 @@ export function SavingsScreen({
 
   const groups = [...GOAL_CATEGORIES].sort((a, b) =>
     sort === "category-desc"
-      ? b.localeCompare(a, "nb")
-      : a.localeCompare(b, "nb"),
+      ? trGoalCat(b).localeCompare(trGoalCat(a), locale === "en" ? "en" : "nb")
+      : trGoalCat(a).localeCompare(trGoalCat(b), locale === "en" ? "en" : "nb"),
   );
 
   const monthlyTotal = filteredGoals.reduce(
@@ -92,42 +113,94 @@ export function SavingsScreen({
       <Summary
         annual={annual}
         togglePeriod={togglePeriod}
-        kicker="FAST SPARING"
+        kicker={tr("FAST SPARING", "FIXED SAVINGS")}
         monthlyAmount={monthlyTotal}
-        detail={`${kr(Math.round(savedTotal))} satt inn totalt`}
+        detail={tr(
+          `${kr(Math.round(savedTotal))} satt inn totalt`,
+          `${kr(Math.round(savedTotal))} saved in total`,
+        )}
       />
       <Section
-        title="Sparing og investering"
-        action="Legg til"
+        title={tr("Sparing og investering", "Savings & investments")}
+        action={tr("Legg til", "Add")}
         onPress={add}
       />
-      <SortControl value={sort} setValue={setSort} />
-      {groups.map((category) => {
-        const list = filteredGoals
-          .filter((x) => x.goal.category === category)
-          .sort((a, b) =>
-            sort === "cost-asc"
-              ? a.goal.monthly - b.goal.monthly || a.goal.saved - b.goal.saved
-              : b.goal.monthly - a.goal.monthly || b.goal.saved - a.goal.saved,
+      {filteredGoals.length > 0 ? (
+        <SortControl
+          value={sort}
+          setValue={setSort}
+          showPersonSort={people.length > 0}
+          kind="amount"
+        />
+      ) : null}
+
+      {filteredGoals.length === 0 ? (
+        <EmptyState
+          icon="flag-outline"
+          title={
+            goals.length === 0
+              ? tr("Ingen sparemål ennå", "No savings goals yet")
+              : tr("Ingen treff på valgt person", "No goals for this person")
+          }
+          subtitle={
+            goals.length === 0
+              ? tr(
+                  "Opprett en buffer, et sparemål eller fast fondssparing for å følge utviklingen.",
+                  "Create an emergency fund, savings goal, or recurring investment to track your progress.",
+                )
+              : tr(
+                  "Velg «Alle» over eller knytt et sparemål til denne personen.",
+                  "Select “All” above or assign a savings goal to this person.",
+                )
+          }
+          actionLabel={
+            goals.length === 0
+              ? tr("Opprett sparemål", "Create savings goal")
+              : undefined
+          }
+          onAction={goals.length === 0 ? add : undefined}
+        />
+      ) : (
+        groups.map((category) => {
+          const list = filteredGoals
+            .filter((x) => x.goal.category === category)
+            .sort((a, b) => {
+              if (sort === "person-asc") {
+                return (
+                  getPersonSortKey(a.goal.splits, people).localeCompare(
+                    getPersonSortKey(b.goal.splits, people),
+                    "nb",
+                  ) || b.goal.monthly - a.goal.monthly
+                );
+              }
+              return sort === "cost-asc"
+                ? a.goal.monthly * (a.share / 100) -
+                    b.goal.monthly * (b.share / 100) ||
+                    a.goal.saved - b.goal.saved
+                : b.goal.monthly * (b.share / 100) -
+                    a.goal.monthly * (a.share / 100) ||
+                    b.goal.saved - a.goal.saved;
+            });
+          if (!list.length) return null;
+          return (
+            <View key={category}>
+              <Text style={S.groupTitle}>{trGoalCat(category)}</Text>
+              {list.map(({ goal: g, share }) => (
+                <GoalCard
+                  key={g.id}
+                  annual={annual}
+                  goal={g}
+                  share={share}
+                  peopleTag={formatSplitsSummary(g.splits, people)}
+                  del={() => del(g.id, g.name)}
+                  edit={() => edit(g.id)}
+                  update={(n) => update(g.id, n)}
+                />
+              ))}
+            </View>
           );
-        if (!list.length) return null;
-        return (
-          <View key={category}>
-            <Text style={S.groupTitle}>{category}</Text>
-            {list.map(({ goal: g }) => (
-              <GoalCard
-                key={g.id}
-                annual={annual}
-                goal={g}
-                peopleTag={formatSplitsSummary(g.splits, people)}
-                del={() => del(g.id, g.name)}
-                edit={() => edit(g.id)}
-                update={(n) => update(g.id, n)}
-              />
-            ))}
-          </View>
-        );
-      })}
+        })
+      )}
     </>
   );
 }
@@ -135,6 +208,7 @@ export function SavingsScreen({
 function GoalCard({
   goal,
   annual,
+  share,
   peopleTag,
   del,
   edit,
@@ -142,13 +216,26 @@ function GoalCard({
 }: {
   goal: Goal;
   annual: boolean;
+  share: number;
   peopleTag: string;
   del: () => void;
   edit: () => void;
   update: (n: number) => void;
 }) {
-  const [pay, setPay] = useState(Math.max(500, goal.monthly || 1000));
+  const { tr, trGoalCat } = useI18n();
+  const [depositInput, setDepositInput] = useState(
+    groupDigits(String(Math.max(500, Math.round(goal.monthly || 1000)))),
+  );
   const [showExtra, setShowExtra] = useState(false);
+
+  const ratio = share / 100;
+  const scaledMonthly = goal.monthly * ratio;
+  const scaledSaved = Math.round(goal.saved * ratio);
+  const scaledTarget = Math.round(goal.target * ratio);
+  const shareHint = formatFilteredShareHint(
+    share,
+    kr(Math.round(goal.monthly * (annual ? 12 : 1))),
+  );
 
   const {
     usesTarget,
@@ -159,6 +246,13 @@ function GoalCard({
     requiredMonthly,
     planText,
   } = calculateGoalMetrics(goal);
+
+  const parsedDeposit = num(depositInput);
+  const metaParts = [
+    trGoalCat(goal.category),
+    shareHint || peopleTag || null,
+    goal.targetDate || null,
+  ].filter(Boolean);
 
   return (
     <View style={S.goal}>
@@ -171,11 +265,7 @@ function GoalCard({
           <View style={S.overlay} />
           <View style={S.goalText}>
             <Text style={S.goalLight}>{goal.name}</Text>
-            <Text style={S.goalMeta}>
-              {goal.category}
-              {peopleTag ? ` • ${peopleTag}` : ""}
-              {goal.targetDate ? ` • ${goal.targetDate}` : ""}
-            </Text>
+            <Text style={S.goalMeta}>{metaParts.join(" • ")}</Text>
           </View>
         </ImageBackground>
       ) : (
@@ -183,11 +273,7 @@ function GoalCard({
           <Ionicons name={goalIcon(goal)} size={32} color={C.green} />
           <View style={S.flex}>
             <Text style={S.groupTitle}>{goal.name}</Text>
-            <Text style={S.cardSub}>
-              {goal.category}
-              {peopleTag ? ` • ${peopleTag}` : ""}
-              {goal.targetDate ? ` • ${goal.targetDate}` : ""}
-            </Text>
+            <Text style={S.cardSub}>{metaParts.join(" • ")}</Text>
           </View>
         </View>
       )}
@@ -195,8 +281,8 @@ function GoalCard({
         <Pressable
           onPress={edit}
           accessibilityRole="button"
-          accessibilityLabel={`Rediger ${goal.name}`}
-          style={S.editMini}
+          accessibilityLabel={`${tr("Rediger", "Edit")} ${goal.name}`}
+          style={({ pressed }) => [S.editMini, pressed && S.pressedSoft]}
         >
           <Ionicons name="pencil-outline" size={18} color={C.green} />
         </Pressable>
@@ -204,25 +290,32 @@ function GoalCard({
       </View>
       <View style={S.goalBody}>
         <Text style={S.goalMonthly}>
-          Fast {kr(Math.round(goal.monthly * (annual ? 12 : 1)))}/
-          {annual ? "år" : "mnd"}
+          {tr("Fast", "Fixed")} {kr(Math.round(scaledMonthly * (annual ? 12 : 1)))}/
+          {annual ? tr("år", "yr") : tr("mnd", "mo")}
         </Text>
         <Text style={S.goalSaved}>
-          Totalt satt inn: {kr(goal.saved)}
+          {tr("Totalt satt inn", "Total saved")}: {kr(scaledSaved)}
           {usesTarget && hasTarget ? (
-            <Text style={S.goalTarget}> av {kr(goal.target)}</Text>
+            <Text style={S.goalTarget}>
+              {" "}
+              {tr("av", "of")} {kr(scaledTarget)}
+            </Text>
           ) : null}
         </Text>
         {usesTarget && hasTarget ? (
           <>
             <Progress val={Math.min(100, pct)} />
             <Text style={S.cardSub}>
-              {pct}% • fast {kr(goal.monthly)}/mnd • lagt til i budsjettet
+              {fmtPct(pct)} • {tr("fast", "fixed")}{" "}
+              {kr(Math.round(scaledMonthly))}/{tr("mnd", "mo")} •{" "}
+              {tr("lagt til i budsjettet", "included in budget")}
             </Text>
           </>
         ) : (
           <Text style={S.cardSub}>
-            Fast {kr(goal.monthly)}/mnd • lagt til i budsjettet
+            {tr("Fast", "Fixed")} {kr(Math.round(scaledMonthly))}/
+            {tr("mnd", "mo")} •{" "}
+            {tr("lagt til i budsjettet", "included in budget")}
           </Text>
         )}
         <View style={S.goalForecast}>
@@ -252,13 +345,16 @@ function GoalCard({
           </View>
         ) : null}
         <Pressable
-          onPress={() => setShowExtra((v) => !v)}
-          style={S.extraToggle}
+          onPress={() => {
+            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+            setShowExtra((v) => !v);
+          }}
+          style={({ pressed }) => [S.extraToggle, pressed && S.pressedSubtle]}
         >
           <Text style={S.extraToggleText}>
             {showExtra
-              ? "Skjul ekstra innbetaling"
-              : "Legg til ekstra innbetaling"}
+              ? tr("Skjul ekstra innbetaling", "Hide extra deposit")
+              : tr("Legg til ekstra innbetaling", "Add extra deposit")}
           </Text>
           <Ionicons
             name={showExtra ? "chevron-up" : "chevron-down"}
@@ -268,30 +364,66 @@ function GoalCard({
         </Pressable>
         {showExtra ? (
           <View style={S.sliderBox}>
-            <View style={S.rowBetween}>
-              <Text style={S.cardSub}>Ekstra innbetaling</Text>
-              <Text style={S.value}>{kr(pay)}</Text>
+            <Text style={S.cardSub}>
+              {tr("Velg hurtigbeløp eller skriv inn", "Pick a quick amount or type")}
+            </Text>
+            <View style={S.extraChipsRow}>
+              {QUICK_DEPOSIT_PRESETS.map((preset) => {
+                const active = parsedDeposit === preset;
+                return (
+                  <Pressable
+                    key={preset}
+                    onPress={() => setDepositInput(groupDigits(String(preset)))}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      S.extraChip,
+                      active && S.extraChipOn,
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        S.extraChipText,
+                        active && S.extraChipTextOn,
+                      ]}
+                    >
+                      +{kr(preset)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
-            <Slider
-              minimumValue={0}
-              maximumValue={10000}
-              step={100}
-              value={pay}
-              onValueChange={setPay}
-              minimumTrackTintColor={C.green}
-              maximumTrackTintColor="#D9E2DD"
-              thumbTintColor={C.green}
+            <TextInput
+              value={depositInput}
+              onChangeText={(v) => setDepositInput(groupDigits(v))}
+              keyboardType="decimal-pad"
+              placeholder={tr("Beløp", "Amount")}
+              style={[S.input, { marginBottom: 8 }]}
             />
             <Pressable
               onPress={() => {
-                update(pay);
+                if (parsedDeposit <= 0) return;
+                update(parsedDeposit);
                 setShowExtra(false);
               }}
+              disabled={parsedDeposit <= 0}
               accessibilityRole="button"
-              accessibilityLabel="Registrer ekstra innbetaling"
-              style={S.primarySmall}
+              accessibilityLabel={tr(
+                "Registrer ekstra innbetaling",
+                "Record extra deposit",
+              )}
+              style={({ pressed }) => [
+                S.primarySmall,
+                parsedDeposit <= 0 && { opacity: 0.5 },
+                pressed && S.pressedSoft,
+              ]}
             >
-              <Text style={S.primaryText}>Registrer innbetaling</Text>
+              <Text style={S.primaryText}>
+                {tr(
+                  `Registrer ${parsedDeposit > 0 ? kr(parsedDeposit) : "innbetaling"}`,
+                  `Add ${parsedDeposit > 0 ? kr(parsedDeposit) : "deposit"}`,
+                )}
+              </Text>
             </Pressable>
           </View>
         ) : null}

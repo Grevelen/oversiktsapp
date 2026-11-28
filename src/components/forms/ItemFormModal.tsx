@@ -44,8 +44,10 @@ import {
   useFormAutoScroll,
   useKeyboardVisible,
 } from "../../hooks/useKeyboardAvoidance";
+import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
+import { SheetHandle } from "../Common";
 import { IncomeForm } from "./IncomeForm";
 import { ExpenseForm } from "./ExpenseForm";
 import { InsuranceForm } from "./InsuranceForm";
@@ -90,6 +92,7 @@ export function ItemFormModal({
   saveExpense: (x: Omit<BudgetItem, "id">) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { tr } = useI18n();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const customCategoriesRef = useRef(customCategories);
   customCategoriesRef.current = customCategories;
@@ -104,6 +107,7 @@ export function ItemFormModal({
   } = useFormAutoScroll(scrollRef, Boolean(kind));
 
   const [fields, setFields] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState("");
   const [splits, setSplits] = useState<PersonSplit[]>([]);
   const [goalCategory, setGoalCategory] = useState<GoalCategory>("Sparemål");
   const [moreInsurance, setMoreInsurance] = useState(false);
@@ -125,27 +129,15 @@ export function ItemFormModal({
   const [insuredValueUnit, setInsuredValueUnit] =
     useState<InsuredValueUnit>("kr");
   const [customInsuranceSelected, setCustomInsuranceSelected] = useState(false);
-  const [atBottom, setAtBottom] = useState(true);
-  const [canScroll, setCanScroll] = useState(false);
 
-  const layoutHeightRef = useRef(0);
-  const contentHeightRef = useRef(0);
-  const offsetYRef = useRef(0);
-
-  const recomputeScrollFlags = () => {
-    const scrollable = contentHeightRef.current > layoutHeightRef.current + 32;
-    setCanScroll(scrollable);
-    setAtBottom(
-      !scrollable ||
-        layoutHeightRef.current + offsetYRef.current >=
-          contentHeightRef.current - 140,
-    );
-  };
-
-  const setField = (key: string, value: string) =>
+  const setField = (key: string, value: string) => {
+    if (formError) setFormError("");
     setFields((prev) => ({ ...prev, [key]: value }));
-  const mergeFields = (patch: Record<string, string>) =>
+  };
+  const mergeFields = (patch: Record<string, string>) => {
+    if (formError) setFormError("");
     setFields((prev) => ({ ...prev, ...patch }));
+  };
 
   // Re-center focused input if auto-match expands/collapses bubbles above it while typing.
   useEffect(() => {
@@ -331,10 +323,8 @@ export function ItemFormModal({
     setShowGoalDate(false);
     setShowIncomeDate(false);
     setShowExpenseDate(false);
+    setFormError("");
     setSplits(Array.isArray(i.splits) ? i.splits : []);
-    offsetYRef.current = 0;
-    setAtBottom(true);
-    setCanScroll(false);
   }, [kind, initial, activeMonthKey]);
 
   if (!kind) return null;
@@ -345,12 +335,18 @@ export function ItemFormModal({
   };
 
   const submit = () => {
-    Keyboard.dismiss();
     const validIds = new Set(people.map((p) => p.id));
     const normalizedSplits = normalizeSplits(splits, validIds);
 
     if (kind === "insurance") {
       const amount = num(fields.monthly);
+      if (amount <= 0) {
+        setFormError(
+          tr("Skriv inn en premie større enn 0.", "Enter a premium greater than 0."),
+        );
+        return;
+      }
+      Keyboard.dismiss();
       const matched = matchCategoryInput(
         "insurance",
         fields.name || "",
@@ -384,6 +380,13 @@ export function ItemFormModal({
 
     if (kind === "subscription") {
       const amount = num(fields.monthly);
+      if (amount <= 0) {
+        setFormError(
+          tr("Skriv inn en kostnad større enn 0.", "Enter a cost greater than 0."),
+        );
+        return;
+      }
+      Keyboard.dismiss();
       const matched = matchCategoryInput(
         "subscription",
         fields.name || "",
@@ -413,14 +416,27 @@ export function ItemFormModal({
     }
 
     if (kind === "goal") {
+      const monthly = num(fields.monthly);
+      const target = num(fields.target);
+      const saved = num(fields.saved);
+      if (monthly <= 0 && target <= 0 && saved <= 0) {
+        setFormError(
+          tr(
+            "Skriv inn fast sparing, målbeløp eller allerede spart.",
+            "Enter monthly saving, target amount, or amount already saved.",
+          ),
+        );
+        return;
+      }
+      Keyboard.dismiss();
       const existingGoal = initial as Goal | undefined;
       saveGoal({
         name: fields.name?.trim() || goalCategory,
-        target: num(fields.target),
-        saved: num(fields.saved),
+        target,
+        saved,
         targetDate: fields.date || "",
         category: goalCategory,
-        monthly: num(fields.monthly),
+        monthly,
         imageUri: existingGoal?.imageUri,
         splits: normalizedSplits,
       });
@@ -429,6 +445,13 @@ export function ItemFormModal({
 
     if (kind === "income") {
       const amount = num(fields.monthly);
+      if (amount <= 0) {
+        setFormError(
+          tr("Skriv inn et beløp større enn 0.", "Enter an amount greater than 0."),
+        );
+        return;
+      }
+      Keyboard.dismiss();
       const matched = matchCategoryInput(
         "income",
         fields.category || "",
@@ -476,6 +499,21 @@ export function ItemFormModal({
     const amount = isDetectedMortgage
       ? num(fields.interest) + num(fields.principal)
       : num(fields.monthly);
+    if (amount <= 0) {
+      setFormError(
+        isDetectedMortgage
+          ? tr(
+              "Skriv inn renter og/eller avdrag for boliglånet.",
+              "Enter interest and/or principal for the mortgage.",
+            )
+          : tr(
+              "Skriv inn en kostnad større enn 0.",
+              "Enter a cost greater than 0.",
+            ),
+      );
+      return;
+    }
+    Keyboard.dismiss();
     const period: Period = isDetectedMortgage ? "month" : expensePeriod;
     const chosenDate = fields.date || dateText(new Date());
 
@@ -507,16 +545,14 @@ export function ItemFormModal({
 
   const title =
     kind === "insurance"
-      ? "forsikring"
+      ? tr("forsikring", "insurance")
       : kind === "subscription"
-        ? "abonnement"
+        ? tr("abonnement", "subscription")
         : kind === "goal"
-          ? "sparing"
+          ? tr("sparing", "savings")
           : kind === "income"
-            ? "inntekt"
-            : "utgift";
-
-  const showFloatingSave = !keyboardVisible && canScroll && !atBottom;
+            ? tr("inntekt", "income")
+            : tr("utgift", "expense");
 
   return (
     <Modal
@@ -537,45 +573,38 @@ export function ItemFormModal({
             {
               maxHeight: keyboardVisible ? "100%" : "90%",
               paddingBottom: keyboardVisible
-                ? 12
-                : Math.max(24, insets.bottom + 12),
+                ? 10
+                : Math.max(20, insets.bottom + 10),
             },
           ]}
         >
+          <SheetHandle />
           <View style={[S.modalHead, { alignItems: "center" }]}>
             <Text
               numberOfLines={1}
               style={[S.modalTitle, { flexShrink: 1, marginRight: 8 }]}
             >
-              {editing ? "Rediger" : "Legg til"} {title}
+              {editing ? tr("Rediger", "Edit") : tr("Legg til", "Add")} {title}
             </Text>
             <View style={S.modalHeadActions}>
               {keyboardVisible ? (
-                <>
-                  <Pressable
-                    onPress={() => Keyboard.dismiss()}
-                    accessibilityRole="button"
-                    accessibilityLabel="Skjul tastatur"
-                    style={S.keyboardDoneChip}
-                  >
-                    <Text style={S.keyboardDoneText}>Ferdig</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={submit}
-                    accessibilityRole="button"
-                    accessibilityLabel="Lagre"
-                    style={S.headerSaveChip}
-                  >
-                    <Ionicons name="checkmark" size={15} color={C.white} />
-                    <Text style={S.headerSaveText}>Lagre</Text>
-                  </Pressable>
-                </>
+                <Pressable
+                  onPress={() => Keyboard.dismiss()}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr("Skjul tastatur", "Hide keyboard")}
+                  style={S.keyboardDoneChip}
+                >
+                  <Text style={S.keyboardDoneText}>{tr("Ferdig", "Done")}</Text>
+                </Pressable>
               ) : null}
               <Pressable
                 onPress={handleClose}
                 accessibilityRole="button"
-                accessibilityLabel="Lukk"
-                style={S.closeCircle}
+                accessibilityLabel={tr("Lukk", "Close")}
+                style={({ pressed }) => [
+                  S.closeCircle,
+                  pressed && S.pressedSoft,
+                ]}
               >
                 <Ionicons name="close" size={20} color={C.ink} />
               </Pressable>
@@ -590,23 +619,8 @@ export function ItemFormModal({
               Platform.OS === "ios" ? "interactive" : "on-drag"
             }
             automaticallyAdjustKeyboardInsets={false}
-            contentContainerStyle={[
-              S.formScroll,
-              { paddingBottom: showFloatingSave ? 96 : 28 },
-            ]}
-            onLayout={({ nativeEvent }) => {
-              layoutHeightRef.current = nativeEvent.layout.height;
-              recomputeScrollFlags();
-            }}
-            onContentSizeChange={(_w, h) => {
-              contentHeightRef.current = h;
-              recomputeScrollFlags();
-            }}
-            onScroll={(e) => {
-              handleScroll(e);
-              offsetYRef.current = e.nativeEvent.contentOffset.y;
-              recomputeScrollFlags();
-            }}
+            contentContainerStyle={{ paddingBottom: 20 }}
+            onScroll={handleScroll}
             scrollEventThrottle={16}
           >
             {kind === "income" ? (
@@ -715,28 +729,35 @@ export function ItemFormModal({
               onInputFocus={onInputFocus}
               onExpandSplit={() => scrollToEnd(80)}
             />
-
-            <Pressable
-              onPress={submit}
-              accessibilityRole="button"
-              style={S.primary}
-            >
-              <Text style={S.primaryText}>
-                {editing ? "Lagre endringer" : "Lagre"}
-              </Text>
-            </Pressable>
           </ScrollView>
 
-          {showFloatingSave ? (
+          <View style={S.formFooterBar}>
+            {formError ? (
+              <View style={S.formErrorBanner}>
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={16}
+                  color={C.red}
+                />
+                <Text style={S.formErrorText}>{formError}</Text>
+              </View>
+            ) : null}
             <Pressable
               onPress={submit}
               accessibilityRole="button"
-              style={S.floatingSave}
+              style={({ pressed }) => [
+                S.primary,
+                { marginTop: 0 },
+                pressed && S.pressedSoft,
+              ]}
             >
-              <Ionicons name="checkmark" size={22} color={C.white} />
-              <Text style={S.floatingSaveText}>Lagre</Text>
+              <Text style={S.primaryText}>
+                {editing
+                  ? tr("Lagre endringer", "Save changes")
+                  : tr("Lagre", "Save")}
+              </Text>
             </Pressable>
-          ) : null}
+          </View>
         </View>
       </KeyboardAvoidingView>
     </Modal>

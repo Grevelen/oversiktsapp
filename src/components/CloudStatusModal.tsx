@@ -1,48 +1,16 @@
 import { Modal, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { CloudSyncStatus, Icon } from "../domain/types";
+import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
-
-const LEGEND_ROWS: {
-  icon: Icon;
-  title: string;
-  text: string;
-  error?: boolean;
-}[] = [
-  {
-    icon: "cloud-done-outline",
-    title: "Oppdatert",
-    text: "Lokal data og skydata er synkronisert.",
-  },
-  {
-    icon: "sync-outline",
-    title: "Henter",
-    text: "Overs henter nyeste data fra skyen.",
-  },
-  {
-    icon: "cloud-upload-outline",
-    title: "Laster opp",
-    text: "Nye endringer lagres i skyen.",
-  },
-  {
-    icon: "cloud-offline-outline",
-    title: "Feil",
-    text: "Synkroniseringen kunne ikke fullføres.",
-    error: true,
-  },
-  {
-    icon: "cloud-outline",
-    title: "Kobler til",
-    text: "Overs kobler kontoen til skylagringen.",
-  },
-];
 
 export function CloudStatusModal({
   visible,
   close,
   status,
   enabled,
+  signedIn,
   lastSyncAt,
   syncing,
   onSync,
@@ -52,36 +20,93 @@ export function CloudStatusModal({
   close: () => void;
   status: CloudSyncStatus;
   enabled: boolean;
+  signedIn: boolean;
   lastSyncAt: Date | null;
   syncing: boolean;
   onSync: () => Promise<void>;
   openAccount: () => void;
 }) {
-  const title = !enabled
-    ? "Kobler til skyen"
-    : status === "loading"
-      ? "Henter nyeste data"
-      : status === "uploading"
-        ? "Laster opp endringer"
-        : status === "error"
-          ? "Kunne ikke synkronisere"
-          : "Alt er oppdatert";
+  const { tr, locale } = useI18n();
 
-  const icon: Icon = !enabled
-    ? "cloud-outline"
-    : status === "loading"
-      ? "sync-outline"
-      : status === "uploading"
-        ? "cloud-upload-outline"
-        : status === "error"
-          ? "cloud-offline-outline"
-          : "cloud-done-outline";
+  const legendRows: {
+    icon: Icon;
+    title: string;
+    text: string;
+    error?: boolean;
+  }[] = [
+    {
+      icon: "phone-portrait-outline",
+      title: tr("Lagret lokalt", "Saved locally"),
+      text: tr(
+        "Dataene dine ligger trygt på denne enheten uten konto.",
+        "Your data is stored safely on this device without an account.",
+      ),
+    },
+    {
+      icon: "cloud-done-outline",
+      title: tr("Oppdatert", "Synced"),
+      text: tr(
+        "Lokal data og skydata er synkronisert.",
+        "Local data and cloud backup are in sync.",
+      ),
+    },
+    {
+      icon: "sync-outline",
+      title: tr("Henter", "Fetching"),
+      text: tr(
+        "Overs henter nyeste data fra skyen.",
+        "Overs is fetching the latest data from the cloud.",
+      ),
+    },
+    {
+      icon: "cloud-upload-outline",
+      title: tr("Laster opp", "Uploading"),
+      text: tr(
+        "Nye endringer lagres i skyen.",
+        "New changes are being saved to the cloud.",
+      ),
+    },
+    {
+      icon: "cloud-offline-outline",
+      title: tr("Feil", "Error"),
+      text: tr(
+        "Synkroniseringen kunne ikke fullføres.",
+        "Sync could not be completed.",
+      ),
+      error: true,
+    },
+  ];
+
+  const title = !signedIn
+    ? tr("Lagret lokalt på enheten", "Saved locally on device")
+    : !enabled
+      ? tr("Kobler til skyen", "Connecting to cloud")
+      : status === "loading"
+        ? tr("Henter nyeste data", "Fetching latest data")
+        : status === "uploading"
+          ? tr("Laster opp endringer", "Uploading changes")
+          : status === "error"
+            ? tr("Kunne ikke synkronisere", "Could not sync")
+            : tr("Alt er oppdatert", "Everything is up to date");
+
+  const icon: Icon = !signedIn
+    ? "phone-portrait-outline"
+    : !enabled
+      ? "cloud-outline"
+      : status === "loading"
+        ? "sync-outline"
+        : status === "uploading"
+          ? "cloud-upload-outline"
+          : status === "error"
+            ? "cloud-offline-outline"
+            : "cloud-done-outline";
 
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
+      statusBarTranslucent
       onRequestClose={close}
     >
       <View style={S.cloudInfoRoot}>
@@ -101,25 +126,46 @@ export function CloudStatusModal({
               />
             </View>
             <View style={S.flex}>
-              <Text style={S.greenKicker}>SKYSTATUS</Text>
+              <Text style={S.greenKicker}>
+                {signedIn
+                  ? tr("SKYSTATUS", "CLOUD STATUS")
+                  : tr("LAGRING", "STORAGE")}
+              </Text>
               <Text style={S.cloudInfoTitle}>{title}</Text>
             </View>
-            <Pressable onPress={close} style={S.closeCircle}>
+            <Pressable
+              onPress={close}
+              accessibilityRole="button"
+              accessibilityLabel={tr("Lukk", "Close")}
+              style={({ pressed }) => [S.closeCircle, pressed && S.pressedSoft]}
+            >
               <Ionicons name="close" size={20} color={C.ink} />
             </Pressable>
           </View>
-          {lastSyncAt ? (
+          {!signedIn ? (
             <Text style={S.cloudInfoLastSync}>
-              Sist oppdatert{" "}
-              {lastSyncAt.toLocaleTimeString("nb-NO", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
+              {tr(
+                "Alt du legger inn lagres lokalt. Logg inn hvis du vil ha automatisk sikkerhetskopi og synk mellom enheter.",
+                "Everything you enter is stored locally. Sign in for automatic cloud backup and multi-device sync.",
+              )}
+            </Text>
+          ) : lastSyncAt ? (
+            <Text style={S.cloudInfoLastSync}>
+              {tr("Sist oppdatert", "Last synced")}{" "}
+              {lastSyncAt.toLocaleTimeString(
+                locale === "en" ? "en-US" : "nb-NO",
+                {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                },
+              )}
             </Text>
           ) : null}
           <View style={S.cloudInfoLegend}>
-            <Text style={S.cloudInfoLegendTitle}>Dette betyr ikonene</Text>
-            {LEGEND_ROWS.map((row) => (
+            <Text style={S.cloudInfoLegendTitle}>
+              {tr("Dette betyr ikonene", "What the icons mean")}
+            </Text>
+            {legendRows.map((row) => (
               <View key={row.title} style={S.cloudInfoRow}>
                 <View
                   style={[
@@ -149,21 +195,36 @@ export function CloudStatusModal({
           </View>
           {enabled ? (
             <Pressable
-              onPress={onSync}
-              disabled={syncing || status === "loading" || status === "uploading"}
-              style={[S.primary, S.cloudInfoPrimary]}
+              onPress={() => void onSync()}
+              disabled={
+                syncing || status === "loading" || status === "uploading"
+              }
+              style={({ pressed }) => [
+                S.primary,
+                { marginTop: 14 },
+                pressed && S.pressedSoft,
+              ]}
             >
-              <Ionicons name="sync-outline" size={18} color={C.white} />
               <Text style={S.primaryText}>
-                {status === "error" ? "Prøv igjen" : "Synkroniser nå"}
+                {syncing || status === "loading" || status === "uploading"
+                  ? tr("Synkroniserer …", "Syncing …")
+                  : tr("Synkroniser nå", "Sync now")}
               </Text>
             </Pressable>
           ) : (
             <Pressable
               onPress={openAccount}
-              style={[S.primary, S.cloudInfoPrimary]}
+              style={({ pressed }) => [
+                S.primary,
+                { marginTop: 14 },
+                pressed && S.pressedSoft,
+              ]}
             >
-              <Text style={S.primaryText}>Åpne konto</Text>
+              <Text style={S.primaryText}>
+                {signedIn
+                  ? tr("Åpne konto og sky", "Open account & cloud")
+                  : tr("Logg inn for sikkerhetskopi", "Sign in for cloud backup")}
+              </Text>
             </Pressable>
           )}
         </View>

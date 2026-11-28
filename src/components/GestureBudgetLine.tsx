@@ -3,6 +3,7 @@ import { Animated, PanResponder, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { Icon } from "../domain/types";
 import { kr } from "../domain/formatters";
+import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 
@@ -11,7 +12,7 @@ export function GestureBudgetLine({
   name,
   sub,
   value,
-  period = "mnd",
+  period,
   onPress,
   onEdit,
   onDelete,
@@ -20,13 +21,15 @@ export function GestureBudgetLine({
   name: string;
   sub: string;
   value: number;
-  period?: "mnd" | "år" | "engang";
+  period?: string;
   onPress: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const { tr } = useI18n();
   const x = useRef(new Animated.Value(0)).current;
   const [openSide, setOpenSide] = useState<"edit" | "delete" | null>(null);
+  const resolvedPeriod = period ?? tr("mnd", "mo");
 
   const close = () => {
     setOpenSide(null);
@@ -63,13 +66,15 @@ export function GestureBudgetLine({
     onDelete();
   };
 
+  const isOneTime = resolvedPeriod === "engang" || resolvedPeriod === "once";
+
   return (
     <View style={S.gestureWrap}>
       <Pressable onPress={runEdit} style={S.swipeEdit}>
-        <Text style={S.swipeActionText}>Rediger</Text>
+        <Text style={S.swipeActionText}>{tr("Rediger", "Edit")}</Text>
       </Pressable>
       <Pressable onPress={runDelete} style={S.swipeDelete}>
-        <Text style={S.swipeActionText}>Slett</Text>
+        <Text style={S.swipeActionText}>{tr("Slett", "Delete")}</Text>
       </Pressable>
       <Animated.View
         {...pan.panHandlers}
@@ -77,7 +82,11 @@ export function GestureBudgetLine({
       >
         <Pressable
           onPress={openSide ? close : onPress}
-          style={[S.budgetLine, S.swipeForeground]}
+          style={({ pressed }) => [
+            S.budgetLine,
+            S.swipeForeground,
+            pressed && S.pressedSubtle,
+          ]}
         >
           <View style={S.smallIcon}>
             <Ionicons name={icon} size={19} color={C.green} />
@@ -89,7 +98,9 @@ export function GestureBudgetLine({
           <View style={S.right}>
             <Text style={S.value}>{kr(Math.round(value))}</Text>
             <Text style={S.per}>
-              {period === "engang" ? "enkeltpost" : `per ${period}`}
+              {isOneTime
+                ? tr("enkeltpost", "one-time")
+                : `${tr("per", "per")} ${resolvedPeriod}`}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={C.green} />
