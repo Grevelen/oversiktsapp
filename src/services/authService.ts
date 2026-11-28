@@ -1,12 +1,19 @@
+import { Platform } from "react-native";
 import * as AppleAuthentication from "expo-apple-authentication";
+import * as Crypto from "expo-crypto";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import type { Session } from "@supabase/supabase-js";
+import type { Icon } from "../domain/types";
 import { supabase } from "./supabase";
 
 WebBrowser.maybeCompleteAuthSession();
 
 const AUTH_REDIRECT_URL = Linking.createURL("auth/callback");
+const GOOGLE_IOS_CLIENT_ID =
+  process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim() || "";
+const GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
+const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 
 function extractParamsFromCallbackUrl(url: string): Record<string, string> {
   const params: Record<string, string> = {};
@@ -28,6 +35,53 @@ function extractParamsFromCallbackUrl(url: string): Record<string, string> {
     }
   }
   return params;
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  const alphabet =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const b1 = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    const b2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    out += alphabet[b0 >> 2];
+    out += alphabet[((b0 & 3) << 4) | (b1 >> 4)];
+    if (i + 1 < bytes.length) out += alphabet[((b1 & 15) << 2) | (b2 >> 6)];
+    if (i + 2 < bytes.length) out += alphabet[b2 & 63];
+  }
+  return out;
+}
+
+function base64ToBase64Url(base64: string): string {
+  return base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function buildGoogleIosRedirectUri(iosClientId: string): string {
+  const prefix = iosClientId.replace(/\.apps\.googleusercontent\.com$/i, "");
+  return `com.googleusercontent.apps.${prefix}:/oauthredirect`;
+}
+
+async function syncProfileDisplayName(
+  userId: string,
+  displayName: string,
+): Promise<void> {
+  const now = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("profiles")
+    .update({ display_name: displayName, updated_at: now })
+    .eq("id", userId)
+    .select("id");
+
+  if (error || !data?.length) {
+    // Best-effort upsert fallback when migration 0008 (insert policy) is applied
+    await supabase
+      .from("profiles")
+      .upsert(
+        { id: userId, display_name: displayName, updated_at: now },
+        { onConflict: "id" },
+      );
+  }
 }
 
 export async function getSession(): Promise<Session | null> {
@@ -70,12 +124,116 @@ export async function signInWithApple(): Promise<Session | null> {
 
   if (fullName && data.user) {
     await supabase.auth.updateUser({ data: { full_name: fullName } });
+    await syncProfileDisplayName(data.user.id, fullName);
   }
 
   return data.session;
 }
 
+/**
+ * Direct Google Authorization Code + PKCE flow on iOS.
+ * Hits accounts.google.com directly (so iOS shows "google.com" and Google shows
+ * "Overs" instead of the supabase.co project hostname), then signs into Supabase
+ * using signInWithIdToken with SHA-256 nonce verification.
+ */
+async function signInWithGoogleDirectIos(
+  iosClientId: string,
+): Promise<Session | null> {
+  const redirectUri = buildGoogleIosRedirectUri(iosClientId);
+  const codeVerifier = bytesToBase64Url(Crypto.getRandomBytes(48));
+  const codeChallengeBase64 = await Crypto.digestStringAsync(
+    Crypto.CryptoDigestAlgorithm.SHA256,
+    codeVerifier,
+    { encoding: Crypto.CryptoEncoding.BASE64 },
+  );
+  const codeChallenge = base64ToBase64Url(codeChallengeBase64);
+
+  const rawNonce = bytesToBase64Url(Crypto.getRandomBytes(32));
+  const hashedNonce = await Crypto.digestStringAsync(
+    Crypto.CryptoDigestAlgorithm.SHA256,
+    rawNonce,
+    { encoding: Crypto.CryptoEncoding.HEX },
+  );
+  const oauthState = bytesToBase64Url(Crypto.getRandomBytes(16));
+
+  const query = new URLSearchParams({
+    client_id: iosClientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: "openid email profile",
+    code_challenge: codeChallenge,
+    code_challenge_method: "S256",
+    nonce: hashedNonce,
+    state: oauthState,
+    prompt: "select_account",
+  });
+
+  const authUrl = `${GOOGLE_AUTH_ENDPOINT}?${query.toString()}`;
+  const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
+
+  if (result.type !== "success" || !result.url) {
+    return null;
+  }
+
+  const params = extractParamsFromCallbackUrl(result.url);
+  if (params.error_description || params.error) {
+    throw new Error(
+      params.error_description || "Google-innloggingen ble avbrutt.",
+    );
+  }
+
+  if (params.state !== oauthState) {
+    throw new Error("Innloggingen kunne ikke verifiseres. Prøv igjen.");
+  }
+
+  if (!params.code) {
+    throw new Error("Mottok ingen gyldig innloggingskode fra Google.");
+  }
+
+  const tokenBody = new URLSearchParams({
+    client_id: iosClientId,
+    code: params.code,
+    code_verifier: codeVerifier,
+    grant_type: "authorization_code",
+    redirect_uri: redirectUri,
+  });
+
+  const tokenRes = await fetch(GOOGLE_TOKEN_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: tokenBody.toString(),
+  });
+
+  const tokenJson = (await tokenRes.json().catch(() => ({}))) as {
+    id_token?: string;
+    access_token?: string;
+    error_description?: string;
+    error?: string;
+  };
+
+  if (!tokenRes.ok || !tokenJson.id_token) {
+    throw new Error(
+      tokenJson.error_description ||
+        tokenJson.error ||
+        "Kunne ikke hente identitetstoken fra Google.",
+    );
+  }
+
+  const { data, error } = await supabase.auth.signInWithIdToken({
+    provider: "google",
+    token: tokenJson.id_token,
+    access_token: tokenJson.access_token,
+    nonce: rawNonce,
+  });
+  if (error) throw error;
+  return data.session;
+}
+
 export async function signInWithGoogle(): Promise<Session | null> {
+  if (Platform.OS === "ios" && GOOGLE_IOS_CLIENT_ID) {
+    return signInWithGoogleDirectIos(GOOGLE_IOS_CLIENT_ID);
+  }
+
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
@@ -158,6 +316,37 @@ export async function verifyEmailOtp(
   return data.session;
 }
 
+export async function updateUserDisplayName(
+  rawName: string,
+): Promise<{ displayName: string; session: Session | null }> {
+  const trimmed = rawName.trim();
+  if (!trimmed) {
+    throw new Error("Skriv inn et navn.");
+  }
+  if (trimmed.length > 80) {
+    throw new Error("Navnet kan være maks 80 tegn.");
+  }
+
+  const { data, error } = await supabase.auth.updateUser({
+    data: { full_name: trimmed },
+  });
+  if (error) throw error;
+
+  if (data.user?.id) {
+    await syncProfileDisplayName(data.user.id, trimmed);
+  }
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  const nextSession = sessionData.session
+    ? {
+        ...sessionData.session,
+        user: data.user ? { ...data.user } : { ...sessionData.session.user },
+      }
+    : null;
+
+  return { displayName: trimmed, session: nextSession };
+}
+
 export function getAuthProviderLabel(session: Session | null): string {
   const provider = session?.user.app_metadata?.provider;
   if (provider === "apple") return "Apple";
@@ -166,19 +355,34 @@ export function getAuthProviderLabel(session: Session | null): string {
   return "Konto";
 }
 
-export function getUserDisplayName(session: Session | null): string {
+export function getAuthProviderIcon(session: Session | null): Icon {
+  const provider = session?.user.app_metadata?.provider;
+  if (provider === "apple") return "logo-apple";
+  if (provider === "google") return "logo-google";
+  if (provider === "email") return "mail-outline";
+  return "person-outline";
+}
+
+export function getEditableDisplayName(session: Session | null): string {
   const metadata = session?.user.user_metadata || {};
   const combinedName = [metadata.given_name, metadata.family_name]
     .filter(Boolean)
     .join(" ")
     .trim();
+  return String(metadata.full_name || metadata.name || combinedName || "").trim();
+}
+
+export function getUserDisplayName(session: Session | null): string {
   return (
-    metadata.full_name ||
-    metadata.name ||
-    combinedName ||
+    getEditableDisplayName(session) ||
     session?.user.email ||
     "Overs-bruker"
   );
+}
+
+export function getUserInitial(session: Session | null): string {
+  const name = getUserDisplayName(session).trim();
+  return name ? name.slice(0, 1).toLocaleUpperCase("nb-NO") : "O";
 }
 
 export async function signOut(): Promise<void> {

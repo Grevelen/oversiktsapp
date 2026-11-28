@@ -86,7 +86,9 @@ export default function App() {
         if (mounted) setAuthReady(true);
       });
     const { data: listener } = onAuthStateChange((value) => {
-      if (mounted) setSession(value);
+      if (mounted) {
+        setSession(value ? { ...value, user: { ...value.user } } : null);
+      }
     });
     return () => {
       mounted = false;
@@ -573,6 +575,7 @@ export default function App() {
           onReset={resetAppData}
           onAccountDeleted={handleAccountDeleted}
           session={session}
+          onSessionChange={setSession}
           authReady={authReady}
           localData={data}
           personalCloudEnabled={personalCloudEnabled}

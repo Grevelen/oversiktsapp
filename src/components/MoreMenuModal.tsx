@@ -34,12 +34,16 @@ import {
 } from "../hooks/useKeyboardAvoidance";
 import {
   deleteCurrentAccount,
+  getAuthProviderIcon,
   getAuthProviderLabel,
+  getEditableDisplayName,
   getUserDisplayName,
+  getUserInitial,
   sendEmailOtp,
   signInWithApple,
   signInWithGoogle,
   signOut,
+  updateUserDisplayName,
   verifyEmailOtp,
 } from "../services/authService";
 import {
@@ -58,6 +62,8 @@ import {
 } from "../services/householdService";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
+
+const GOOGLE_G_LOGO = require("../../assets/images/google-g.png");
 
 export type MoreMenuSection =
   | "menu"
@@ -87,6 +93,7 @@ export function MoreMenuModal({
   onReset,
   onAccountDeleted,
   session,
+  onSessionChange,
   authReady,
   localData,
   personalCloudEnabled,
@@ -104,6 +111,7 @@ export function MoreMenuModal({
   onReset: () => void;
   onAccountDeleted: () => Promise<void>;
   session: Session | null;
+  onSessionChange: (next: Session | null) => void;
   authReady: boolean;
   localData: AppData;
   personalCloudEnabled: boolean;
@@ -126,7 +134,7 @@ export function MoreMenuModal({
   const [section, setSection] = useState<MoreMenuSection>(initialSection);
   const [authBusy, setAuthBusy] = useState(false);
   const [authMethodBusy, setAuthMethodBusy] = useState<
-    null | "apple" | "google" | "email" | "logout" | "delete"
+    null | "apple" | "google" | "email" | "profile" | "logout" | "delete"
   >(null);
   const [authError, setAuthError] = useState("");
   const [authNotice, setAuthNotice] = useState("");
@@ -134,6 +142,8 @@ export function MoreMenuModal({
   const [emailInput, setEmailInput] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [editingProfileName, setEditingProfileName] = useState(false);
+  const [profileNameInput, setProfileNameInput] = useState("");
   const [householdBusy, setHouseholdBusy] = useState(false);
   const [householdName, setHouseholdName] = useState("");
   const [households, setHouseholds] = useState<HouseholdMembership[]>([]);
@@ -153,9 +163,15 @@ export function MoreMenuModal({
   const appVersion = Constants.expoConfig?.version || "Ukjent";
 
   const userDisplayName = getUserDisplayName(session);
+  const editableDisplayName = getEditableDisplayName(session);
+  const userInitial = getUserInitial(session);
+  const providerLabel = getAuthProviderLabel(session);
+  const providerIcon = getAuthProviderIcon(session);
+  const isGoogleProvider = session?.user.app_metadata?.provider === "google";
 
   const navigateSection = (next: MoreMenuSection) => {
     Keyboard.dismiss();
+    setEditingProfileName(false);
     setSection(next);
   };
 
@@ -179,6 +195,8 @@ export function MoreMenuModal({
       setEmailInput("");
       setOtpCode("");
       setOtpSent(false);
+      setEditingProfileName(false);
+      setProfileNameInput("");
       setAuthError("");
       setAuthNotice("");
     }
@@ -190,8 +208,13 @@ export function MoreMenuModal({
       setEmailInput("");
       setOtpCode("");
       setOtpSent(false);
+      setEditingProfileName(false);
+      setProfileNameInput(getEditableDisplayName(session));
       setAuthError("");
       setAuthNotice("");
+    } else {
+      setEditingProfileName(false);
+      setProfileNameInput("");
     }
   }, [session?.user.id]);
 
@@ -201,8 +224,10 @@ export function MoreMenuModal({
     }
   }, [localData.people.length, editingPersonId]);
 
+  const sessionUserId = session?.user.id ?? null;
+
   const refreshHouseholds = useCallback(async () => {
-    if (!session) {
+    if (!sessionUserId) {
       setHouseholds([]);
       return;
     }
@@ -218,25 +243,26 @@ export function MoreMenuModal({
     } finally {
       setHouseholdBusy(false);
     }
-  }, [session]);
+  }, [sessionUserId]);
 
   useEffect(() => {
-    if (visible && session) {
+    if (visible && sessionUserId) {
       void refreshHouseholds();
     }
-    if (!session) {
+    if (!sessionUserId) {
       setHouseholds([]);
       setHouseholdName("");
       setGroupMembers([]);
       setInviteCode("");
       setSyncMessage("");
     }
-  }, [visible, session?.user.id, refreshHouseholds]);
+  }, [visible, sessionUserId, refreshHouseholds]);
 
   const logOut = async () => {
     setAuthBusy(true);
     setAuthMethodBusy("logout");
     setAuthError("");
+    setAuthNotice("");
     try {
       await signOut();
     } catch (error) {
@@ -249,6 +275,20 @@ export function MoreMenuModal({
       setAuthBusy(false);
       setAuthMethodBusy(null);
     }
+  };
+
+  const confirmLogOut = () => {
+    Alert.alert(
+      "Logg ut?",
+      "Du blir logget ut av Overs-kontoen på denne enheten. Lokale data beholdes på enheten.",
+      [
+        { text: "Avbryt", style: "cancel" },
+        {
+          text: "Logg ut",
+          onPress: () => void logOut(),
+        },
+      ],
+    );
   };
 
   const confirmAccountDeletion = () => {
@@ -264,6 +304,7 @@ export function MoreMenuModal({
             setAuthBusy(true);
             setAuthMethodBusy("delete");
             setAuthError("");
+            setAuthNotice("");
             try {
               await deleteCurrentAccount();
               await onAccountDeleted();
@@ -284,22 +325,50 @@ export function MoreMenuModal({
     );
   };
 
-  const showAccountDetails = () => {
-    if (!session) return;
-    const provider = getAuthProviderLabel(session);
-    Alert.alert(
-      userDisplayName,
-      `Innloggingsmetode: ${provider}\nE-post: ${session.user.email || "Ikke tilgjengelig"}`,
-      [
-        { text: "Lukk", style: "cancel" },
-        { text: "Logg ut", onPress: () => void logOut() },
-        {
-          text: "Slett konto",
-          style: "destructive",
-          onPress: confirmAccountDeletion,
-        },
-      ],
-    );
+  const handleSaveProfileName = async () => {
+    if (!session || authBusy) return;
+    const trimmed = profileNameInput.trim();
+    if (!trimmed) {
+      setAuthError("Skriv inn et navn.");
+      return;
+    }
+    if (trimmed === editableDisplayName) {
+      Keyboard.dismiss();
+      setEditingProfileName(false);
+      setAuthError("");
+      return;
+    }
+    Keyboard.dismiss();
+    setAuthBusy(true);
+    setAuthMethodBusy("profile");
+    setAuthError("");
+    setAuthNotice("");
+    try {
+      const { displayName, session: updatedSession } =
+        await updateUserDisplayName(trimmed);
+      if (updatedSession) {
+        onSessionChange(updatedSession);
+      }
+      setGroupMembers((prev) =>
+        prev.map((m) =>
+          m.user_id === session.user.id
+            ? { ...m, display_name: displayName }
+            : m,
+        ),
+      );
+      setProfileNameInput(displayName);
+      setEditingProfileName(false);
+      setAuthNotice("Visningsnavn lagret.");
+    } catch (error) {
+      setAuthError(
+        error instanceof Error
+          ? error.message
+          : "Visningsnavnet kunne ikke lagres.",
+      );
+    } finally {
+      setAuthBusy(false);
+      setAuthMethodBusy(null);
+    }
   };
 
   const enablePersonalCloud = async () => {
@@ -897,26 +966,153 @@ export function MoreMenuModal({
                   <Text style={S.aboutText}>Kontrollerer innlogging …</Text>
                 ) : session ? (
                   <>
-                    <Pressable
-                      onPress={showAccountDetails}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Logget inn som ${userDisplayName}. Vis kontoinformasjon`}
-                      style={S.accountIdentity}
-                    >
-                      <View style={S.accountIdentityText}>
-                        <Text style={S.accountIdentityLabel}>
-                          Logget inn med {getAuthProviderLabel(session)}
-                        </Text>
-                        <Text style={S.accountIdentityName}>
-                          {userDisplayName}
-                        </Text>
+                    <View style={S.profileCard}>
+                      <View style={S.profileHeader}>
+                        <View style={S.profileAvatar}>
+                          <Text style={S.profileAvatarText}>{userInitial}</Text>
+                        </View>
+                        <View style={S.flex}>
+                          <Text numberOfLines={1} style={S.profileName}>
+                            {userDisplayName}
+                          </Text>
+                          <Text numberOfLines={1} style={S.profileEmail}>
+                            {editableDisplayName
+                              ? session.user.email || "Innlogget konto"
+                              : "Ingen visningsnavn satt ennå"}
+                          </Text>
+                        </View>
+                        <View style={S.profileProviderBadge}>
+                          {isGoogleProvider ? (
+                            <Image
+                              source={GOOGLE_G_LOGO}
+                              style={S.googleLogoBadge}
+                              resizeMode="contain"
+                            />
+                          ) : (
+                            <Ionicons
+                              name={providerIcon}
+                              size={13}
+                              color={C.green}
+                            />
+                          )}
+                          <Text style={S.profileProviderText}>
+                            {providerLabel}
+                          </Text>
+                        </View>
                       </View>
-                      <Ionicons
-                        name="chevron-forward"
-                        size={17}
-                        color={C.green}
-                      />
-                    </Pressable>
+
+                      <View style={S.profileDivider} />
+
+                      {editingProfileName ? (
+                        <View style={S.profileEditor}>
+                          <Text style={S.profileEditorLabel}>Visningsnavn</Text>
+                          <Text style={S.profileEditorHint}>
+                            Vises i menyen og for andre medlemmer i delte grupper.
+                          </Text>
+                          <TextInput
+                            value={profileNameInput}
+                            onChangeText={(v) => {
+                              setProfileNameInput(v);
+                              if (authError) setAuthError("");
+                            }}
+                            onFocus={onInputFocus}
+                            placeholder="F.eks. Ola Nordmann"
+                            autoCapitalize="words"
+                            maxLength={80}
+                            returnKeyType="done"
+                            onSubmitEditing={() => void handleSaveProfileName()}
+                            style={[S.input, { marginTop: 2, marginBottom: 2 }]}
+                          />
+                          <View style={S.profileEditorActions}>
+                            <Pressable
+                              onPress={() => {
+                                Keyboard.dismiss();
+                                setEditingProfileName(false);
+                                setProfileNameInput(editableDisplayName);
+                                setAuthError("");
+                              }}
+                              disabled={authBusy}
+                              accessibilityRole="button"
+                              style={[S.skipConfirmSecondary, { flex: 1 }]}
+                            >
+                              <Text style={S.skipConfirmSecondaryText}>
+                                Avbryt
+                              </Text>
+                            </Pressable>
+                            <Pressable
+                              onPress={() => void handleSaveProfileName()}
+                              disabled={
+                                authBusy ||
+                                !profileNameInput.trim() ||
+                                profileNameInput.trim() === editableDisplayName
+                              }
+                              accessibilityRole="button"
+                              style={[
+                                S.primary,
+                                { flex: 1, marginTop: 0 },
+                                (authBusy ||
+                                  !profileNameInput.trim() ||
+                                  profileNameInput.trim() ===
+                                    editableDisplayName) && { opacity: 0.6 },
+                              ]}
+                            >
+                              <Text style={S.primaryText}>
+                                {authMethodBusy === "profile"
+                                  ? "Lagrer …"
+                                  : "Lagre"}
+                              </Text>
+                            </Pressable>
+                          </View>
+                        </View>
+                      ) : (
+                        <Pressable
+                          onPress={() => {
+                            setProfileNameInput(editableDisplayName);
+                            setEditingProfileName(true);
+                            setAuthError("");
+                            setAuthNotice("");
+                          }}
+                          accessibilityRole="button"
+                          style={S.profileEditToggle}
+                        >
+                          <View style={S.profileEditToggleLeft}>
+                            <Ionicons
+                              name="pencil-outline"
+                              size={15}
+                              color={C.green}
+                            />
+                            <Text style={S.profileEditToggleText}>
+                              {editableDisplayName
+                                ? "Endre visningsnavn"
+                                : "Legg til visningsnavn"}
+                            </Text>
+                          </View>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={16}
+                            color={C.green}
+                          />
+                        </Pressable>
+                      )}
+
+                      {authNotice ? (
+                        <Text
+                          style={{
+                            color: C.green,
+                            fontSize: 12,
+                            fontWeight: "700",
+                          }}
+                        >
+                          {authNotice}
+                        </Text>
+                      ) : null}
+                      {authError ? (
+                        <Text style={{ color: C.red, fontSize: 12 }}>
+                          {authError}
+                        </Text>
+                      ) : null}
+                    </View>
+
                     <View style={S.cloudCard}>
                       <View style={S.cloudCardCopy}>
                         <Text style={S.aboutTitle}>Min sky</Text>
@@ -994,6 +1190,53 @@ export function MoreMenuModal({
                               : "Ikke aktivert"}
                       </Text>
                     </View>
+
+                    <View style={S.accountActionsStack}>
+                      <Pressable
+                        onPress={confirmLogOut}
+                        disabled={authBusy}
+                        accessibilityRole="button"
+                        style={[
+                          S.accountLogoutButton,
+                          authBusy &&
+                            authMethodBusy !== "logout" && { opacity: 0.6 },
+                        ]}
+                      >
+                        <Ionicons
+                          name="log-out-outline"
+                          size={18}
+                          color={C.ink}
+                        />
+                        <Text style={S.accountLogoutButtonText}>
+                          {authMethodBusy === "logout"
+                            ? "Logger ut …"
+                            : "Logg ut"}
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        onPress={confirmAccountDeletion}
+                        disabled={authBusy}
+                        accessibilityRole="button"
+                        style={[
+                          S.aboutReset,
+                          { marginTop: 0 },
+                          authBusy &&
+                            authMethodBusy !== "delete" && { opacity: 0.6 },
+                        ]}
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={17}
+                          color={C.red}
+                        />
+                        <Text style={S.aboutResetText}>
+                          {authMethodBusy === "delete"
+                            ? "Sletter konto …"
+                            : "Slett konto"}
+                        </Text>
+                      </Pressable>
+                    </View>
                   </>
                 ) : (
                   <>
@@ -1048,7 +1291,11 @@ export function MoreMenuModal({
                           authMethodBusy !== "google" && { opacity: 0.6 },
                       ]}
                     >
-                      <Ionicons name="logo-google" size={19} color={C.ink} />
+                      <Image
+                        source={GOOGLE_G_LOGO}
+                        style={S.googleLogoIcon}
+                        resizeMode="contain"
+                      />
                       <Text style={S.authGoogleButtonText}>
                         {authMethodBusy === "google"
                           ? "Åpner Google …"
@@ -1193,7 +1440,7 @@ export function MoreMenuModal({
                     ) : null}
                   </>
                 )}
-                {authNotice ? (
+                {!session && authNotice ? (
                   <Text
                     style={{
                       color: C.green,
@@ -1205,7 +1452,7 @@ export function MoreMenuModal({
                     {authNotice}
                   </Text>
                 ) : null}
-                {authError ? (
+                {!session && authError ? (
                   <Text style={{ color: C.red, fontSize: 12, marginTop: 10 }}>
                     {authError}
                   </Text>
