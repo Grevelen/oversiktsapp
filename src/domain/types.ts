@@ -27,13 +27,16 @@ export type FormKind =
 
 export type InsuredValueUnit = "kr" | "G";
 
-export type Period = "month" | "quarter" | "year";
+export type Period = "month" | "quarter" | "year" | "once";
 
 export type SortMode =
   | "cost-desc"
   | "cost-asc"
   | "category-asc"
-  | "category-desc";
+  | "category-desc"
+  | "person-asc";
+
+export type PersonFilter = "all" | "shared" | string;
 
 export type CloudSyncStatus =
   | "off"
@@ -41,6 +44,19 @@ export type CloudSyncStatus =
   | "uploading"
   | "synced"
   | "error";
+
+export type Person = {
+  id: string;
+  name: string;
+  color: string;
+  linkedUserId?: string;
+};
+
+export type PersonSplit = {
+  personId: string;
+  /** Percentage share (0-100). All splits on an item sum to 100. */
+  share: number;
+};
 
 export type Insurance = {
   id: string;
@@ -59,6 +75,7 @@ export type Insurance = {
   startDate?: string;
   expiryDate?: string;
   note?: string;
+  splits?: PersonSplit[];
 };
 
 export type Subscription = {
@@ -70,6 +87,7 @@ export type Subscription = {
   registeredAmount?: number;
   registeredPeriod?: Period;
   note?: string;
+  splits?: PersonSplit[];
 };
 
 export type Goal = {
@@ -81,6 +99,7 @@ export type Goal = {
   category: GoalCategory;
   monthly: number;
   imageUri?: string;
+  splits?: PersonSplit[];
 };
 
 export type BudgetItem = {
@@ -93,16 +112,35 @@ export type BudgetItem = {
   principal?: number;
   registeredAmount?: number;
   registeredPeriod?: Period;
+  monthKey?: string;
+  date?: string;
+  ownerUserId?: string;
   note?: string;
+  splits?: PersonSplit[];
+};
+
+export type CustomCategoryKind =
+  | "income"
+  | "expense"
+  | "insurance"
+  | "subscription";
+
+export type CustomCategories = {
+  income: string[];
+  expense: string[];
+  insurance: string[];
+  subscription: string[];
 };
 
 export type AppData = {
   dataVersion: number;
+  people: Person[];
   insurance: Insurance[];
   subscriptions: Subscription[];
   goals: Goal[];
   incomes: BudgetItem[];
   expenses: BudgetItem[];
+  customCategories?: CustomCategories;
   dismissedInsights?: string[];
   skippedSetup?: string[];
   onboardingComplete?: boolean;
@@ -111,15 +149,26 @@ export type AppData = {
 export type BudgetRow = BudgetItem & {
   source: "income" | "manual" | "insurance" | "subscription" | "saving";
   sourceId?: string;
+  isOneTime?: boolean;
 };
 
-export type BudgetSummary = {
-  rows: BudgetRow[];
-  savingRows: BudgetRow[];
+export type BudgetPeriodTotals = {
   income: number;
   expense: number;
   saving: number;
   left: number;
+};
+
+export type BudgetSummary = BudgetPeriodTotals & {
+  monthKey: string;
+  year: number;
+  rows: BudgetRow[];
+  savingRows: BudgetRow[];
+  recurringIncome: number;
+  oneTimeIncome: number;
+  recurringExpense: number;
+  oneTimeExpense: number;
+  annual: BudgetPeriodTotals;
 };
 
 export type InsightKind = "action" | "observation" | "positive";

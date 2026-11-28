@@ -1,4 +1,12 @@
-import { Keyboard, Platform, Pressable, Text, TextInput, View } from "react-native";
+import {
+  Keyboard,
+  Platform,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+  type NativeSyntheticEvent,
+} from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import type { GoalCategory } from "../../domain/types";
@@ -15,6 +23,7 @@ export function GoalForm({
   setCategory,
   showDate,
   setShowDate,
+  onInputFocus,
 }: {
   fields: Record<string, string>;
   setField: (key: string, value: string) => void;
@@ -22,6 +31,7 @@ export function GoalForm({
   setCategory: (category: GoalCategory) => void;
   showDate: boolean;
   setShowDate: (v: boolean) => void;
+  onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
 }) {
   return (
     <>
@@ -43,6 +53,8 @@ export function GoalForm({
       <TextInput
         value={fields.name || ""}
         onChangeText={(v) => setField("name", v)}
+        onFocus={onInputFocus}
+        returnKeyType="done"
         placeholder={
           category === "Buffer"
             ? "Navn (f.eks. Bufferkonto)"
@@ -56,6 +68,7 @@ export function GoalForm({
       <TextInput
         value={fields.monthly || ""}
         onChangeText={(v) => setField("monthly", groupDigits(v))}
+        onFocus={onInputFocus}
         placeholder="Fast månedlig sparing"
         keyboardType="decimal-pad"
         style={S.input}
@@ -64,6 +77,7 @@ export function GoalForm({
       <TextInput
         value={fields.target || ""}
         onChangeText={(v) => setField("target", groupDigits(v))}
+        onFocus={onInputFocus}
         placeholder="Målbeløp (valgfritt)"
         keyboardType="decimal-pad"
         style={S.input}
@@ -81,6 +95,7 @@ export function GoalForm({
       <TextInput
         value={fields.saved || ""}
         onChangeText={(v) => setField("saved", groupDigits(v))}
+        onFocus={onInputFocus}
         placeholder="Allerede spart"
         keyboardType="decimal-pad"
         style={S.input}

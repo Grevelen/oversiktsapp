@@ -1,0 +1,555 @@
+import type {
+  AppData,
+  BudgetItem,
+  Insurance,
+  Person,
+  PersonFilter,
+  PersonSplit,
+  Subscription,
+} from "./types";
+import { normalizeSearchText, toMonthKey } from "./formatters";
+import { PERSON_COLORS, normalizeSplits } from "./peopleEngine";
+
+export type OwnerBucketId = "shared" | string;
+
+export type AllocatedItem = {
+  id: string;
+  name: string;
+  category: string;
+  source: "manual" | "insurance" | "subscription" | "saving" | "income";
+  amount: number;
+  fullAmount: number;
+  share: number;
+  isSharedSplit: boolean;
+};
+
+export type PersonStat = {
+  id: OwnerBucketId;
+  name: string;
+  color: string;
+  isShared: boolean;
+  totalExpense: number;
+  directExpense: number;
+  sharedExpense: number;
+  totalIncome: number;
+  totalSaving: number;
+  itemCount: number;
+  sharedItemCount: number;
+  expenseItems: AllocatedItem[];
+};
+
+export type CategoryStat = {
+  name: string;
+  amount: number;
+  pct: number;
+  color: string;
+};
+
+export type DuplicateSubscriptionGroup = {
+  key: string;
+  displayName: string;
+  count: number;
+  monthlyTotal: number;
+  annualTotal: number;
+  items: { id: string; name: string; monthly: number; ownerLabel: string }[];
+};
+
+export type RecurringHighlight = {
+  id: string;
+  name: string;
+  kind: "insurance" | "subscription";
+  monthly: number;
+  annual: number;
+  ownerLabel: string;
+};
+
+export type HouseholdStatistics = {
+  monthKey: string;
+  year: number;
+  annual: boolean;
+  income: number;
+  expense: number;
+  saving: number;
+  left: number;
+  expensePct: number;
+  savingPct: number;
+  leftPct: number;
+  incomeSentence: string;
+  categories: CategoryStat[];
+  peopleBreakdown: PersonStat[];
+  recurringMonthlyTotal: number;
+  recurringAnnualTotal: number;
+  duplicates: DuplicateSubscriptionGroup[];
+  topRecurring: RecurringHighlight[];
+};
+
+const CATEGORY_PALETTE = [
+  "#0C624E",
+  "#2E5E8C",
+  "#A8453C",
+  "#95610F",
+  "#6B4C7A",
+  "#2B7A78",
+  "#B35C2E",
+  "#4E6B4C",
+];
+
+const SHARED_BUCKET_COLOR = "#66716C";
+
+/**
+ * Resolves an item's splits into mutually exclusive buckets summing to 100%.
+ * Guarantees zero double-counting: Σ(all people) + Felles === total.
+ */
+export function resolveItemShares(
+  splits: PersonSplit[] | undefined,
+  validPersonIds: Set<string>,
+): { bucketId: OwnerBucketId; share: number; isSharedSplit: boolean }[] {
+  const normalized = normalizeSplits(splits, validPersonIds);
+  if (!normalized || normalized.length === 0) {
+    return [{ bucketId: "shared", share: 100, isSharedSplit: false }];
+  }
+  const isSharedSplit = normalized.length > 1;
+  return normalized.map((s) => ({
+    bucketId: s.personId,
+    share: s.share,
+    isSharedSplit,
+  }));
+}
+
+/**
+ * Returns the percentage (0..100) of an item that applies to a given PersonFilter.
+ */
+export function getShareForFilter(
+  splits: PersonSplit[] | undefined,
+  filter: PersonFilter,
+  validPersonIds: Set<string>,
+): number {
+  if (filter === "all") return 100;
+  const shares = resolveItemShares(splits, validPersonIds);
+  const match = shares.find((s) => s.bucketId === filter);
+  return match ? match.share : 0;
+}
+
+/**
+ * Formats a subtle explanation when viewing a shared split item under a single person filter.
+ */
+export function formatFilteredShareHint(
+  share: number,
+  fullAmountText: string,
+): string {
+  if (share >= 100) return "";
+  return `${share} % av ${fullAmountText}`;
+}
+
+/**
+ * Returns a sort key for ordering items by their first assigned person (Felles last).
+ */
+export function getPersonSortKey(
+  splits: PersonSplit[] | undefined,
+  people: Person[],
+): string {
+  if (!splits || splits.length === 0) return "\uffff";
+  const byId = new Map(people.map((p) => [p.id, p.name]));
+  const names = splits
+    .map((s) => byId.get(s.personId))
+    .filter((n): n is string => Boolean(n))
+    .sort((a, b) => a.localeCompare(b, "nb"));
+  return names[0] || "\uffff";
+}
+
+const PLAN_SUFFIXES = new Set([
+  "familie",
+  "family",
+  "duo",
+  "student",
+  "pluss",
+  "plus",
+  "premium",
+  "standard",
+  "basis",
+  "basic",
+  "pro",
+  "abonnement",
+  "medlemskap",
+  "mobil",
+  "privat",
+  "jobb",
+]);
+
+function normalizeServiceCoreName(rawName: string, people: Person[]): string {
+  const personTokens = new Set(
+    people.flatMap((p) => normalizeSearchText(p.name).split(/\s+/)),
+  );
+  const cleaned = normalizeSearchText(rawName)
+    .replace(/[^a-z0-9æøå+\s]/g, " ")
+    .trim();
+  const tokens = cleaned
+    .split(/\s+/)
+    .filter(
+      (token) =>
+        token.length > 0 &&
+        !/^\d+$/.test(token) &&
+        !personTokens.has(token) &&
+        !PLAN_SUFFIXES.has(token),
+    );
+  return tokens.join(" ") || cleaned;
+}
+
+function ownerLabelForSplits(
+  splits: PersonSplit[] | undefined,
+  people: Person[],
+): string {
+  if (!splits || splits.length === 0) return "Felles";
+  const byId = new Map(people.map((p) => [p.id, p.name]));
+  const names = splits
+    .map((s) => byId.get(s.personId))
+    .filter((n): n is string => Boolean(n));
+  return names.length ? names.join(" • ") : "Felles";
+}
+
+export function findDuplicateSubscriptions(
+  subscriptions: Subscription[],
+  people: Person[],
+): DuplicateSubscriptionGroup[] {
+  const groups = new Map<
+    string,
+    {
+      displayName: string;
+      items: { id: string; name: string; monthly: number; ownerLabel: string }[];
+    }
+  >();
+
+  for (const sub of subscriptions) {
+    const core = normalizeServiceCoreName(sub.name, people);
+    if (core.length < 2) continue;
+
+    const existing = groups.get(core);
+    const entry = {
+      id: sub.id,
+      name: sub.name,
+      monthly: sub.monthly,
+      ownerLabel: ownerLabelForSplits(sub.splits, people),
+    };
+
+    if (existing) {
+      existing.items.push(entry);
+    } else {
+      const displayName =
+        core.slice(0, 1).toLocaleUpperCase("nb-NO") + core.slice(1);
+      groups.set(core, {
+        displayName,
+        items: [entry],
+      });
+    }
+  }
+
+  return [...groups.entries()]
+    .filter(([, g]) => g.items.length >= 2)
+    .map(([key, g]) => {
+      const monthlyTotal = g.items.reduce((acc, i) => acc + i.monthly, 0);
+      return {
+        key,
+        displayName: g.displayName,
+        count: g.items.length,
+        monthlyTotal,
+        annualTotal: monthlyTotal * 12,
+        items: g.items.sort((a, b) => b.monthly - a.monthly),
+      };
+    })
+    .sort((a, b) => b.monthlyTotal - a.monthlyTotal);
+}
+
+function isBudgetItemActive(
+  item: BudgetItem,
+  monthKey: string,
+  yearPrefix: string,
+  annual: boolean,
+): boolean {
+  if (item.registeredPeriod !== "once") return true;
+  if (annual) return Boolean(item.monthKey?.startsWith(yearPrefix));
+  return item.monthKey === monthKey;
+}
+
+function itemPeriodAmount(item: BudgetItem, annual: boolean): number {
+  if (item.registeredPeriod === "once") return item.monthly;
+  return annual ? item.monthly * 12 : item.monthly;
+}
+
+export function computeStatistics(
+  data: AppData,
+  monthKey: string = toMonthKey(),
+  annual = false,
+  personFilter: PersonFilter = "all",
+): HouseholdStatistics {
+  const year = Number(monthKey.slice(0, 4)) || new Date().getFullYear();
+  const yearPrefix = `${year}-`;
+  const mult = annual ? 12 : 1;
+  const validPersonIds = new Set(data.people.map((p) => p.id));
+
+  // Build person buckets (used for exact per-person comparison without double-counting)
+  const bucketMap = new Map<OwnerBucketId, PersonStat>();
+  for (let i = 0; i < data.people.length; i += 1) {
+    const p = data.people[i];
+    bucketMap.set(p.id, {
+      id: p.id,
+      name: p.name,
+      color: p.color || PERSON_COLORS[i % PERSON_COLORS.length],
+      isShared: false,
+      totalExpense: 0,
+      directExpense: 0,
+      sharedExpense: 0,
+      totalIncome: 0,
+      totalSaving: 0,
+      itemCount: 0,
+      sharedItemCount: 0,
+      expenseItems: [],
+    });
+  }
+  bucketMap.set("shared", {
+    id: "shared",
+    name: "Felles",
+    color: SHARED_BUCKET_COLOR,
+    isShared: true,
+    totalExpense: 0,
+    directExpense: 0,
+    sharedExpense: 0,
+    totalIncome: 0,
+    totalSaving: 0,
+    itemCount: 0,
+    sharedItemCount: 0,
+    expenseItems: [],
+  });
+
+  let filteredIncome = 0;
+  let filteredExpense = 0;
+  let filteredSaving = 0;
+  const categoryTotals = new Map<string, number>();
+
+  const allocateExpense = (params: {
+    id: string;
+    name: string;
+    category: string;
+    source: "manual" | "insurance" | "subscription";
+    fullAmount: number;
+    splits?: PersonSplit[];
+  }) => {
+    const { id, name, category, source, fullAmount, splits } = params;
+    const shares = resolveItemShares(splits, validPersonIds);
+
+    for (const s of shares) {
+      const allocated = fullAmount * (s.share / 100);
+      const bucket = bucketMap.get(s.bucketId);
+      if (bucket) {
+        bucket.totalExpense += allocated;
+        if (s.isSharedSplit) {
+          bucket.sharedExpense += allocated;
+          bucket.sharedItemCount += 1;
+        } else {
+          bucket.directExpense += allocated;
+        }
+        bucket.itemCount += 1;
+        bucket.expenseItems.push({
+          id: `${id}-${s.bucketId}`,
+          name,
+          category,
+          source,
+          amount: allocated,
+          fullAmount,
+          share: s.share,
+          isSharedSplit: s.isSharedSplit,
+        });
+      }
+    }
+
+    const filterShare = getShareForFilter(splits, personFilter, validPersonIds);
+    if (filterShare > 0) {
+      const amountForFilter = fullAmount * (filterShare / 100);
+      filteredExpense += amountForFilter;
+      categoryTotals.set(
+        category,
+        (categoryTotals.get(category) || 0) + amountForFilter,
+      );
+    }
+  };
+
+  // 1. Incomes
+  for (const inc of data.incomes) {
+    if (!isBudgetItemActive(inc, monthKey, yearPrefix, annual)) continue;
+    const fullAmount = itemPeriodAmount(inc, annual);
+    for (const s of resolveItemShares(inc.splits, validPersonIds)) {
+      const bucket = bucketMap.get(s.bucketId);
+      if (bucket) bucket.totalIncome += fullAmount * (s.share / 100);
+    }
+    const filterShare = getShareForFilter(
+      inc.splits,
+      personFilter,
+      validPersonIds,
+    );
+    if (filterShare > 0) {
+      filteredIncome += fullAmount * (filterShare / 100);
+    }
+  }
+
+  // 2. Manual expenses
+  for (const exp of data.expenses) {
+    if (!isBudgetItemActive(exp, monthKey, yearPrefix, annual)) continue;
+    allocateExpense({
+      id: exp.id,
+      name: exp.name,
+      category: exp.category,
+      source: "manual",
+      fullAmount: itemPeriodAmount(exp, annual),
+      splits: exp.splits,
+    });
+  }
+
+  // 3. Insurances
+  const recurringHighlights: RecurringHighlight[] = [];
+  let recurringMonthlyTotal = 0;
+
+  for (const ins of data.insurance) {
+    allocateExpense({
+      id: `bi-${ins.id}`,
+      name: ins.type,
+      category: "Forsikringer",
+      source: "insurance",
+      fullAmount: ins.monthly * mult,
+      splits: ins.splits,
+    });
+    const filterShare = getShareForFilter(
+      ins.splits,
+      personFilter,
+      validPersonIds,
+    );
+    if (filterShare > 0) {
+      const m = ins.monthly * (filterShare / 100);
+      recurringMonthlyTotal += m;
+      recurringHighlights.push({
+        id: `ins-${ins.id}`,
+        name: ins.type,
+        kind: "insurance",
+        monthly: m,
+        annual: m * 12,
+        ownerLabel: ownerLabelForSplits(ins.splits, data.people),
+      });
+    }
+  }
+
+  // 4. Subscriptions
+  const filteredSubscriptions: Subscription[] = [];
+  for (const sub of data.subscriptions) {
+    allocateExpense({
+      id: `bs-${sub.id}`,
+      name: sub.name,
+      category: "Abonnement",
+      source: "subscription",
+      fullAmount: sub.monthly * mult,
+      splits: sub.splits,
+    });
+    const filterShare = getShareForFilter(
+      sub.splits,
+      personFilter,
+      validPersonIds,
+    );
+    if (filterShare > 0) {
+      const m = sub.monthly * (filterShare / 100);
+      recurringMonthlyTotal += m;
+      filteredSubscriptions.push({ ...sub, monthly: m });
+      recurringHighlights.push({
+        id: `sub-${sub.id}`,
+        name: sub.name,
+        kind: "subscription",
+        monthly: m,
+        annual: m * 12,
+        ownerLabel: ownerLabelForSplits(sub.splits, data.people),
+      });
+    }
+  }
+
+  // 5. Savings
+  for (const goal of data.goals) {
+    if (goal.monthly <= 0) continue;
+    const fullAmount = goal.monthly * mult;
+    for (const s of resolveItemShares(goal.splits, validPersonIds)) {
+      const bucket = bucketMap.get(s.bucketId);
+      if (bucket) bucket.totalSaving += fullAmount * (s.share / 100);
+    }
+    const filterShare = getShareForFilter(
+      goal.splits,
+      personFilter,
+      validPersonIds,
+    );
+    if (filterShare > 0) {
+      filteredSaving += fullAmount * (filterShare / 100);
+    }
+  }
+
+  const left = filteredIncome - filteredExpense - filteredSaving;
+
+  // Income distribution percentages
+  const baseIncome = filteredIncome > 0 ? filteredIncome : 0;
+  const expensePct =
+    baseIncome > 0 ? Math.round((filteredExpense / baseIncome) * 100) : 0;
+  const savingPct =
+    baseIncome > 0 ? Math.round((filteredSaving / baseIncome) * 100) : 0;
+  const leftPct =
+    baseIncome > 0 ? Math.max(0, 100 - expensePct - savingPct) : 0;
+
+  const incomeSentence =
+    filteredIncome <= 0
+      ? "Legg til inntekt for å se hvordan inntekten fordeles."
+      : left < 0
+        ? `Utgifter og sparing er høyere enn inntektene denne perioden (${expensePct} % til utgifter og ${savingPct} % til sparing).`
+        : `${expensePct} % går til utgifter, ${savingPct} % til sparing og ${leftPct} % er til overs.`;
+
+  // Categories sorted desc
+  const categories: CategoryStat[] = [...categoryTotals.entries()]
+    .filter(([, amount]) => amount > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, amount], idx) => ({
+      name,
+      amount,
+      pct:
+        filteredExpense > 0
+          ? Math.round((amount / filteredExpense) * 100)
+          : 0,
+      color: CATEGORY_PALETTE[idx % CATEGORY_PALETTE.length],
+    }));
+
+  // Per-person breakdown (only non-empty buckets, sorted desc by expense)
+  const peopleBreakdown = [...bucketMap.values()]
+    .filter((b) => b.totalExpense > 0 || b.totalIncome > 0 || b.totalSaving > 0)
+    .map((b) => ({
+      ...b,
+      expenseItems: [...b.expenseItems].sort((a, bItem) => bItem.amount - a.amount),
+    }))
+    .sort((a, b) => b.totalExpense - a.totalExpense);
+
+  const duplicates = findDuplicateSubscriptions(
+    filteredSubscriptions,
+    data.people,
+  );
+  const topRecurring = [...recurringHighlights]
+    .sort((a, b) => b.monthly - a.monthly)
+    .slice(0, 3);
+
+  return {
+    monthKey,
+    year,
+    annual,
+    income: filteredIncome,
+    expense: filteredExpense,
+    saving: filteredSaving,
+    left,
+    expensePct,
+    savingPct,
+    leftPct,
+    incomeSentence,
+    categories,
+    peopleBreakdown,
+    recurringMonthlyTotal,
+    recurringAnnualTotal: recurringMonthlyTotal * 12,
+    duplicates,
+    topRecurring,
+  };
+}

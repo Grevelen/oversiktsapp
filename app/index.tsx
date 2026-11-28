@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -16,15 +17,19 @@ import type {
   AppData,
   BudgetItem,
   BudgetRow,
+  CustomCategoryKind,
   FormKind,
   Goal,
   Insurance,
+  Person,
   Subscription,
   Tab,
 } from "../src/domain/types";
 import { calculateBudget } from "../src/domain/budgetEngine";
 import { getVisibleInsights } from "../src/domain/insightsEngine";
-import { uid } from "../src/domain/formatters";
+import { removePersonFromData } from "../src/domain/peopleEngine";
+import { addCustomCategory } from "../src/domain/categoryMatcher";
+import { uid, toMonthKey, dateText } from "../src/domain/formatters";
 import { getSession, onAuthStateChange } from "../src/services/authService";
 import { useAppStorage } from "../src/hooks/useAppStorage";
 import { useCloudSync } from "../src/hooks/useCloudSync";
@@ -34,7 +39,8 @@ import { S } from "../src/theme/styles";
 import { Header } from "../src/components/Header";
 import { NavBar } from "../src/components/NavBar";
 import { CloudStatusModal } from "../src/components/CloudStatusModal";
-import { AccountSheet } from "../src/components/AccountSheet";
+import { MoreMenuModal } from "../src/components/MoreMenuModal";
+import { StatisticsModal } from "../src/components/StatisticsModal";
 import {
   ItemFormModal,
   type FormInitialValue,
@@ -48,12 +54,20 @@ import { SavingsScreen } from "../src/screens/SavingsScreen";
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("Oversikt");
+  const [activeMonthKey, setActiveMonthKey] = useState<string>(() =>
+    toMonthKey(),
+  );
   const [form, setForm] = useState<FormKind>(null);
   const [editId, setEditId] = useState<string | null>(null);
+  const [duplicateDraft, setDuplicateDraft] = useState<BudgetItem | null>(null);
   const [undo, setUndo] = useState<{ data: AppData; label: string } | null>(
     null,
   );
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [menuInitialSection, setMenuInitialSection] = useState<
+    "menu" | "account" | "people"
+  >("menu");
+  const [statsOpen, setStatsOpen] = useState(false);
   const [annualView, setAnnualView] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -110,7 +124,10 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [undo]);
 
-  const budget = useMemo(() => calculateBudget(data), [data]);
+  const budget = useMemo(
+    () => calculateBudget(data, activeMonthKey),
+    [data, activeMonthKey],
+  );
   const insights = useMemo(
     () => getVisibleInsights(data, budget),
     [data, budget],
@@ -159,10 +176,12 @@ export default function App() {
 
   const openAdd = (kind: Exclude<FormKind, null>) => {
     setEditId(null);
+    setDuplicateDraft(null);
     setForm(kind);
   };
 
   const openEdit = (kind: Exclude<FormKind, null>, id: string) => {
+    setDuplicateDraft(null);
     setEditId(id);
     setForm(kind);
   };
@@ -170,10 +189,37 @@ export default function App() {
   const closeForm = () => {
     setForm(null);
     setEditId(null);
+    setDuplicateDraft(null);
+  };
+
+  const duplicateIncome = (id: string) => {
+    const item = data.incomes.find((x) => x.id === id);
+    if (!item) return;
+    setEditId(null);
+    setDuplicateDraft({
+      ...item,
+      date: dateText(new Date()),
+      monthKey: toMonthKey(),
+    });
+    setForm("income");
+  };
+
+  const duplicateExpense = (row: BudgetRow) => {
+    const item = data.expenses.find((x) => x.id === row.id);
+    if (!item) return;
+    setEditId(null);
+    setDuplicateDraft({
+      ...item,
+      date: dateText(new Date()),
+      monthKey: toMonthKey(),
+    });
+    setForm("expense");
   };
 
   const initialForm: FormInitialValue = useMemo(() => {
-    if (!form || !editId) return undefined;
+    if (!form) return undefined;
+    if (duplicateDraft) return duplicateDraft;
+    if (!editId) return undefined;
     if (form === "income") return data.incomes.find((x) => x.id === editId);
     if (form === "expense") return data.expenses.find((x) => x.id === editId);
     if (form === "insurance")
@@ -182,7 +228,7 @@ export default function App() {
       return data.subscriptions.find((x) => x.id === editId);
     if (form === "goal") return data.goals.find((x) => x.id === editId);
     return undefined;
-  }, [form, editId, data]);
+  }, [form, editId, duplicateDraft, data]);
 
   const snapshot = (label: string) =>
     setUndo({ data: JSON.parse(JSON.stringify(data)), label });
@@ -281,7 +327,7 @@ export default function App() {
 
   const saveExpense = (x: Omit<BudgetItem, "id">) => {
     setData((d) => {
-      if (!editId && x.category === "Forsikringer") {
+      if (!editId && x.registeredPeriod !== "once" && x.category === "Forsikringer") {
         return {
           ...d,
           insurance: [
@@ -296,11 +342,12 @@ export default function App() {
               coverage: "",
               renewal: "",
               note: x.note,
+              splits: x.splits,
             },
           ],
         };
       }
-      if (!editId && x.category === "Abonnement") {
+      if (!editId && x.registeredPeriod !== "once" && x.category === "Abonnement") {
         return {
           ...d,
           subscriptions: [
@@ -314,6 +361,7 @@ export default function App() {
               registeredAmount: x.registeredAmount ?? x.monthly,
               registeredPeriod: x.registeredPeriod ?? "month",
               note: x.note,
+              splits: x.splits,
             },
           ],
         };
@@ -360,6 +408,28 @@ export default function App() {
     closeForm();
   };
 
+  const addPerson = (person: Person) =>
+    setData((d) => ({ ...d, people: [...d.people, person] }));
+
+  const updatePerson = (person: Person) =>
+    setData((d) => ({
+      ...d,
+      people: d.people.map((p) => (p.id === person.id ? person : p)),
+    }));
+
+  const deletePerson = (personId: string) =>
+    setData((d) => removePersonFromData(d, personId));
+
+  const saveCustomCategory = useCallback(
+    (kind: CustomCategoryKind, label: string) => {
+      setData((d) => ({
+        ...d,
+        customCategories: addCustomCategory(d.customCategories, kind, label),
+      }));
+    },
+    [setData],
+  );
+
   const togglePeriod = () => setAnnualView((v) => !v);
 
   return (
@@ -369,7 +439,10 @@ export default function App() {
         <Header
           title={tab}
           onReset={resetAppData}
-          onOpenAbout={() => setAboutOpen(true)}
+          onOpenAbout={() => {
+            setMenuInitialSection("menu");
+            setAboutOpen(true);
+          }}
           cloudSyncStatus={cloudSyncStatus}
           personalCloudEnabled={personalCloudEnabled}
           onCloudPress={() => setCloudStatusOpen(true)}
@@ -377,6 +450,9 @@ export default function App() {
         <ScrollView
           contentContainerStyle={S.scroll}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+          automaticallyAdjustKeyboardInsets
           alwaysBounceVertical
           refreshControl={
             <RefreshControl
@@ -391,6 +467,8 @@ export default function App() {
             <OverviewScreen
               annual={annualView}
               togglePeriod={togglePeriod}
+              monthKey={activeMonthKey}
+              onChangeMonth={setActiveMonthKey}
               data={data}
               setData={setData}
               budget={budget}
@@ -399,6 +477,7 @@ export default function App() {
               onDismiss={dismissInsight}
               onReset={resetInsights}
               openBudget={() => setTab("Budsjett")}
+              openStatistics={() => setStatsOpen(true)}
               go={setTab}
             />
           )}
@@ -406,6 +485,8 @@ export default function App() {
             <BudgetScreen
               annual={annualView}
               togglePeriod={togglePeriod}
+              monthKey={activeMonthKey}
+              onChangeMonth={setActiveMonthKey}
               data={data}
               budget={budget}
               addIncome={() => openAdd("income")}
@@ -415,6 +496,8 @@ export default function App() {
               deleteExpense={deleteBudget}
               editIncome={editIncome}
               editExpense={editExpense}
+              duplicateIncome={duplicateIncome}
+              duplicateExpense={duplicateExpense}
             />
           )}
           {tab === "Forsikringer" && (
@@ -422,6 +505,7 @@ export default function App() {
               annual={annualView}
               togglePeriod={togglePeriod}
               items={data.insurance}
+              people={data.people}
               add={() => openAdd("insurance")}
               del={(id, title) => remove("insurance", id, title)}
               edit={(id) => openEdit("insurance", id)}
@@ -432,6 +516,7 @@ export default function App() {
               annual={annualView}
               togglePeriod={togglePeriod}
               goals={data.goals}
+              people={data.people}
               add={() => openAdd("goal")}
               del={(id, title) => remove("goal", id, title)}
               edit={(id) => openEdit("goal", id)}
@@ -452,6 +537,7 @@ export default function App() {
               annual={annualView}
               togglePeriod={togglePeriod}
               items={data.subscriptions}
+              people={data.people}
               add={() => openAdd("subscription")}
               del={(id, title) => remove("subscription", id, title)}
               edit={(id) => openEdit("subscription", id)}
@@ -471,13 +557,19 @@ export default function App() {
           onSync={pullToRefresh}
           openAccount={() => {
             setCloudStatusOpen(false);
+            setMenuInitialSection("account");
             setAboutOpen(true);
           }}
         />
 
-        <AccountSheet
+        <MoreMenuModal
           visible={aboutOpen}
-          close={() => setAboutOpen(false)}
+          close={() => {
+            setAboutOpen(false);
+            setMenuInitialSection("menu");
+          }}
+          initialSection={menuInitialSection}
+          onOpenStatistics={() => setStatsOpen(true)}
           onReset={resetAppData}
           onAccountDeleted={handleAccountDeleted}
           session={session}
@@ -487,12 +579,33 @@ export default function App() {
           cloudSyncStatus={cloudSyncStatus}
           onEnablePersonalCloud={activatePersonalCloud}
           onRefreshPersonalCloud={refreshPersonalCloud}
+          onAddPerson={addPerson}
+          onUpdatePerson={updatePerson}
+          onDeletePerson={deletePerson}
+        />
+
+        <StatisticsModal
+          visible={statsOpen}
+          close={() => setStatsOpen(false)}
+          data={data}
+          monthKey={activeMonthKey}
+          onChangeMonth={setActiveMonthKey}
+          annual={annualView}
+          togglePeriod={togglePeriod}
+          onOpenPeople={() => {
+            setMenuInitialSection("people");
+            setAboutOpen(true);
+          }}
         />
 
         <ItemFormModal
           kind={form}
           initial={initialForm}
           editing={!!editId}
+          activeMonthKey={activeMonthKey}
+          people={data.people}
+          customCategories={data.customCategories}
+          onSaveCustomCategory={saveCustomCategory}
           close={closeForm}
           saveIncome={saveIncome}
           saveExpense={saveExpense}

@@ -108,4 +108,63 @@ describe("budgetEngine", () => {
     assert.equal(metrics.forecast, "Målet er nådd");
     assert.equal(metrics.planText, "Målbeløpet er allerede nådd.");
   });
+
+  it("isolates one-time items to their month and counts them once in annual totals", () => {
+    const data = migrateAppData({
+      onboardingComplete: true,
+      incomes: [
+        { id: "in1", name: "Lønn", category: "Lønn", monthly: 40000 },
+        {
+          id: "in2",
+          name: "Kjøregodtgjørelse",
+          category: "Kjøregodtgjørelse",
+          monthly: 3400,
+          registeredAmount: 3400,
+          registeredPeriod: "once",
+          monthKey: "2026-11",
+          date: "15.11.2026",
+        },
+      ],
+      expenses: [
+        { id: "e1", name: "Husleie", category: "Bolig", monthly: 12000 },
+        {
+          id: "e2",
+          name: "Hotell / overnatting",
+          category: "Helse og fritid",
+          monthly: 4800,
+          registeredAmount: 4800,
+          registeredPeriod: "once",
+          monthKey: "2026-11",
+          date: "20.11.2026",
+        },
+        {
+          id: "e3",
+          name: "Taxi",
+          category: "Transport",
+          monthly: 900,
+          registeredAmount: 900,
+          registeredPeriod: "once",
+          monthKey: "2026-10",
+          date: "05.10.2026",
+        },
+      ],
+    });
+
+    const nov = calculateBudget(data, "2026-11");
+    assert.equal(nov.income, 43400);
+    assert.equal(nov.oneTimeIncome, 3400);
+    assert.equal(nov.expense, 16800);
+    assert.equal(nov.oneTimeExpense, 4800);
+    assert.equal(nov.left, 26600);
+    // Annual 2026: 12*40000 + 3400 = 483400 income; 12*12000 + 4800 + 900 = 149700 expense
+    assert.equal(nov.annual.income, 483400);
+    assert.equal(nov.annual.expense, 149700);
+    assert.equal(nov.annual.left, 333700);
+
+    // December has only recurring items (no Nov/Oct one-time items)
+    const dec = calculateBudget(data, "2026-12");
+    assert.equal(dec.income, 40000);
+    assert.equal(dec.expense, 12000);
+    assert.equal(dec.left, 28000);
+  });
 });

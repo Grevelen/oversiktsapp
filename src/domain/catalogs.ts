@@ -21,10 +21,20 @@ export const SORT_OPTIONS: { value: SortMode; label: string }[] = [
   { value: "cost-asc", label: "Kostnad: lav–høy" },
   { value: "category-asc", label: "Kategori: A–Å" },
   { value: "category-desc", label: "Kategori: Å–A" },
+  { value: "person-asc", label: "Person: A–Å" },
 ];
 
 export const INCOME_TYPES: [string, string[]][] = [
-  ["Arbeid", ["Lønn", "Overtid / tillegg", "Bonus", "Næringsinntekt"]],
+  [
+    "Arbeid",
+    [
+      "Lønn",
+      "Overtid / tillegg",
+      "Bonus",
+      "Kjøregodtgjørelse",
+      "Næringsinntekt",
+    ],
+  ],
   [
     "Trygd",
     [
@@ -75,7 +85,13 @@ export const EXPENSE_TYPES: [string, string[]][] = [
   ["Barn", ["Barnehage / SFO", "Klær og utstyr", "Fritidsaktiviteter"]],
   [
     "Transport",
-    ["Billån", "Drivstoff / lading", "Bom / parkering", "Kollektivtransport"],
+    [
+      "Billån",
+      "Drivstoff / lading",
+      "Bom / parkering",
+      "Kollektivtransport",
+      "Taxi / reiseutlegg",
+    ],
   ],
   ["Gjeld", ["Studielån", "Kredittkort / lån"]],
   [
@@ -85,6 +101,7 @@ export const EXPENSE_TYPES: [string, string[]][] = [
       "Trening",
       "Restaurant / takeaway",
       "Klær og sko",
+      "Hotell / overnatting",
     ],
   ],
   ["Annet", ["Gaver", "Kjæledyr", "Uforutsette utgifter", "Annen utgift"]],
@@ -228,6 +245,8 @@ export const goalIcon = (goal: Goal): Icon =>
 
 export const expenseGroupIcon = (group: string): Icon => {
   switch (group) {
+    case "Egne":
+      return "bookmark-outline";
     case "Bolig":
       return "home-outline";
     case "Forsikringer":
@@ -251,6 +270,8 @@ export const expenseGroupIcon = (group: string): Icon => {
 
 export const subscriptionGroupIcon = (group: string): Icon => {
   switch (group) {
+    case "Egne":
+      return "bookmark-outline";
     case "TV / streaming":
       return "play-circle-outline";
     case "Musikk":

@@ -95,4 +95,23 @@ describe("migrations", () => {
     assert.equal(parseStoredAppData("{invalid json"), null);
     assert.ok(parseStoredAppData("{}"));
   });
+
+  it("initializes and sanitizes customCategories on v7 migration without affecting item counts", () => {
+    const data = migrateAppData({
+      dataVersion: 6,
+      customCategories: {
+        income: ["  Feriepenger ", "feriepenger", "Barnetrygd", ""],
+        expense: ["Kaffe"],
+      },
+    });
+    assert.equal(data.dataVersion, DATA_VERSION);
+    assert.deepEqual(data.customCategories, {
+      income: ["Feriepenger"],
+      expense: ["Kaffe"],
+      insurance: [],
+      subscription: [],
+    });
+    assert.equal(countAppDataItems(data), 0);
+    assert.equal(data.onboardingComplete, false);
+  });
 });

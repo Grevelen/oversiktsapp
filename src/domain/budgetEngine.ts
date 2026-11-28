@@ -1,15 +1,45 @@
 import type {
   AppData,
+  BudgetItem,
   BudgetRow,
   BudgetSummary,
   Goal,
   GoalCategory,
 } from "./types";
-import { durationText, kr, parseDate } from "./formatters";
+import { durationText, kr, parseDate, toMonthKey } from "./formatters";
 
-export function calculateBudget(data: AppData): BudgetSummary {
+const isItemActiveInMonth = (item: BudgetItem, monthKey: string): boolean =>
+  item.registeredPeriod !== "once" || item.monthKey === monthKey;
+
+const isItemInYear = (item: BudgetItem, yearPrefix: string): boolean =>
+  item.registeredPeriod === "once" &&
+  Boolean(item.monthKey?.startsWith(yearPrefix));
+
+export function getIncomesForMonth(
+  data: AppData,
+  monthKey: string = toMonthKey(),
+): BudgetItem[] {
+  return data.incomes.filter((item) => isItemActiveInMonth(item, monthKey));
+}
+
+export function calculateBudget(
+  data: AppData,
+  monthKey: string = toMonthKey(),
+): BudgetSummary {
+  const year = Number(monthKey.slice(0, 4)) || new Date().getFullYear();
+  const yearPrefix = `${year}-`;
+
+  const activeIncomes = getIncomesForMonth(data, monthKey);
+  const activeExpenses = data.expenses.filter((item) =>
+    isItemActiveInMonth(item, monthKey),
+  );
+
   const baseRows: BudgetRow[] = [
-    ...data.expenses.map((x) => ({ ...x, source: "manual" as const })),
+    ...activeExpenses.map((x) => ({
+      ...x,
+      source: "manual" as const,
+      isOneTime: x.registeredPeriod === "once",
+    })),
     ...data.insurance.map((x) => ({
       id: `bi-${x.id}`,
       name: x.type,
@@ -17,6 +47,8 @@ export function calculateBudget(data: AppData): BudgetSummary {
       category: "Forsikringer",
       source: "insurance" as const,
       sourceId: x.id,
+      isOneTime: false,
+      splits: x.splits,
     })),
     ...data.subscriptions.map((x) => ({
       id: `bs-${x.id}`,
@@ -25,6 +57,8 @@ export function calculateBudget(data: AppData): BudgetSummary {
       category: "Abonnement",
       source: "subscription" as const,
       sourceId: x.id,
+      isOneTime: false,
+      splits: x.splits,
     })),
   ];
 
@@ -39,20 +73,62 @@ export function calculateBudget(data: AppData): BudgetSummary {
       category: x.category,
       source: "saving" as const,
       sourceId: x.id,
+      isOneTime: false,
+      splits: x.splits,
     }))
     .sort((a, b) => b.monthly - a.monthly);
 
-  const income = data.incomes.reduce((acc, item) => acc + item.monthly, 0);
-  const expense = rows.reduce((acc, item) => acc + item.monthly, 0);
+  const recurringIncome = data.incomes
+    .filter((x) => x.registeredPeriod !== "once")
+    .reduce((acc, item) => acc + item.monthly, 0);
+  const oneTimeIncome = activeIncomes
+    .filter((x) => x.registeredPeriod === "once")
+    .reduce((acc, item) => acc + item.monthly, 0);
+  const income = recurringIncome + oneTimeIncome;
+
+  const recurringExpense =
+    data.expenses
+      .filter((x) => x.registeredPeriod !== "once")
+      .reduce((acc, item) => acc + item.monthly, 0) +
+    data.insurance.reduce((acc, item) => acc + item.monthly, 0) +
+    data.subscriptions.reduce((acc, item) => acc + item.monthly, 0);
+  const oneTimeExpense = activeExpenses
+    .filter((x) => x.registeredPeriod === "once")
+    .reduce((acc, item) => acc + item.monthly, 0);
+  const expense = recurringExpense + oneTimeExpense;
+
   const saving = savingRows.reduce((acc, item) => acc + item.monthly, 0);
 
+  const annualOneTimeIncome = data.incomes
+    .filter((x) => isItemInYear(x, yearPrefix))
+    .reduce((acc, item) => acc + item.monthly, 0);
+  const annualOneTimeExpense = data.expenses
+    .filter((x) => isItemInYear(x, yearPrefix))
+    .reduce((acc, item) => acc + item.monthly, 0);
+
+  const annualIncome = recurringIncome * 12 + annualOneTimeIncome;
+  const annualExpense = recurringExpense * 12 + annualOneTimeExpense;
+  const annualSaving = saving * 12;
+
   return {
+    monthKey,
+    year,
     rows,
     savingRows,
+    recurringIncome,
+    oneTimeIncome,
+    recurringExpense,
+    oneTimeExpense,
     income,
     expense,
     saving,
     left: income - expense - saving,
+    annual: {
+      income: annualIncome,
+      expense: annualExpense,
+      saving: annualSaving,
+      left: annualIncome - annualExpense - annualSaving,
+    },
   };
 }
 

@@ -3,19 +3,29 @@ import type {
   BudgetItem,
   Goal,
   Insurance,
+  Person,
   Subscription,
 } from "./types";
 
-export const DATA_VERSION = 4;
+import { monthKeyFromDateText, toMonthKey } from "./formatters";
+import { PERSON_COLORS, normalizeSplits } from "./peopleEngine";
+import {
+  EMPTY_CUSTOM_CATEGORIES,
+  normalizeCustomCategories,
+} from "./categoryMatcher";
+
+export const DATA_VERSION = 7;
 export const STORAGE_KEY = "@oversiktsapp/v061";
 
 export const seed: AppData = {
   dataVersion: DATA_VERSION,
+  people: [],
   incomes: [],
   expenses: [],
   insurance: [],
   subscriptions: [],
   goals: [],
+  customCategories: { ...EMPTY_CUSTOM_CATEGORIES },
   dismissedInsights: [],
   skippedSetup: [],
   onboardingComplete: false,
@@ -49,19 +59,45 @@ export function migrateAppData(input: unknown): AppData {
       ? (input as Partial<AppData> & Record<string, unknown>)
       : {};
 
-  const incomes = asArray<BudgetItem>(old.incomes).map((x) => ({
-    ...x,
-    monthly: x.monthly ?? 0,
-    registeredAmount: x.registeredAmount ?? x.monthly ?? 0,
-    registeredPeriod: x.registeredPeriod ?? "month",
-  }));
+  const people = asArray<Person>(old.people)
+    .filter((p) => p && typeof p.id === "string" && typeof p.name === "string")
+    .map((p, index) => ({
+      ...p,
+      name: p.name.trim(),
+      color: p.color || PERSON_COLORS[index % PERSON_COLORS.length],
+    }))
+    .filter((p) => p.name.length > 0);
+  const validPersonIds = new Set(people.map((p) => p.id));
 
-  const expenses = asArray<BudgetItem>(old.expenses).map((x) => ({
-    ...x,
-    monthly: x.monthly ?? 0,
-    registeredAmount: x.registeredAmount ?? x.monthly ?? 0,
-    registeredPeriod: x.registeredPeriod ?? "month",
-  }));
+  const incomes = asArray<BudgetItem>(old.incomes).map((x) => {
+    const registeredPeriod = x.registeredPeriod ?? "month";
+    return {
+      ...x,
+      monthly: x.monthly ?? 0,
+      registeredAmount: x.registeredAmount ?? x.monthly ?? 0,
+      registeredPeriod,
+      monthKey:
+        registeredPeriod === "once"
+          ? x.monthKey || monthKeyFromDateText(x.date || "") || toMonthKey()
+          : x.monthKey,
+      splits: normalizeSplits(x.splits, validPersonIds),
+    };
+  });
+
+  const expenses = asArray<BudgetItem>(old.expenses).map((x) => {
+    const registeredPeriod = x.registeredPeriod ?? "month";
+    return {
+      ...x,
+      monthly: x.monthly ?? 0,
+      registeredAmount: x.registeredAmount ?? x.monthly ?? 0,
+      registeredPeriod,
+      monthKey:
+        registeredPeriod === "once"
+          ? x.monthKey || monthKeyFromDateText(x.date || "") || toMonthKey()
+          : x.monthKey,
+      splits: normalizeSplits(x.splits, validPersonIds),
+    };
+  });
 
   const insurance = asArray<Insurance>(old.insurance).map((x) => ({
     ...x,
@@ -69,6 +105,7 @@ export function migrateAppData(input: unknown): AppData {
     registeredAmount: x.registeredAmount ?? x.monthly ?? 0,
     registeredPeriod: x.registeredPeriod ?? "month",
     insuredValueUnit: x.insuredValueUnit ?? "kr",
+    splits: normalizeSplits(x.splits, validPersonIds),
   }));
 
   const subscriptions = asArray<Subscription>(old.subscriptions).map((x) => ({
@@ -76,6 +113,7 @@ export function migrateAppData(input: unknown): AppData {
     monthly: x.monthly ?? 0,
     registeredAmount: x.registeredAmount ?? x.monthly ?? 0,
     registeredPeriod: x.registeredPeriod ?? "month",
+    splits: normalizeSplits(x.splits, validPersonIds),
   }));
 
   const goals = asArray<Goal>(old.goals).map((g) => ({
@@ -85,6 +123,7 @@ export function migrateAppData(input: unknown): AppData {
     monthly: g.monthly ?? 0,
     category: g.category ?? "Sparemål",
     targetDate: g.targetDate ?? "",
+    splits: normalizeSplits(g.splits, validPersonIds),
   }));
 
   const dismissedInsights = asArray<string>(old.dismissedInsights)
@@ -106,11 +145,13 @@ export function migrateAppData(input: unknown): AppData {
 
   return {
     dataVersion: DATA_VERSION,
+    people,
     incomes,
     expenses,
     insurance,
     subscriptions,
     goals,
+    customCategories: normalizeCustomCategories(old.customCategories),
     dismissedInsights,
     skippedSetup,
     onboardingComplete:

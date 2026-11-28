@@ -1,17 +1,39 @@
-import { Pressable, Text, TextInput, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import type { Period } from "../../domain/types";
+import { useRef } from "react";
 import {
-  EXPENSE_TYPES,
+  Keyboard,
+  Platform,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+  type NativeSyntheticEvent,
+} from "react-native";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { Ionicons } from "@expo/vector-icons";
+import type {
+  CustomCategories,
+  CustomCategoryKind,
+  Period,
+} from "../../domain/types";
+import {
   INSURANCE_PROVIDERS,
-  SUBSCRIPTION_TYPES,
   expenseGroupIcon,
   subscriptionGroupIcon,
 } from "../../domain/catalogs";
-import { groupDigits, num } from "../../domain/formatters";
+import {
+  CUSTOM_CATEGORY_GROUP,
+  getExpenseGroups,
+  getExpenseSuggestionGroups,
+  getSubscriptionGroups,
+  isPlaceholderCategory,
+  matchCategoryInput,
+  normalizeCategoryText,
+} from "../../domain/categoryMatcher";
+import { dateText, groupDigits, num, parseDate } from "../../domain/formatters";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { TextSuggestions } from "../Common";
+import { CustomCategoryBanner } from "./CustomCategoryBanner";
 
 export function ExpenseForm({
   fields,
@@ -23,6 +45,11 @@ export function ExpenseForm({
   setSubscriptionGroup,
   expensePeriod,
   setExpensePeriod,
+  showDate,
+  setShowDate,
+  customCategories,
+  onSaveCustomCategory,
+  onInputFocus,
 }: {
   fields: Record<string, string>;
   setField: (key: string, value: string) => void;
@@ -33,155 +60,294 @@ export function ExpenseForm({
   setSubscriptionGroup: (group: string | null) => void;
   expensePeriod: Period;
   setExpensePeriod: (period: Period) => void;
+  showDate: boolean;
+  setShowDate: (v: boolean) => void;
+  customCategories?: CustomCategories;
+  onSaveCustomCategory?: (kind: CustomCategoryKind, label: string) => void;
+  onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
 }) {
+  const autoOpenedRef = useRef(false);
+  const expenseGroups = getExpenseGroups(customCategories);
+  const subscriptionGroups = getSubscriptionGroups(customCategories);
+  const suggestionGroups =
+    expenseGroup === "Abonnement"
+      ? subscriptionGroups
+      : getExpenseSuggestionGroups(customCategories);
+
+  const inputState = matchCategoryInput(
+    "expense",
+    fields.name || "",
+    customCategories,
+    {
+      preferredGroup: expenseGroup,
+      preferredSubGroup: subscriptionGroup,
+    },
+  );
+  const exactMatch =
+    inputState.status === "matched" ? inputState.match : undefined;
+  const isMortgage =
+    exactMatch?.label === "Boliglån" ||
+    normalizeCategoryText(fields.name || "") === "boliglan";
+
+  const customSaveKind: CustomCategoryKind =
+    expenseGroup === "Abonnement"
+      ? "subscription"
+      : expenseGroup === "Forsikringer"
+        ? "insurance"
+        : "expense";
+
+  const handleNameChange = (v: string) => {
+    const nextState = matchCategoryInput("expense", v, customCategories, {
+      preferredGroup: expenseGroup,
+      preferredSubGroup: subscriptionGroup,
+    });
+    if (nextState.status === "matched" && nextState.match.group) {
+      const targetGroup = nextState.match.group;
+      const targetSub = nextState.match.subGroup ?? null;
+      if (expenseGroup !== targetGroup || subscriptionGroup !== targetSub) {
+        autoOpenedRef.current = true;
+        setExpenseGroup(targetGroup);
+        setSubscriptionGroup(targetSub);
+      }
+      mergeFields({ name: v, category: targetGroup });
+    } else if (autoOpenedRef.current) {
+      autoOpenedRef.current = false;
+      setExpenseGroup(null);
+      setSubscriptionGroup(null);
+      mergeFields({ name: v, category: "" });
+    } else {
+      setField("name", v);
+    }
+  };
+
   return (
     <>
       <Text style={S.formLabel}>Utgiftstype</Text>
-      <TextInput
-        value={fields.name || ""}
-        onChangeText={(v) => setField("name", v)}
-        placeholder="Skriv egen tekst eller velg kategori under"
-        style={S.input}
-      />
-
-      {!expenseGroup ? (
-        <View style={S.categoryGrid}>
-          {EXPENSE_TYPES.map(([group]) => (
+      <View>
+        {!expenseGroup ? (
+          <View style={S.categoryGrid}>
+            {expenseGroups.map(([group]) => (
+              <Pressable
+                key={group}
+                onPress={() => {
+                  autoOpenedRef.current = false;
+                  setExpenseGroup(group);
+                }}
+                style={S.categoryChoice}
+              >
+                <View style={S.categoryIcon}>
+                  <Ionicons
+                    name={expenseGroupIcon(group)}
+                    size={18}
+                    color={C.green}
+                  />
+                </View>
+                <Text style={S.categoryChoiceText}>{group}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : (
+          <>
             <Pressable
-              key={group}
-              onPress={() => setExpenseGroup(group)}
-              style={S.categoryChoice}
+              onPress={() => {
+                autoOpenedRef.current = false;
+                setExpenseGroup(null);
+                setSubscriptionGroup(null);
+              }}
+              style={S.categoryBack}
             >
-              <View style={S.categoryIcon}>
-                <Ionicons
-                  name={expenseGroupIcon(group)}
-                  size={18}
-                  color={C.green}
-                />
-              </View>
-              <Text style={S.categoryChoiceText}>{group}</Text>
+              <Ionicons name="chevron-back" size={18} color={C.green} />
+              <Text style={S.categoryBackText}>Alle kategorier</Text>
             </Pressable>
-          ))}
-        </View>
-      ) : (
-        <>
-          <Pressable
-            onPress={() => setExpenseGroup(null)}
-            style={S.categoryBack}
-          >
-            <Ionicons name="chevron-back" size={18} color={C.green} />
-            <Text style={S.categoryBackText}>Alle kategorier</Text>
-          </Pressable>
-          <Text style={S.expenseSelectedTitle}>{expenseGroup}</Text>
+            <Text style={S.expenseSelectedTitle}>{expenseGroup}</Text>
 
-          {expenseGroup === "Abonnement" ? (
-            !subscriptionGroup ? (
-              <View style={S.categoryGrid}>
-                {SUBSCRIPTION_TYPES.map(([group]) => (
+            {expenseGroup === "Abonnement" ? (
+              !subscriptionGroup ? (
+                <View style={S.categoryGrid}>
+                  {subscriptionGroups.map(([group]) => (
+                    <Pressable
+                      key={group}
+                      onPress={() => {
+                        autoOpenedRef.current = false;
+                        setSubscriptionGroup(group);
+                        mergeFields({ name: "", category: "Abonnement" });
+                      }}
+                      style={S.categoryChoice}
+                    >
+                      <View style={S.categoryIcon}>
+                        <Ionicons
+                          name={subscriptionGroupIcon(group)}
+                          size={18}
+                          color={C.green}
+                        />
+                      </View>
+                      <Text style={S.categoryChoiceText}>{group}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : (
+                <>
                   <Pressable
-                    key={group}
                     onPress={() => {
-                      setSubscriptionGroup(group);
-                      mergeFields({ name: "", category: "Abonnement" });
+                      autoOpenedRef.current = false;
+                      setSubscriptionGroup(null);
+                      setField("name", "");
                     }}
-                    style={S.categoryChoice}
+                    style={S.categoryBack}
                   >
-                    <View style={S.categoryIcon}>
-                      <Ionicons
-                        name={subscriptionGroupIcon(group)}
-                        size={18}
-                        color={C.green}
-                      />
-                    </View>
-                    <Text style={S.categoryChoiceText}>{group}</Text>
+                    <Ionicons name="chevron-back" size={18} color={C.green} />
+                    <Text style={S.categoryBackText}>
+                      Alle abonnementskategorier
+                    </Text>
                   </Pressable>
-                ))}
-              </View>
-            ) : (
-              <>
-                <Pressable
-                  onPress={() => {
-                    setSubscriptionGroup(null);
-                    setField("name", "");
-                  }}
-                  style={S.categoryBack}
-                >
-                  <Ionicons name="chevron-back" size={18} color={C.green} />
-                  <Text style={S.categoryBackText}>
-                    Alle abonnementskategorier
+                  <Text style={S.expenseSelectedTitle}>
+                    {subscriptionGroup}
                   </Text>
-                </Pressable>
-                <Text style={S.expenseSelectedTitle}>{subscriptionGroup}</Text>
-                <View style={S.expenseOptionList}>
-                  {(
-                    SUBSCRIPTION_TYPES.find(
-                      ([g]) => g === subscriptionGroup,
-                    )?.[1] || []
-                  ).map((t) => (
+                  <View style={S.expenseOptionList}>
+                    {(
+                      subscriptionGroups.find(
+                        ([g]) => g === subscriptionGroup,
+                      )?.[1] || []
+                    ).map((t) => {
+                      const isSelected =
+                        !isPlaceholderCategory(t) &&
+                        exactMatch?.group === "Abonnement" &&
+                        exactMatch?.subGroup === subscriptionGroup &&
+                        exactMatch?.label === t;
+                      return (
+                        <Pressable
+                          key={t}
+                          onPress={() => {
+                            autoOpenedRef.current = false;
+                            mergeFields({
+                              name: isPlaceholderCategory(t) ? "" : t,
+                              category: "Abonnement",
+                            });
+                          }}
+                          style={[
+                            S.expenseOption,
+                            isSelected && S.expenseOptionOn,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              S.expenseOptionText,
+                              isSelected && S.expenseOptionTextOn,
+                            ]}
+                          >
+                            {t}
+                          </Text>
+                          {isSelected ? (
+                            <Ionicons
+                              name="checkmark"
+                              size={20}
+                              color={C.white}
+                            />
+                          ) : null}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </>
+              )
+            ) : (
+              <View style={S.expenseOptionList}>
+                {(
+                  expenseGroups.find(([g]) => g === expenseGroup)?.[1] || []
+                ).map((t) => {
+                  const isSelected =
+                    !isPlaceholderCategory(t) &&
+                    exactMatch?.group === expenseGroup &&
+                    exactMatch?.label === t;
+                  return (
                     <Pressable
                       key={t}
-                      onPress={() =>
+                      onPress={() => {
+                        autoOpenedRef.current = false;
                         mergeFields({
-                          name: /^Annen|^Annet/i.test(t) ? "" : t,
-                          category: "Abonnement",
-                        })
-                      }
-                      style={[
-                        S.expenseOption,
-                        fields.name === t && S.expenseOptionOn,
-                      ]}
+                          name: isPlaceholderCategory(t) ? "" : t,
+                          category: expenseGroup,
+                        });
+                      }}
+                      style={[S.expenseOption, isSelected && S.expenseOptionOn]}
                     >
                       <Text
                         style={[
                           S.expenseOptionText,
-                          fields.name === t && S.expenseOptionTextOn,
+                          isSelected && S.expenseOptionTextOn,
                         ]}
                       >
                         {t}
                       </Text>
-                      {fields.name === t ? (
+                      {isSelected ? (
                         <Ionicons name="checkmark" size={20} color={C.white} />
                       ) : null}
                     </Pressable>
-                  ))}
-                </View>
-              </>
-            )
-          ) : (
-            <View style={S.expenseOptionList}>
-              {(
-                EXPENSE_TYPES.find(([g]) => g === expenseGroup)?.[1] || []
-              ).map((t) => (
-                <Pressable
-                  key={t}
-                  onPress={() =>
-                    mergeFields({
-                      name: /^Annen|^Annet/i.test(t) ? "" : t,
-                      category: expenseGroup,
-                    })
+                  );
+                })}
+              </View>
+            )}
+          </>
+        )}
+      </View>
+
+      <TextInput
+        key="category-input"
+        value={fields.name || ""}
+        onChangeText={handleNameChange}
+        onFocus={onInputFocus}
+        returnKeyType="done"
+        placeholder="Velg over eller skriv inn her"
+        style={S.input}
+      />
+
+      <TextSuggestions
+        query={fields.name || ""}
+        groups={suggestionGroups}
+        onSelect={({ group, label }) => {
+          autoOpenedRef.current = false;
+          if (
+            expenseGroup === "Abonnement" ||
+            subscriptionGroups.some(([g]) => g === group)
+          ) {
+            setExpenseGroup("Abonnement");
+            setSubscriptionGroup(group);
+            mergeFields({ name: label, category: "Abonnement" });
+          } else {
+            setExpenseGroup(group);
+            setSubscriptionGroup(null);
+            mergeFields({ name: label, category: group });
+          }
+        }}
+      />
+
+      {inputState.status === "custom" ? (
+        <CustomCategoryBanner
+          kind={customSaveKind}
+          label={inputState.label}
+          canSave={inputState.canSave}
+          onSave={
+            onSaveCustomCategory
+              ? (label) => {
+                  onSaveCustomCategory(customSaveKind, label);
+                  autoOpenedRef.current = false;
+                  if (customSaveKind === "subscription") {
+                    setExpenseGroup("Abonnement");
+                    setSubscriptionGroup(CUSTOM_CATEGORY_GROUP);
+                    mergeFields({ name: label, category: "Abonnement" });
+                  } else if (customSaveKind === "insurance") {
+                    setExpenseGroup("Forsikringer");
+                    mergeFields({ name: label, category: "Forsikringer" });
+                  } else {
+                    setExpenseGroup(CUSTOM_CATEGORY_GROUP);
+                    setSubscriptionGroup(null);
+                    mergeFields({ name: label, category: CUSTOM_CATEGORY_GROUP });
                   }
-                  style={[
-                    S.expenseOption,
-                    fields.name === t && S.expenseOptionOn,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      S.expenseOptionText,
-                      fields.name === t && S.expenseOptionTextOn,
-                    ]}
-                  >
-                    {t}
-                  </Text>
-                  {fields.name === t ? (
-                    <Ionicons name="checkmark" size={20} color={C.white} />
-                  ) : null}
-                </Pressable>
-              ))}
-            </View>
-          )}
-        </>
-      )}
+                }
+              : undefined
+          }
+        />
+      ) : null}
 
       {expenseGroup === "Forsikringer" ? (
         <>
@@ -212,18 +378,21 @@ export function ExpenseForm({
           <TextInput
             value={fields.provider || ""}
             onChangeText={(v) => setField("provider", v)}
-            placeholder="Skriv forsikringsselskap"
+            onFocus={onInputFocus}
+            returnKeyType="done"
+            placeholder="Velg over eller skriv inn her"
             style={S.input}
           />
         </>
       ) : null}
 
-      {fields.name === "Boliglån" ? (
+      {isMortgage ? (
         <View style={S.mortgageBox}>
           <Text style={S.formLabel}>Fordel boliglånet</Text>
           <TextInput
             value={fields.interest || ""}
             onChangeText={(v) => setField("interest", groupDigits(v))}
+            onFocus={onInputFocus}
             placeholder="Renter per måned"
             keyboardType="decimal-pad"
             style={S.input}
@@ -231,6 +400,7 @@ export function ExpenseForm({
           <TextInput
             value={fields.principal || ""}
             onChangeText={(v) => setField("principal", groupDigits(v))}
+            onFocus={onInputFocus}
             placeholder="Avdrag per måned"
             keyboardType="decimal-pad"
             style={S.input}
@@ -246,16 +416,7 @@ export function ExpenseForm({
         </View>
       ) : null}
 
-      <TextSuggestions
-        query={fields.name || ""}
-        groups={EXPENSE_TYPES}
-        onSelect={({ group, label }) => {
-          setExpenseGroup(group);
-          mergeFields({ name: label, category: group });
-        }}
-      />
-
-      {fields.name !== "Boliglån" ? (
+      {!isMortgage ? (
         <>
           <Text style={S.formLabel}>Kostnaden gjelder</Text>
           <View style={S.chips}>
@@ -264,6 +425,7 @@ export function ExpenseForm({
                 ["month", "Per måned"],
                 ["quarter", "Per kvartal"],
                 ["year", "Per år"],
+                ["once", "Enkeltpost"],
               ] as const
             ).map(([v, l]) => (
               <Pressable
@@ -282,22 +444,61 @@ export function ExpenseForm({
           <TextInput
             value={fields.monthly || ""}
             onChangeText={(v) => setField("monthly", groupDigits(v))}
+            onFocus={onInputFocus}
             placeholder={
-              expensePeriod === "quarter"
-                ? "Kostnad per kvartal"
-                : expensePeriod === "year"
-                  ? "Kostnad per år"
-                  : "Kostnad per måned"
+              expensePeriod === "once"
+                ? "Kostnad (enkeltpost)"
+                : expensePeriod === "quarter"
+                  ? "Kostnad per kvartal"
+                  : expensePeriod === "year"
+                    ? "Kostnad per år"
+                    : "Kostnad per måned"
             }
             keyboardType="decimal-pad"
             style={S.input}
           />
+          {expensePeriod === "once" ? (
+            <>
+              <Text style={S.formLabel}>Dato (gjelder for den måneden)</Text>
+              <Pressable
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setShowDate(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Velg dato for enkeltpost"
+                style={S.datePickerButton}
+              >
+                <Text
+                  style={
+                    fields.date ? S.datePickerValue : S.datePickerPlaceholder
+                  }
+                >
+                  {fields.date || dateText(new Date())}
+                </Text>
+                <Ionicons name="calendar-outline" size={21} color={C.green} />
+              </Pressable>
+              {showDate ? (
+                <DateTimePicker
+                  value={parseDate(fields.date) || new Date()}
+                  mode="date"
+                  display={Platform.OS === "ios" ? "spinner" : "default"}
+                  onValueChange={(_, d) => {
+                    if (d) setField("date", dateText(d));
+                  }}
+                  onDismiss={() => setShowDate(false)}
+                />
+              ) : null}
+            </>
+          ) : null}
         </>
       ) : null}
 
       <TextInput
         value={fields.note || ""}
         onChangeText={(v) => setField("note", v)}
+        onFocus={onInputFocus}
+        returnKeyType="done"
         placeholder="Notat (valgfritt)"
         style={S.input}
       />

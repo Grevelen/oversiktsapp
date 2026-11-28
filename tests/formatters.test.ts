@@ -4,11 +4,16 @@ import {
   countText,
   dateText,
   durationText,
+  formatMonthLabel,
   groupDigits,
+  monthKeyFromDateText,
+  NORWEGIAN_MONTHS_SHORT,
   normalizeSearchText,
   num,
   parseDate,
   periodToMonthly,
+  shiftMonthKey,
+  toMonthKey,
 } from "../src/domain/formatters";
 
 describe("formatters", () => {
@@ -63,5 +68,17 @@ describe("formatters", () => {
   it("normalizes Norwegian search text case-insensitively", () => {
     assert.equal(normalizeSearchText("  Strøm  "), "strøm");
     assert.equal(normalizeSearchText("Café"), "cafe");
+  });
+
+  it("handles month keys, shifting across year boundaries, and labels", () => {
+    assert.equal(toMonthKey(new Date(2026, 10, 28)), "2026-11");
+    assert.equal(monthKeyFromDateText("28.11.2026"), "2026-11");
+    assert.equal(shiftMonthKey("2026-12", 1), "2027-01");
+    assert.equal(shiftMonthKey("2026-01", -1), "2025-12");
+    assert.equal(formatMonthLabel("2026-11"), "November 2026");
+    assert.equal(periodToMonthly(3400, "once"), 3400);
+    assert.equal(NORWEGIAN_MONTHS_SHORT.length, 12);
+    assert.equal(NORWEGIAN_MONTHS_SHORT[0], "Jan");
+    assert.equal(NORWEGIAN_MONTHS_SHORT[11], "Des");
   });
 });

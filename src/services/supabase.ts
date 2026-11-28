@@ -83,6 +83,7 @@ const storage = {
 export const supabase = createClient(url, anonKey, {
   auth: {
     storage,
+    flowType: "pkce",
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,

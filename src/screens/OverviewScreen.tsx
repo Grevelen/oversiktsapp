@@ -5,12 +5,14 @@ import type { AppData, BudgetSummary, Insight, Tab } from "../domain/types";
 import { kr } from "../domain/formatters";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
-import { MonthMetric, PeriodControl, Section, Stat } from "../components/Common";
+import { MonthMetric, MonthNavigator, PeriodControl, Section, Stat } from "../components/Common";
 import { IntroCelebrationModal } from "../components/IntroCelebrationModal";
 
 export function OverviewScreen({
   annual,
   togglePeriod,
+  monthKey,
+  onChangeMonth,
   data,
   setData,
   budget,
@@ -19,10 +21,13 @@ export function OverviewScreen({
   onDismiss,
   onReset,
   openBudget,
+  openStatistics,
   go,
 }: {
   annual: boolean;
   togglePeriod: () => void;
+  monthKey: string;
+  onChangeMonth: (next: string) => void;
   data: AppData;
   setData: Dispatch<SetStateAction<AppData>>;
   budget: BudgetSummary;
@@ -31,6 +36,7 @@ export function OverviewScreen({
   onDismiss: (id: string) => void;
   onReset: () => void;
   openBudget: () => void;
+  openStatistics: () => void;
   go: (t: Tab) => void;
 }) {
   const [all, setAll] = useState(false);
@@ -190,6 +196,7 @@ export function OverviewScreen({
   }
 
   const mult = annual ? 12 : 1;
+  const activeTotals = annual ? budget.annual : budget;
   const totalInsurance = data.insurance.reduce((a, b) => a + b.monthly, 0);
   const totalSubscriptions = data.subscriptions.reduce(
     (a, b) => a + b.monthly,
@@ -216,6 +223,11 @@ export function OverviewScreen({
 
   return (
     <>
+      <MonthNavigator
+        monthKey={monthKey}
+        onChange={onChangeMonth}
+        annual={annual}
+      />
       <OverviewHero
         budget={budget}
         openBudget={openBudget}
@@ -278,6 +290,17 @@ export function OverviewScreen({
                   ) : first.id === "buffer-missing" ? (
                     <>
                       <Pressable
+                        onPress={() => onDismiss(first.id)}
+                        style={S.reviewedButton}
+                      >
+                        <Ionicons
+                          name="play-skip-forward-outline"
+                          size={18}
+                          color={C.green}
+                        />
+                        <Text style={S.reviewedButtonText}>Hopp over</Text>
+                      </Pressable>
+                      <Pressable
                         onPress={() => go("Sparing")}
                         style={S.reviewedButton}
                       >
@@ -290,33 +313,9 @@ export function OverviewScreen({
                           Opprett sparemål
                         </Text>
                       </Pressable>
-                      <Pressable
-                        onPress={() => onDismiss(first.id)}
-                        style={S.reviewedButton}
-                      >
-                        <Ionicons
-                          name="play-skip-forward-outline"
-                          size={18}
-                          color={C.green}
-                        />
-                        <Text style={S.reviewedButtonText}>Hopp over</Text>
-                      </Pressable>
                     </>
                   ) : (
                     <>
-                      <Pressable
-                        onPress={() => go(first.target)}
-                        style={S.insightOpenAction}
-                      >
-                        <Text style={S.insightOpenActionText}>
-                          {insightActionLabel(first)}
-                        </Text>
-                        <Ionicons
-                          name="chevron-forward"
-                          size={15}
-                          color={C.green}
-                        />
-                      </Pressable>
                       <Pressable
                         onPress={() => onDismiss(first.id)}
                         style={S.reviewedButton}
@@ -339,6 +338,19 @@ export function OverviewScreen({
                               ? "Hopp over"
                               : "Gjennomgått"}
                         </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => go(first.target)}
+                        style={S.insightOpenAction}
+                      >
+                        <Text style={S.insightOpenActionText}>
+                          {insightActionLabel(first)}
+                        </Text>
+                        <Ionicons
+                          name="chevron-forward"
+                          size={15}
+                          color={C.green}
+                        />
                       </Pressable>
                     </>
                   )}
@@ -441,17 +453,29 @@ export function OverviewScreen({
           ) : null}
         </>
       ) : null}
+      <Pressable
+        onPress={openStatistics}
+        accessibilityRole="button"
+        accessibilityLabel="Åpne statistikk og fordeling"
+        style={S.insightsToggle}
+      >
+        <View style={S.insightsToggleLeft}>
+          <Ionicons name="bar-chart-outline" size={18} color={C.green} />
+          <Text style={S.insightsToggleText}>Statistikk og fordeling</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={C.green} />
+      </Pressable>
       <Section title="Økonomien din" />
       <View style={S.monthGrid}>
         <MonthMetric
           icon="wallet-outline"
           label="Til overs"
-          value={kr(Math.round(budget.left * mult))}
+          value={kr(Math.round(activeTotals.left))}
         />
         <MonthMetric
           icon="flag-outline"
           label="Sparing"
-          value={kr(Math.round(budget.saving * mult))}
+          value={kr(Math.round(activeTotals.saving))}
         />
         <MonthMetric
           icon="shield-checkmark-outline"
@@ -479,28 +503,33 @@ function OverviewHero({
   annual: boolean;
   togglePeriod: () => void;
 }) {
-  const mult = annual ? 12 : 1;
+  const totals = annual ? budget.annual : budget;
   return (
-    <Pressable
-      onPress={openBudget}
-      style={[S.hero, budget.left < 0 && S.heroNegative]}
-    >
+    <View style={[S.hero, totals.left < 0 && S.heroNegative]}>
       <View style={S.inlinePeriodRow}>
         <Text style={S.heroLabel}>
-          {budget.left < 0 ? "Minus" : "Penger til overs"}
+          {totals.left < 0 ? "Minus" : "Penger til overs"}
         </Text>
         <PeriodControl annual={annual} toggle={togglePeriod} />
       </View>
-      <Text style={S.heroAmount}>{kr(Math.round(budget.left * mult))}</Text>
+      <Text style={S.heroAmount}>{kr(Math.round(totals.left))}</Text>
       <View style={S.row}>
-        <Stat label="Inntekter" value={kr(Math.round(budget.income * mult))} />
-        <Stat label="Utgifter" value={kr(Math.round(budget.expense * mult))} />
-        <Stat label="Sparing" value={kr(Math.round(budget.saving * mult))} />
+        <Stat label="Inntekter" value={kr(Math.round(totals.income))} />
+        <Stat label="Utgifter" value={kr(Math.round(totals.expense))} />
+        <Stat label="Sparing" value={kr(Math.round(totals.saving))} />
       </View>
-      <View style={S.heroLink}>
-        <Text style={S.heroLinkText}>Åpne budsjett</Text>
-        <Ionicons name="chevron-forward" size={18} color="#D9E8E2" />
+      <View style={S.heroLinkRow}>
+        <Pressable
+          onPress={openBudget}
+          accessibilityRole="button"
+          accessibilityLabel="Åpne budsjett"
+          hitSlop={{ top: 10, bottom: 10, left: 12, right: 10 }}
+          style={({ pressed }) => [S.heroLink, pressed && S.heroLinkPressed]}
+        >
+          <Text style={S.heroLinkText}>Åpne budsjett</Text>
+          <Ionicons name="chevron-forward" size={16} color="#D9E8E2" />
+        </Pressable>
       </View>
-    </Pressable>
+    </View>
   );
 }

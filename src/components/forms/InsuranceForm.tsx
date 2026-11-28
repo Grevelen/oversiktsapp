@@ -1,17 +1,30 @@
-import { Keyboard, Platform, Pressable, Text, TextInput, View } from "react-native";
+import {
+  Keyboard,
+  Platform,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+  type NativeSyntheticEvent,
+} from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
-import type { InsuredValueUnit, Period } from "../../domain/types";
-import { INSURANCE_PROVIDERS, INSURANCE_TYPES } from "../../domain/catalogs";
+import type {
+  CustomCategories,
+  InsuredValueUnit,
+  Period,
+} from "../../domain/types";
+import { INSURANCE_PROVIDERS } from "../../domain/catalogs";
 import {
-  dateText,
-  groupDigits,
-  normalizeSearchText,
-  parseDate,
-} from "../../domain/formatters";
+  getInsuranceTypes,
+  isPlaceholderCategory,
+  matchCategoryInput,
+} from "../../domain/categoryMatcher";
+import { dateText, groupDigits, parseDate } from "../../domain/formatters";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { TextSuggestions } from "../Common";
+import { CustomCategoryBanner } from "./CustomCategoryBanner";
 
 export function InsuranceForm({
   fields,
@@ -28,6 +41,9 @@ export function InsuranceForm({
   setShowStartDate,
   showExpiryDate,
   setShowExpiryDate,
+  customCategories,
+  onSaveCustomCategory,
+  onInputFocus,
 }: {
   fields: Record<string, string>;
   setField: (key: string, value: string) => void;
@@ -43,38 +59,38 @@ export function InsuranceForm({
   setShowStartDate: (v: boolean) => void;
   showExpiryDate: boolean;
   setShowExpiryDate: (v: boolean) => void;
+  customCategories?: CustomCategories;
+  onSaveCustomCategory?: (label: string) => void;
+  onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
 }) {
+  const insuranceTypes = getInsuranceTypes(customCategories);
+  const inputState = matchCategoryInput(
+    "insurance",
+    fields.name || "",
+    customCategories,
+  );
+  const exactMatch =
+    inputState.status === "matched" ? inputState.match : undefined;
+
   return (
     <>
       <Text style={S.formLabel}>Type forsikring</Text>
-      <TextInput
-        value={fields.name || ""}
-        onChangeText={(v) => {
-          setCustomInsuranceSelected(
-            !INSURANCE_TYPES.some(
-              (t) =>
-                !/^Annen/i.test(t) &&
-                normalizeSearchText(t) === normalizeSearchText(v),
-            ),
-          );
-          setField("name", v);
-        }}
-        placeholder="Skriv egen tekst eller velg kategori under"
-        style={S.input}
-      />
-
       <View style={S.suggestionWrap}>
-        {INSURANCE_TYPES.map((t) => {
-          const isSelected =
-            (/^Annen/i.test(t) && customInsuranceSelected) ||
-            (!/^Annen/i.test(t) && fields.name === t);
+        {insuranceTypes.map((t) => {
+          const isPlaceholder = isPlaceholderCategory(t);
+          const isMatched = !isPlaceholder && exactMatch?.label === t;
+          const isOtherSelected =
+            isPlaceholder &&
+            customInsuranceSelected &&
+            inputState.status !== "matched";
+          const isSelected = isMatched || isOtherSelected;
+
           return (
             <Pressable
               key={t}
               onPress={() => {
-                const custom = /^Annen/i.test(t);
-                setCustomInsuranceSelected(custom);
-                setField("name", custom ? "" : t);
+                setCustomInsuranceSelected(isPlaceholder);
+                setField("name", isPlaceholder ? "" : t);
               }}
               style={[S.suggestionChip, isSelected && S.suggestionChipOn]}
             >
@@ -83,19 +99,56 @@ export function InsuranceForm({
               >
                 {t}
               </Text>
+              {isMatched ? (
+                <Ionicons name="checkmark" size={16} color={C.white} />
+              ) : null}
             </Pressable>
           );
         })}
       </View>
 
+      <TextInput
+        key="category-input"
+        value={fields.name || ""}
+        onChangeText={(v) => {
+          const nextState = matchCategoryInput(
+            "insurance",
+            v,
+            customCategories,
+          );
+          setCustomInsuranceSelected(nextState.status === "custom");
+          setField("name", v);
+        }}
+        onFocus={onInputFocus}
+        returnKeyType="done"
+        placeholder="Velg over eller skriv inn her"
+        style={S.input}
+      />
+
       <TextSuggestions
         query={fields.name || ""}
-        groups={[["Forsikringer", INSURANCE_TYPES]]}
+        groups={[["Forsikringer", insuranceTypes]]}
         onSelect={({ label }) => {
           setCustomInsuranceSelected(false);
           setField("name", label);
         }}
       />
+
+      {inputState.status === "custom" ? (
+        <CustomCategoryBanner
+          kind="insurance"
+          label={inputState.label}
+          canSave={inputState.canSave}
+          onSave={
+            onSaveCustomCategory
+              ? (label) => {
+                  onSaveCustomCategory(label);
+                  setCustomInsuranceSelected(false);
+                }
+              : undefined
+          }
+        />
+      ) : null}
 
       <Text style={S.formLabel}>Forsikringsselskap</Text>
       <View style={S.suggestionWrap}>
@@ -123,7 +176,9 @@ export function InsuranceForm({
       <TextInput
         value={fields.provider || ""}
         onChangeText={(v) => setField("provider", v)}
-        placeholder="Skriv forsikringsselskap"
+        onFocus={onInputFocus}
+        returnKeyType="done"
+        placeholder="Velg over eller skriv inn her"
         style={S.input}
       />
 
@@ -151,6 +206,7 @@ export function InsuranceForm({
       <TextInput
         value={fields.monthly || ""}
         onChangeText={(v) => setField("monthly", groupDigits(v))}
+        onFocus={onInputFocus}
         placeholder={
           insurancePeriod === "quarter"
             ? "Premie per kvartal"
@@ -165,6 +221,8 @@ export function InsuranceForm({
       <TextInput
         value={fields.note || ""}
         onChangeText={(v) => setField("note", v)}
+        onFocus={onInputFocus}
+        returnKeyType="done"
         placeholder="Notat (vises i oversikten)"
         style={S.input}
       />
@@ -183,12 +241,16 @@ export function InsuranceForm({
           <TextInput
             value={fields.bonus || ""}
             onChangeText={(v) => setField("bonus", v)}
+            onFocus={onInputFocus}
+            returnKeyType="done"
             placeholder="Bonus"
             style={S.input}
           />
           <TextInput
             value={fields.coverageType || ""}
             onChangeText={(v) => setField("coverageType", v)}
+            onFocus={onInputFocus}
+            returnKeyType="done"
             placeholder="Dekningstype"
             style={S.input}
           />
@@ -211,6 +273,7 @@ export function InsuranceForm({
           <TextInput
             value={fields.insuredValue || ""}
             onChangeText={(v) => setField("insuredValue", groupDigits(v))}
+            onFocus={onInputFocus}
             placeholder={
               insuredValueUnit === "G"
                 ? "Antall G"
@@ -222,6 +285,7 @@ export function InsuranceForm({
           <TextInput
             value={fields.deductible || ""}
             onChangeText={(v) => setField("deductible", groupDigits(v))}
+            onFocus={onInputFocus}
             placeholder="Egenandel"
             keyboardType="decimal-pad"
             style={S.input}

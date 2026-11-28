@@ -66,11 +66,11 @@ export function Header({
           onLongPress={onReset}
           delayLongPress={7000}
           accessibilityRole="button"
-          accessibilityLabel="Person og innstillinger"
-          accessibilityHint="Åpner Om Overs. Hold inne i sju sekunder for nullstilling av appdata"
+          accessibilityLabel="Mer og innstillinger"
+          accessibilityHint="Åpner menyen for konto, personer, grupper og innstillinger. Hold inne i sju sekunder for nullstilling av appdata"
           style={S.avatar}
         >
-          <Ionicons name="people" size={20} color={C.green} />
+          <Ionicons name="menu-outline" size={22} color={C.green} />
         </Pressable>
       </View>
     </View>

@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ImageBackground, Pressable, Text, View } from "react-native";
 import Slider from "@react-native-community/slider";
 import { Ionicons } from "@expo/vector-icons";
-import type { Goal, SortMode } from "../domain/types";
+import type { Goal, Person, PersonFilter, SortMode } from "../domain/types";
 import { calculateGoalMetrics } from "../domain/budgetEngine";
 import { kr } from "../domain/formatters";
 import { GOAL_CATEGORIES, goalIcon } from "../domain/catalogs";
+import { formatSplitsSummary } from "../domain/peopleEngine";
+import { getShareForFilter } from "../domain/statisticsEngine";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import {
@@ -15,11 +17,13 @@ import {
   Summary,
   Trash,
 } from "../components/Common";
+import { PersonFilterBar } from "../components/PersonFilterBar";
 
 export function SavingsScreen({
   annual,
   togglePeriod,
   goals,
+  people,
   add,
   del,
   edit,
@@ -28,12 +32,40 @@ export function SavingsScreen({
   annual: boolean;
   togglePeriod: () => void;
   goals: Goal[];
+  people: Person[];
   add: () => void;
   del: (id: string, title: string) => void;
   edit: (id: string) => void;
   update: (id: string, amount: number) => void;
 }) {
   const [sort, setSort] = useState<SortMode>("cost-desc");
+  const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
+
+  useEffect(() => {
+    if (
+      personFilter !== "all" &&
+      personFilter !== "shared" &&
+      !people.some((p) => p.id === personFilter)
+    ) {
+      setPersonFilter("all");
+    }
+  }, [people, personFilter]);
+
+  const validPersonIds = useMemo(
+    () => new Set(people.map((p) => p.id)),
+    [people],
+  );
+
+  const filteredGoals = useMemo(
+    () =>
+      goals
+        .map((goal) => ({
+          goal,
+          share: getShareForFilter(goal.splits, personFilter, validPersonIds),
+        }))
+        .filter((x) => x.share > 0),
+    [goals, personFilter, validPersonIds],
+  );
 
   const groups = [...GOAL_CATEGORIES].sort((a, b) =>
     sort === "category-desc"
@@ -41,11 +73,22 @@ export function SavingsScreen({
       : a.localeCompare(b, "nb"),
   );
 
-  const monthlyTotal = goals.reduce((a, b) => a + b.monthly, 0);
-  const savedTotal = goals.reduce((a, b) => a + b.saved, 0);
+  const monthlyTotal = filteredGoals.reduce(
+    (a, b) => a + b.goal.monthly * (b.share / 100),
+    0,
+  );
+  const savedTotal = filteredGoals.reduce(
+    (a, b) => a + b.goal.saved * (b.share / 100),
+    0,
+  );
 
   return (
     <>
+      <PersonFilterBar
+        people={people}
+        value={personFilter}
+        onChange={setPersonFilter}
+      />
       <Summary
         annual={annual}
         togglePeriod={togglePeriod}
@@ -60,22 +103,23 @@ export function SavingsScreen({
       />
       <SortControl value={sort} setValue={setSort} />
       {groups.map((category) => {
-        const list = goals
-          .filter((g) => g.category === category)
+        const list = filteredGoals
+          .filter((x) => x.goal.category === category)
           .sort((a, b) =>
             sort === "cost-asc"
-              ? a.monthly - b.monthly || a.saved - b.saved
-              : b.monthly - a.monthly || b.saved - a.saved,
+              ? a.goal.monthly - b.goal.monthly || a.goal.saved - b.goal.saved
+              : b.goal.monthly - a.goal.monthly || b.goal.saved - a.goal.saved,
           );
         if (!list.length) return null;
         return (
           <View key={category}>
             <Text style={S.groupTitle}>{category}</Text>
-            {list.map((g) => (
+            {list.map(({ goal: g }) => (
               <GoalCard
                 key={g.id}
                 annual={annual}
                 goal={g}
+                peopleTag={formatSplitsSummary(g.splits, people)}
                 del={() => del(g.id, g.name)}
                 edit={() => edit(g.id)}
                 update={(n) => update(g.id, n)}
@@ -91,12 +135,14 @@ export function SavingsScreen({
 function GoalCard({
   goal,
   annual,
+  peopleTag,
   del,
   edit,
   update,
 }: {
   goal: Goal;
   annual: boolean;
+  peopleTag: string;
   del: () => void;
   edit: () => void;
   update: (n: number) => void;
@@ -127,6 +173,7 @@ function GoalCard({
             <Text style={S.goalLight}>{goal.name}</Text>
             <Text style={S.goalMeta}>
               {goal.category}
+              {peopleTag ? ` • ${peopleTag}` : ""}
               {goal.targetDate ? ` • ${goal.targetDate}` : ""}
             </Text>
           </View>
@@ -138,6 +185,7 @@ function GoalCard({
             <Text style={S.groupTitle}>{goal.name}</Text>
             <Text style={S.cardSub}>
               {goal.category}
+              {peopleTag ? ` • ${peopleTag}` : ""}
               {goal.targetDate ? ` • ${goal.targetDate}` : ""}
             </Text>
           </View>

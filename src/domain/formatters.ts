@@ -69,11 +69,75 @@ export const periodToMonthly = (amount: number, period: Period): number => {
 };
 
 export const periodLabel = (period: Period): string =>
-  period === "year"
-    ? "Per år"
-    : period === "quarter"
-      ? "Per kvartal"
-      : "Per måned";
+  period === "once"
+    ? "Enkeltpost"
+    : period === "year"
+      ? "Per år"
+      : period === "quarter"
+        ? "Per kvartal"
+        : "Per måned";
+
+export const toMonthKey = (d: Date = new Date()): string => {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+};
+
+export const monthKeyFromDateText = (dateStr = ""): string | null => {
+  const parsed = parseDate(dateStr);
+  return parsed ? toMonthKey(parsed) : null;
+};
+
+export const shiftMonthKey = (monthKey: string, delta: number): string => {
+  const [yRaw, mRaw] = monthKey.split("-");
+  const year = Number(yRaw) || new Date().getFullYear();
+  const month = (Number(mRaw) || 1) - 1;
+  return toMonthKey(new Date(year, month + delta, 1));
+};
+
+const NORWEGIAN_MONTHS = [
+  "Januar",
+  "Februar",
+  "Mars",
+  "April",
+  "Mai",
+  "Juni",
+  "Juli",
+  "August",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+];
+
+export const NORWEGIAN_MONTHS_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mai",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des",
+];
+
+export const formatMonthLabel = (monthKey: string): string => {
+  const [yRaw, mRaw] = monthKey.split("-");
+  const monthIdx = (Number(mRaw) || 1) - 1;
+  const name = NORWEGIAN_MONTHS[monthIdx] || "Måned";
+  return `${name} ${yRaw}`;
+};
+
+export const formatShortMonth = (monthKey: string): string => {
+  const [yRaw, mRaw] = monthKey.split("-");
+  const monthIdx = (Number(mRaw) || 1) - 1;
+  const name = NORWEGIAN_MONTHS_SHORT[monthIdx] || "";
+  return `${name} ${yRaw}`;
+};
 
 export const countText = (
   count: number,

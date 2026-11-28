@@ -1,18 +1,31 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import type { SortMode, Subscription } from "../domain/types";
+import type {
+  Person,
+  PersonFilter,
+  SortMode,
+  Subscription,
+} from "../domain/types";
 import { countText, kr, periodLabel } from "../domain/formatters";
 import { subIcon } from "../domain/catalogs";
+import { formatSplitsSummary } from "../domain/peopleEngine";
+import {
+  formatFilteredShareHint,
+  getPersonSortKey,
+  getShareForFilter,
+} from "../domain/statisticsEngine";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import { FactRow, Section, SortControl, Summary } from "../components/Common";
+import { PersonFilterBar } from "../components/PersonFilterBar";
 import { GestureBudgetLine } from "../components/GestureBudgetLine";
 
 export function SubscriptionsScreen({
   annual,
   togglePeriod,
   items,
+  people,
   add,
   del,
   edit,
@@ -20,20 +33,56 @@ export function SubscriptionsScreen({
   annual: boolean;
   togglePeriod: () => void;
   items: Subscription[];
+  people: Person[];
   add: () => void;
   del: (id: string, title: string) => void;
   edit: (id: string) => void;
 }) {
   const [selected, setSelected] = useState<Subscription | null>(null);
   const [sort, setSort] = useState<SortMode>("cost-desc");
+  const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
 
-  const monthlyTotal = items.reduce((a, b) => a + b.monthly, 0);
+  useEffect(() => {
+    if (
+      personFilter !== "all" &&
+      personFilter !== "shared" &&
+      !people.some((p) => p.id === personFilter)
+    ) {
+      setPersonFilter("all");
+    }
+  }, [people, personFilter]);
+
+  const validPersonIds = useMemo(
+    () => new Set(people.map((p) => p.id)),
+    [people],
+  );
+
+  const filteredItems = useMemo(
+    () =>
+      items
+        .map((item) => ({
+          item,
+          share: getShareForFilter(item.splits, personFilter, validPersonIds),
+        }))
+        .filter((x) => x.share > 0),
+    [items, personFilter, validPersonIds],
+  );
+
+  const monthlyTotal = filteredItems.reduce(
+    (a, b) => a + b.item.monthly * (b.share / 100),
+    0,
+  );
   const secondarySummary = annual
-    ? `${kr(Math.round(monthlyTotal))}/mnd • ${countText(items.length, "aktivt abonnement", "aktive abonnement")}`
-    : `${kr(Math.round(monthlyTotal * 12))}/år • ${countText(items.length, "aktivt abonnement", "aktive abonnement")}`;
+    ? `${kr(Math.round(monthlyTotal))}/mnd • ${countText(filteredItems.length, "aktivt abonnement", "aktive abonnement")}`
+    : `${kr(Math.round(monthlyTotal * 12))}/år • ${countText(filteredItems.length, "aktivt abonnement", "aktive abonnement")}`;
 
   return (
     <>
+      <PersonFilterBar
+        people={people}
+        value={personFilter}
+        onChange={setPersonFilter}
+      />
       <Summary
         annual={annual}
         togglePeriod={togglePeriod}
@@ -42,30 +91,50 @@ export function SubscriptionsScreen({
         detail={secondarySummary}
       />
       <Section title="Mine abonnement" action="Legg til" onPress={add} />
-      <SortControl value={sort} setValue={setSort} />
-      {[...items]
+      <SortControl
+        value={sort}
+        setValue={setSort}
+        showPersonSort={people.length > 0}
+      />
+      {[...filteredItems]
         .sort((a, b) =>
-          sort === "category-asc"
-            ? a.category.localeCompare(b.category, "nb")
-            : sort === "category-desc"
-              ? b.category.localeCompare(a.category, "nb")
-              : sort === "cost-asc"
-                ? a.monthly - b.monthly
-                : b.monthly - a.monthly,
+          sort === "person-asc"
+            ? getPersonSortKey(a.item.splits, people).localeCompare(
+                getPersonSortKey(b.item.splits, people),
+                "nb",
+              ) || b.item.monthly - a.item.monthly
+            : sort === "category-asc"
+              ? a.item.category.localeCompare(b.item.category, "nb")
+              : sort === "category-desc"
+                ? b.item.category.localeCompare(a.item.category, "nb")
+                : sort === "cost-asc"
+                  ? a.item.monthly * a.share - b.item.monthly * b.share
+                  : b.item.monthly * b.share - a.item.monthly * a.share,
         )
-        .map((x) => (
-          <GestureBudgetLine
-            key={x.id}
-            icon={subIcon(`${x.name} ${x.category}`)}
-            name={x.name}
-            sub={x.note ? `${x.category} • ${x.note}` : x.category}
-            value={x.monthly * (annual ? 12 : 1)}
-            period={annual ? "år" : "mnd"}
-            onPress={() => setSelected(x)}
-            onEdit={() => edit(x.id)}
-            onDelete={() => del(x.id, x.name)}
-          />
-        ))}
+        .map(({ item: x, share }) => {
+          const peopleTag = formatSplitsSummary(x.splits, people);
+          const mult = annual ? 12 : 1;
+          const shareHint = formatFilteredShareHint(
+            share,
+            kr(Math.round(x.monthly * mult)),
+          );
+          const sub = [x.category, shareHint || peopleTag || null, x.note || null]
+            .filter(Boolean)
+            .join(" • ");
+          return (
+            <GestureBudgetLine
+              key={x.id}
+              icon={subIcon(`${x.name} ${x.category}`)}
+              name={x.name}
+              sub={sub}
+              value={x.monthly * (share / 100) * mult}
+              period={annual ? "år" : "mnd"}
+              onPress={() => setSelected(x)}
+              onEdit={() => edit(x.id)}
+              onDelete={() => del(x.id, x.name)}
+            />
+          );
+        })}
       <Modal
         visible={selected !== null}
         transparent
@@ -136,6 +205,12 @@ export function SubscriptionsScreen({
                     label="Neste betaling / fornyelse"
                     value={selected.renewal || "Ikke registrert"}
                   />
+                  {formatSplitsSummary(selected.splits, people) ? (
+                    <FactRow
+                      label="Tilknyttet"
+                      value={formatSplitsSummary(selected.splits, people)}
+                    />
+                  ) : null}
                 </View>
                 <View style={S.insSection}>
                   <Text style={S.insSectionTitle}>Notat</Text>

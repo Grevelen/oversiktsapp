@@ -20,7 +20,7 @@ export function GestureBudgetLine({
   name: string;
   sub: string;
   value: number;
-  period?: "mnd" | "år";
+  period?: "mnd" | "år" | "engang";
   onPress: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -88,7 +88,9 @@ export function GestureBudgetLine({
           </View>
           <View style={S.right}>
             <Text style={S.value}>{kr(Math.round(value))}</Text>
-            <Text style={S.per}>per {period}</Text>
+            <Text style={S.per}>
+              {period === "engang" ? "enkeltpost" : `per ${period}`}
+            </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={C.green} />
         </Pressable>

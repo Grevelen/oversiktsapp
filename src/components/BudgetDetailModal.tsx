@@ -9,9 +9,11 @@ export type SelectedBudgetDetail = {
   title: string;
   category: string;
   monthly: number;
+  isOneTime?: boolean;
   details: { label: string; value: string }[];
   onEdit?: () => void;
   onDelete?: () => void;
+  onDuplicate?: () => void;
 };
 
 export function BudgetDetailModal({
@@ -46,10 +48,24 @@ export function BudgetDetailModal({
                 <Ionicons name="close" size={22} color={C.ink} />
               </Pressable>
             </View>
-            <Pressable onPress={toggle} style={S.insPricePanel}>
+            <Pressable
+              onPress={selected.isOneTime ? undefined : toggle}
+              style={S.insPricePanel}
+            >
               <Text style={S.insPrice}>
-                {kr(Math.round(selected.monthly * (annual ? 12 : 1)))}
-                <Text style={S.insPriceUnit}>{annual ? "/år" : "/mnd"}</Text>
+                {kr(
+                  Math.round(
+                    selected.monthly *
+                      (!selected.isOneTime && annual ? 12 : 1),
+                  ),
+                )}
+                <Text style={S.insPriceUnit}>
+                  {selected.isOneTime
+                    ? " enkeltpost"
+                    : annual
+                      ? "/år"
+                      : "/mnd"}
+                </Text>
               </Text>
             </Pressable>
             {selected.details.length ? (
@@ -61,8 +77,26 @@ export function BudgetDetailModal({
             ) : null}
             <View style={S.insBudgetTag}>
               <Ionicons name="checkmark-circle" size={17} color={C.green} />
-              <Text style={S.insBudgetTagText}>Lagt til i budsjett</Text>
+              <Text style={S.insBudgetTagText}>
+                {selected.isOneTime
+                  ? "Registrert som enkeltpost i budsjettet"
+                  : "Lagt til i budsjett"}
+              </Text>
             </View>
+            {selected.onDuplicate ? (
+              <Pressable
+                onPress={() => {
+                  const fn = selected.onDuplicate;
+                  close();
+                  fn?.();
+                }}
+                accessibilityRole="button"
+                style={[S.cloudActionButton, { marginTop: 10 }]}
+              >
+                <Ionicons name="copy-outline" size={17} color={C.green} />
+                <Text style={S.reviewedButtonText}>Gjenta for ny måned</Text>
+              </Pressable>
+            ) : null}
             {selected.onEdit || selected.onDelete ? (
               <View style={S.popupActions}>
                 {selected.onEdit ? (
