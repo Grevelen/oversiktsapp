@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import {
+  Keyboard,
   LayoutAnimation,
   Pressable,
   Text,
@@ -28,17 +29,12 @@ import {
   matchCategoryInput,
   normalizeCategoryText,
 } from "../../domain/categoryMatcher";
-import {
-  dateText,
-  groupDigits,
-  kr,
-  num,
-  periodToMonthly,
-} from "../../domain/formatters";
+import { dateText, groupDigits, kr, num } from "../../domain/formatters";
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { getTextSuggestions, TextSuggestions } from "../Common";
+import { AmountHeroField } from "./AmountHeroField";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
 import { FormDateField } from "./FormDateField";
 
@@ -56,6 +52,7 @@ export function ExpenseForm({
   setMoreOpen,
   showDate,
   setShowDate,
+  autoFocusAmount,
   customCategories,
   onSaveCustomCategory,
   onInputFocus,
@@ -74,6 +71,7 @@ export function ExpenseForm({
   setMoreOpen: (v: boolean) => void;
   showDate: boolean;
   setShowDate: (v: boolean) => void;
+  autoFocusAmount?: boolean;
   customCategories?: CustomCategories;
   onSaveCustomCategory?: (kind: CustomCategoryKind, label: string) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
@@ -152,6 +150,76 @@ export function ExpenseForm({
 
   return (
     <>
+      {isMortgage ? (
+        <View style={S.mortgageBox}>
+          <Text style={[S.formLabel, { marginTop: 0 }]}>
+            {tr("Fordel boliglånet", "Split mortgage payment")}
+          </Text>
+          <TextInput
+            value={fields.interest || ""}
+            onChangeText={(v) => setField("interest", groupDigits(v))}
+            onFocus={onInputFocus}
+            placeholder={tr("Renter per måned", "Interest per month")}
+            keyboardType="decimal-pad"
+            returnKeyType="done"
+            style={S.input}
+          />
+          <TextInput
+            value={fields.principal || ""}
+            onChangeText={(v) => setField("principal", groupDigits(v))}
+            onFocus={onInputFocus}
+            placeholder={tr("Avdrag per måned", "Principal per month")}
+            keyboardType="decimal-pad"
+            returnKeyType="done"
+            style={S.input}
+          />
+          {num(fields.interest) + num(fields.principal) > 0 ? (
+            <Text style={S.mortgageTotal}>
+              {tr("Total termin", "Total payment")}:{" "}
+              {kr(num(fields.interest) + num(fields.principal))}/
+              {tr("mnd", "mo")}
+            </Text>
+          ) : null}
+        </View>
+      ) : (
+        <>
+          <AmountHeroField
+            label={tr("Beløp", "Amount")}
+            value={fields.monthly || ""}
+            onChangeText={(v) => setField("monthly", v)}
+            period={expensePeriod}
+            periodOptions={[
+              ["month", tr("Måned", "Month")],
+              ["quarter", tr("Kvartal", "Quarter")],
+              ["year", tr("År", "Year")],
+              ["once", tr("Enkeltpost", "One-time")],
+            ]}
+            onSelectPeriod={setExpensePeriod}
+            inputRef={amountInputRef}
+            onFocus={onInputFocus}
+            autoFocus={autoFocusAmount}
+          />
+          {expensePeriod === "once" ? (
+            <FormDateField
+              label={tr(
+                "Dato (gjelder for den måneden)",
+                "Date (applies to that month)",
+              )}
+              value={fields.date}
+              placeholder={dateText(new Date())}
+              accessibilityLabel={tr(
+                "Velg dato for enkeltpost",
+                "Choose date for one-time item",
+              )}
+              open={showDate}
+              onOpen={() => setShowDate(true)}
+              onClose={() => setShowDate(false)}
+              onChange={(d) => setField("date", d)}
+            />
+          ) : null}
+        </>
+      )}
+
       <Text style={S.formLabel}>{tr("Utgiftstype", "Expense type")}</Text>
       <View>
         {!expenseGroup ? (
@@ -478,117 +546,7 @@ export function ExpenseForm({
         </>
       ) : null}
 
-      {isMortgage ? (
-        <View style={S.mortgageBox}>
-          <Text style={S.formLabel}>
-            {tr("Fordel boliglånet", "Split mortgage payment")}
-          </Text>
-          <TextInput
-            value={fields.interest || ""}
-            onChangeText={(v) => setField("interest", groupDigits(v))}
-            onFocus={onInputFocus}
-            placeholder={tr("Renter per måned", "Interest per month")}
-            keyboardType="decimal-pad"
-            returnKeyType="done"
-            style={S.input}
-          />
-          <TextInput
-            value={fields.principal || ""}
-            onChangeText={(v) => setField("principal", groupDigits(v))}
-            onFocus={onInputFocus}
-            placeholder={tr("Avdrag per måned", "Principal per month")}
-            keyboardType="decimal-pad"
-            returnKeyType="done"
-            style={S.input}
-          />
-          {num(fields.interest) + num(fields.principal) > 0 ? (
-            <Text style={S.mortgageTotal}>
-              {tr("Total termin", "Total payment")}:{" "}
-              {kr(num(fields.interest) + num(fields.principal))}/
-              {tr("mnd", "mo")}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
-
-      {!isMortgage ? (
-        <>
-          <Text style={S.formLabel}>
-            {tr("Kostnaden gjelder", "Frequency")}
-          </Text>
-          <View style={S.chips}>
-            {(
-              [
-                ["month", tr("Per måned", "Per month")],
-                ["quarter", tr("Per kvartal", "Per quarter")],
-                ["year", tr("Per år", "Per year")],
-                ["once", tr("Enkeltpost", "One-time")],
-              ] as const
-            ).map(([v, l]) => (
-              <Pressable
-                key={v}
-                onPress={() => setExpensePeriod(v)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: expensePeriod === v }}
-                style={({ pressed }) => [
-                  S.chip,
-                  expensePeriod === v && S.chipOn,
-                  pressed && S.pressedSubtle,
-                ]}
-              >
-                <Text
-                  style={[S.chipText, expensePeriod === v && S.chipTextOn]}
-                >
-                  {l}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          <TextInput
-            ref={amountInputRef}
-            value={fields.monthly || ""}
-            onChangeText={(v) => setField("monthly", groupDigits(v))}
-            onFocus={onInputFocus}
-            placeholder={
-              expensePeriod === "once"
-                ? tr("Kostnad (enkeltpost)", "Amount (one-time)")
-                : expensePeriod === "quarter"
-                  ? tr("Kostnad per kvartal", "Cost per quarter")
-                  : expensePeriod === "year"
-                    ? tr("Kostnad per år", "Cost per year")
-                    : tr("Kostnad per måned", "Cost per month")
-            }
-            keyboardType="decimal-pad"
-            returnKeyType="done"
-            style={S.input}
-          />
-          {num(fields.monthly) > 0 &&
-          (expensePeriod === "quarter" || expensePeriod === "year") ? (
-            <Text style={S.periodPreviewText}>
-              = {kr(Math.round(periodToMonthly(num(fields.monthly), expensePeriod)))}/
-              {tr("mnd", "mo")}
-            </Text>
-          ) : null}
-          {expensePeriod === "once" ? (
-            <FormDateField
-              label={tr(
-                "Dato (gjelder for den måneden)",
-                "Date (applies to that month)",
-              )}
-              value={fields.date}
-              placeholder={dateText(new Date())}
-              accessibilityLabel={tr(
-                "Velg dato for enkeltpost",
-                "Choose date for one-time item",
-              )}
-              open={showDate}
-              onOpen={() => setShowDate(true)}
-              onClose={() => setShowDate(false)}
-              onChange={(d) => setField("date", d)}
-            />
-          ) : null}
-        </>
-      ) : null}
+      {isMortgage ? null : null}
 
       {personPicker}
 

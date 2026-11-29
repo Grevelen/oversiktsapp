@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { LayoutAnimation, Modal, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type {
@@ -34,6 +34,7 @@ export function BudgetScreen({
   onResetPersonFilter,
   data,
   budget,
+  openSectionRequest,
   addIncome,
   addExpense,
   addGoal,
@@ -52,6 +53,10 @@ export function BudgetScreen({
   onResetPersonFilter: () => void;
   data: AppData;
   budget: BudgetSummary;
+  openSectionRequest?: {
+    section: "income" | "expense" | "saving";
+    token: number;
+  } | null;
   addIncome: () => void;
   addExpense: () => void;
   addGoal: () => void;
@@ -71,6 +76,15 @@ export function BudgetScreen({
     saving: false,
   });
   const [selected, setSelected] = useState<SelectedBudgetDetail | null>(null);
+
+  useEffect(() => {
+    if (!openSectionRequest) return;
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setOpenSections((current) => ({
+      ...current,
+      [openSectionRequest.section]: true,
+    }));
+  }, [openSectionRequest]);
 
   const toggleSection = (section: "income" | "expense" | "saving") => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);

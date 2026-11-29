@@ -175,7 +175,7 @@ export function BudgetDetailModal({
                   accessibilityRole="button"
                   style={({ pressed }) => [
                     S.sheetSecondaryAction,
-                    { marginTop: 0, marginBottom: 10 },
+                    { marginTop: 0, marginBottom: 4 },
                     pressed && S.pressedSoft,
                   ]}
                 >
@@ -185,55 +185,55 @@ export function BudgetDetailModal({
                   </Text>
                 </Pressable>
               ) : null}
-
-              {selected.onEdit || selected.onDelete ? (
-                <View style={S.popupActions}>
-                  {selected.onEdit ? (
-                    <Pressable
-                      onPress={() => {
-                        const fn = selected.onEdit;
-                        close();
-                        fn?.();
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={tr("Rediger", "Edit")}
-                      style={({ pressed }) => [
-                        S.insEditAction,
-                        pressed && S.pressedSoft,
-                      ]}
-                    >
-                      <Ionicons
-                        name="pencil-outline"
-                        size={18}
-                        color={C.green}
-                      />
-                      <Text style={S.insEditActionText}>
-                        {tr("Rediger", "Edit")}
-                      </Text>
-                    </Pressable>
-                  ) : (
-                    <View />
-                  )}
-                  {selected.onDelete ? (
-                    <Pressable
-                      onPress={() => {
-                        const fn = selected.onDelete;
-                        close();
-                        fn?.();
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={tr("Slett", "Delete")}
-                      style={({ pressed }) => [
-                        S.insDeleteAction,
-                        pressed && S.pressedSoft,
-                      ]}
-                    >
-                      <Ionicons name="trash-outline" size={20} color={C.red} />
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : null}
             </ScrollView>
+
+            {selected.onEdit || selected.onDelete ? (
+              <View style={S.popupStickyFooter}>
+                {selected.onEdit ? (
+                  <Pressable
+                    onPress={() => {
+                      const fn = selected.onEdit;
+                      close();
+                      fn?.();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr("Rediger", "Edit")}
+                    style={({ pressed }) => [
+                      S.insEditAction,
+                      pressed && S.pressedSoft,
+                    ]}
+                  >
+                    <Ionicons
+                      name="pencil-outline"
+                      size={18}
+                      color={C.green}
+                    />
+                    <Text style={S.insEditActionText}>
+                      {tr("Rediger", "Edit")}
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <View />
+                )}
+                {selected.onDelete ? (
+                  <Pressable
+                    onPress={() => {
+                      const fn = selected.onDelete;
+                      close();
+                      fn?.();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr("Slett", "Delete")}
+                    style={({ pressed }) => [
+                      S.insDeleteAction,
+                      pressed && S.pressedSoft,
+                    ]}
+                  >
+                    <Ionicons name="trash-outline" size={20} color={C.red} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
           </View>
         ) : null}
       </View>

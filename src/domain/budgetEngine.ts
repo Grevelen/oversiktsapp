@@ -294,11 +294,11 @@ export function calculateGoalMetrics(
           : requiredMonthly !== null
             ? goal.monthly >= requiredMonthly
               ? isEn
-                ? `You're on track. At least ~${kr(requiredMonthly)}/mo is needed by the target date.`
-                : `Du ligger i rute. Minst ca. ${kr(requiredMonthly)}/mnd trengs frem til måldatoen.`
+                ? `On track. About ${kr(requiredMonthly)}/mo is required by the target date.`
+                : `Du ligger i rute. Det kreves ca. ${kr(requiredMonthly)}/mnd frem til måldatoen.`
               : isEn
-                ? `To reach the goal on time, save about ${kr(requiredMonthly)}/mo (${kr(requiredMonthly - goal.monthly)}/mo more than today).`
-                : `For å nå målet innen måldatoen bør du spare ca. ${kr(requiredMonthly)}/mnd. Det er ca. ${kr(requiredMonthly - goal.monthly)}/mnd mer enn dagens sparing.`
+                ? `About ${kr(requiredMonthly)}/mo is required to reach the target date (${kr(requiredMonthly - goal.monthly)}/mo above current level).`
+                : `For å nå måldatoen kreves ca. ${kr(requiredMonthly)}/mnd (${kr(requiredMonthly - goal.monthly)}/mnd mer enn dagens sparing).`
             : "";
 
   return {

@@ -35,6 +35,7 @@ export function OverviewScreen({
   onDismiss,
   onReset,
   openBudget,
+  openBudgetSection,
   openStatistics,
   openQuickAdd,
   openAdd,
@@ -52,6 +53,7 @@ export function OverviewScreen({
   onDismiss: (id: string) => void;
   onReset: () => void;
   openBudget: () => void;
+  openBudgetSection: (section: "income" | "expense" | "saving") => void;
   openStatistics: () => void;
   openQuickAdd: () => void;
   openAdd: (kind: Exclude<FormKind, null>) => void;
@@ -163,8 +165,8 @@ export function OverviewScreen({
           </Text>
           <Text style={S.small}>
             {tr(
-              "Trykk på et punkt under for å legge inn med én gang — eller hopp rett inn i appen.",
-              "Tap any step below to add it right away — or jump straight into the app.",
+              "Trykk på et punkt under for å registrere, eller hopp over introduksjonen.",
+              "Tap any step below to add an entry, or skip the introduction.",
             )}
           </Text>
         </View>
@@ -194,18 +196,13 @@ export function OverviewScreen({
         ))}
         {setupReady ? (
           <View style={S.onboardingReview}>
-            <Text style={S.pitchTitle}>
-              {tr("Godt jobbet med første steg", "Great start")}
-            </Text>
-            <Text style={S.small}>
-              {tr(
-                "Du er nå godt i gang på vei mot bedre økonomisk oversikt.",
-                "You are well on your way to a calmer financial overview.",
-              )}
-            </Text>
             <Pressable
               onPress={showCelebration}
-              style={({ pressed }) => [S.primary, pressed && S.pressedSoft]}
+              style={({ pressed }) => [
+                S.primary,
+                { marginTop: 0 },
+                pressed && S.pressedSoft,
+              ]}
             >
               <Text style={S.primaryText}>{tr("Fortsett", "Continue")}</Text>
             </Pressable>
@@ -346,6 +343,7 @@ export function OverviewScreen({
       <OverviewHero
         budget={budget}
         openBudget={openBudget}
+        openBudgetSection={openBudgetSection}
         openQuickAdd={openQuickAdd}
         annual={annual}
       />
@@ -432,7 +430,7 @@ export function OverviewScreen({
                         color={C.white}
                       />
                       <Text style={S.surplusDoneButtonText}>
-                        {tr("Topp", "Great")}
+                        {tr("Forstått", "Got it")}
                       </Text>
                     </Pressable>
                   ) : first.id === "buffer-missing" ? (
@@ -492,7 +490,7 @@ export function OverviewScreen({
                         />
                         <Text style={S.reviewedButtonText}>
                           {first.kind === "positive"
-                            ? tr("Topp", "Great")
+                            ? tr("Forstått", "Got it")
                             : first.kind === "action"
                               ? tr("Hopp over", "Skip")
                               : tr("Gjennomgått", "Done")}
@@ -603,7 +601,7 @@ export function OverviewScreen({
                           />
                           <Text style={S.rowDoneText}>
                             {r.kind === "positive"
-                              ? tr("Topp", "Great")
+                              ? tr("Forstått", "Got it")
                               : r.kind === "action"
                                 ? tr("Hopp over", "Skip")
                                 : tr("Gjennomgått", "Done")}
@@ -663,7 +661,15 @@ export function OverviewScreen({
             {tr("Statistikk og fordeling", "Statistics & breakdown")}
           </Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color={C.green} />
+        <View style={S.overviewPeopleDots}>
+          {data.people.slice(0, 4).map((p) => (
+            <View
+              key={p.id}
+              style={[S.personDot, { backgroundColor: p.color }]}
+            />
+          ))}
+          <Ionicons name="chevron-forward" size={18} color={C.green} />
+        </View>
       </Pressable>
       <Section title={tr("Økonomien din", "Your finances")} />
       <View style={S.monthGrid}>
@@ -687,6 +693,8 @@ export function OverviewScreen({
             label={tr("Sparing", "Savings")}
             value={kr(Math.round(activeTotals.saving))}
             onPress={() => go("Sparing")}
+            onAdd={() => openAdd("goal")}
+            addLabel={tr("Legg til sparemål", "Add savings goal")}
           />
         </View>
         <View style={S.monthGridRow}>
@@ -695,12 +703,16 @@ export function OverviewScreen({
             label={tr("Forsikringer", "Insurance")}
             value={kr(Math.round(totalInsurance * mult))}
             onPress={() => go("Forsikringer")}
+            onAdd={() => openAdd("insurance")}
+            addLabel={tr("Legg til forsikring", "Add insurance")}
           />
           <MonthMetric
             icon="repeat-outline"
             label={tr("Abonnement", "Subscriptions")}
             value={kr(Math.round(totalSubscriptions * mult))}
             onPress={() => go("Abonnement")}
+            onAdd={() => openAdd("subscription")}
+            addLabel={tr("Legg til abonnement", "Add subscription")}
           />
         </View>
       </View>
@@ -711,11 +723,13 @@ export function OverviewScreen({
 function OverviewHero({
   budget,
   openBudget,
+  openBudgetSection,
   openQuickAdd,
   annual,
 }: {
   budget: BudgetSummary;
   openBudget: () => void;
+  openBudgetSection: (section: "income" | "expense" | "saving") => void;
   openQuickAdd: () => void;
   annual: boolean;
 }) {
@@ -756,7 +770,7 @@ function OverviewHero({
             onPress={openQuickAdd}
             hitSlop={{ top: 4, bottom: 6, left: 8, right: 6 }}
             accessibilityRole="button"
-            accessibilityLabel={tr("Legg til post raskt", "Quick add item")}
+            accessibilityLabel={tr("Legg til ny post", "Add new item")}
             style={({ pressed }) => [S.heroQuickAdd, pressed && S.pressedSoft]}
           >
             <Ionicons name="add" size={15} color={C.dark} />
@@ -771,14 +785,17 @@ function OverviewHero({
         <Stat
           label={tr("Inntekter", "Income")}
           value={kr(Math.round(totals.income))}
+          onPress={() => openBudgetSection("income")}
         />
         <Stat
           label={tr("Utgifter", "Expenses")}
           value={kr(Math.round(totals.expense))}
+          onPress={() => openBudgetSection("expense")}
         />
         <Stat
           label={tr("Sparing", "Savings")}
           value={kr(Math.round(totals.saving))}
+          onPress={() => openBudgetSection("saving")}
         />
       </View>
     </View>

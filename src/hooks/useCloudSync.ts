@@ -12,6 +12,7 @@ import {
   seed,
   workspaceKey,
 } from "../domain/migrations";
+import { getFormattingPreferences } from "../domain/formatters";
 import {
   acceptGroupInviteCode,
   bootstrapPersonalCloud,
@@ -33,6 +34,9 @@ import {
 
 const SAVE_DEBOUNCE_MS = 350;
 
+const trSync = (nb: string, en: string): string =>
+  getFormattingPreferences().locale === "en" ? en : nb;
+
 const serializePayload = (payload: AppData): string =>
   JSON.stringify(migrateAppData(payload));
 
@@ -53,7 +57,7 @@ function extractHouseholds(
     if (info && info.id) {
       result.push({
         id: info.id,
-        name: info.name || "Familie",
+        name: info.name || trSync("Husholdning", "Household"),
         role: row.role,
       });
     }
@@ -599,7 +603,14 @@ export function useCloudSync({
   const createAndActivateHousehold = useCallback(
     async (name: string, seedMode: "current" | "empty"): Promise<string> => {
       const trimmed = name.trim();
-      if (!trimmed) throw new Error("Skriv inn et navn på familien.");
+      if (!trimmed) {
+        throw new Error(
+          trSync(
+            "Skriv inn et navn på husholdningen.",
+            "Enter a name for the household.",
+          ),
+        );
+      }
       setSwitchingWorkspace(true);
       try {
         await flushPendingBeforeSwitch();
@@ -644,7 +655,7 @@ export function useCloudSync({
         const householdId = await acceptGroupInviteCode(code);
         const updatedList = await refreshHouseholds();
         const matched = updatedList.find((h) => h.id === householdId);
-        const name = matched?.name || "Økonomisk familie";
+        const name = matched?.name || trSync("Husholdning", "Household");
 
         const record = await loadHouseholdData(householdId);
         prefetchedRecordRef.current = { householdId, record };

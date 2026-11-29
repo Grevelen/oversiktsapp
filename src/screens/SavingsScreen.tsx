@@ -373,39 +373,35 @@ function GoalCard({
         {showExtra ? (
           <View style={S.sliderBox}>
             <Text style={S.cardSub}>
-              {tr("Velg hurtigbeløp eller skriv inn", "Pick a quick amount or type")}
+              {tr(
+                "Velg beløp for å legge til med én gang, eller skriv inn selv",
+                "Tap an amount to add immediately, or enter your own",
+              )}
             </Text>
             <View style={S.extraChipsRow}>
-              {QUICK_DEPOSIT_PRESETS.map((preset) => {
-                const active = parsedDeposit === preset;
-                return (
-                  <Pressable
-                    key={preset}
-                    onPress={() => setDepositInput(groupDigits(String(preset)))}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      S.extraChip,
-                      active && S.extraChipOn,
-                      pressed && S.pressedSubtle,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        S.extraChipText,
-                        active && S.extraChipTextOn,
-                      ]}
-                    >
-                      +{kr(preset)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+              {QUICK_DEPOSIT_PRESETS.map((preset) => (
+                <Pressable
+                  key={preset}
+                  onPress={() => {
+                    update(preset);
+                    setShowExtra(false);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${tr("Legg til", "Add")} ${kr(preset)}`}
+                  style={({ pressed }) => [
+                    S.extraChip,
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <Text style={S.extraChipText}>+{kr(preset)}</Text>
+                </Pressable>
+              ))}
             </View>
             <TextInput
               value={depositInput}
               onChangeText={(v) => setDepositInput(groupDigits(v))}
               keyboardType="decimal-pad"
-              placeholder={tr("Beløp", "Amount")}
+              placeholder={tr("Eget beløp", "Custom amount")}
               style={[S.input, { marginBottom: 8 }]}
             />
             <Pressable

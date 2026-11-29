@@ -275,7 +275,7 @@ export function MoreMenuModal({
       setHouseholdError(
         error instanceof Error
           ? error.message
-          : tr("Kunne ikke hente familier.", "Could not load families."),
+          : tr("Kunne ikke hente husholdninger.", "Could not load households."),
       );
     }
   }, [sessionUserId, onRefreshHouseholds, tr]);
@@ -337,8 +337,8 @@ export function MoreMenuModal({
     Alert.alert(
       tr("Slett konto permanent?", "Delete account permanently?"),
       tr(
-        "Private skydata, profil og familiemedlemskap slettes permanent. Hvis du eier en familie med andre medlemmer, må medlemmene fjernes først. Lokale data på andre enheter slettes ikke automatisk.",
-        "Private cloud data, profile, and family memberships are permanently deleted. If you own a shared family with other members, remove them first. Local data on other devices is not automatically deleted.",
+        "Private skydata, profil og medlemskap i husholdninger slettes permanent. Hvis du eier en husholdning med andre medlemmer, må medlemmene fjernes først. Lokale data på andre enheter slettes ikke automatisk.",
+        "Private cloud data, profile, and household memberships are permanently deleted. If you own a household with other members, remove them first. Local data on other devices is not automatically deleted.",
       ),
       [
         { text: tr("Avbryt", "Cancel"), style: "cancel" },
@@ -527,7 +527,7 @@ export function MoreMenuModal({
         setHouseholdError(
           error instanceof Error
             ? error.message
-            : tr("Navnet kunne ikke endres.", "Could not rename family."),
+            : tr("Navnet kunne ikke endres.", "Could not rename household."),
         );
       } finally {
         setHouseholdBusy(false);
@@ -548,10 +548,10 @@ export function MoreMenuModal({
     }
     setPromptState(null);
     Alert.alert(
-      tr("Bli med i økonomisk familie?", "Join financial family?"),
+      tr("Bli med i husholdning?", "Join household?"),
       tr(
-        "Hvis koden er gyldig får du tilgang til familiens budsjetter per person. Ditt eget private budsjett beholdes trygt separat.",
-        "If the code is valid, you will get access to the family's budgets per person. Your personal budget stays safely separate.",
+        "Hvis koden er gyldig får du tilgang til husholdningens budsjetter. Ditt private budsjett forblir separat.",
+        "If the code is valid, you will get access to the household's budgets. Your personal budget stays separate.",
       ),
       [
         { text: tr("Avbryt", "Cancel"), style: "cancel" },
@@ -565,8 +565,8 @@ export function MoreMenuModal({
               const joined = await onJoinFamily(code);
               setSyncMessage(
                 tr(
-                  `Du er nå med i «${joined.name}» og ser familiens budsjetter.`,
-                  `You joined “${joined.name}” and are now viewing the family's budgets.`,
+                  `Du er nå med i «${joined.name}» og ser husholdningens budsjetter.`,
+                  `You joined “${joined.name}” and are now viewing the household's budgets.`,
                 ),
               );
             } catch (error) {
@@ -589,7 +589,7 @@ export function MoreMenuModal({
 
   const confirmLeaveFamily = (householdId: string, name: string) => {
     Alert.alert(
-      tr("Forlat økonomisk familie?", "Leave financial family?"),
+      tr("Forlat husholdning?", "Leave household?"),
       tr(
         `Du mister tilgangen til «${name}» og byttes tilbake til ditt private budsjett.`,
         `You will lose access to “${name}” and return to your personal budget.`,
@@ -616,7 +616,10 @@ export function MoreMenuModal({
               setHouseholdError(
                 error instanceof Error
                   ? error.message
-                  : tr("Kunne ikke forlate familien.", "Could not leave family."),
+                  : tr(
+                      "Kunne ikke forlate husholdningen.",
+                      "Could not leave household.",
+                    ),
               );
             } finally {
               setHouseholdBusy(false);
@@ -629,10 +632,10 @@ export function MoreMenuModal({
 
   const confirmDeleteGroup = (householdId: string, name: string) => {
     Alert.alert(
-      tr("Slett økonomisk familie?", "Delete financial family?"),
+      tr("Slett husholdning?", "Delete household?"),
       tr(
-        `«${name}» og alle delte skydata for denne familien blir permanent slettet. Ditt private budsjett slettes ikke.`,
-        `“${name}” and all shared cloud data for this family will be permanently deleted. Your personal budget is not affected.`,
+        `«${name}» og alle delte skydata for denne husholdningen blir permanent slettet. Ditt private budsjett påvirkes ikke.`,
+        `“${name}” and all shared cloud data for this household will be permanently deleted. Your personal budget is not affected.`,
       ),
       [
         { text: tr("Avbryt", "Cancel"), style: "cancel" },
@@ -656,7 +659,10 @@ export function MoreMenuModal({
               setHouseholdError(
                 error instanceof Error
                   ? error.message
-                  : tr("Kunne ikke slette familien.", "Could not delete family."),
+                  : tr(
+                      "Kunne ikke slette husholdningen.",
+                      "Could not delete household.",
+                    ),
               );
             } finally {
               setHouseholdBusy(false);
@@ -672,17 +678,17 @@ export function MoreMenuModal({
     if (!name) {
       setHouseholdError(
         tr(
-          "Skriv inn et navn på den økonomiske familien.",
-          "Enter a name for the financial family.",
+          "Skriv inn et navn på husholdningen.",
+          "Enter a name for the household.",
         ),
       );
       return;
     }
     Alert.alert(
-      tr("Opprett økonomisk familie", "Create financial family"),
+      tr("Opprett husholdning", "Create household"),
       tr(
-        "Vil du ta med personene og postene du har nå inn i den delte familien, eller starte med tomt budsjett? Ditt private budsjett beholdes uansett separat.",
-        "Would you like to include your current people and entries in the shared family, or start with an empty budget? Your personal budget stays separate either way.",
+        "Vil du ta med personene og postene du har nå inn i den delte husholdningen, eller starte med tomt budsjett? Ditt private budsjett beholdes separat uansett.",
+        "Would you like to include your current people and entries in the shared household, or start with an empty budget? Your personal budget stays separate either way.",
       ),
       [
         {
@@ -705,8 +711,8 @@ export function MoreMenuModal({
                 error instanceof Error
                   ? error.message
                   : tr(
-                      "Kunne ikke opprette familien.",
-                      "Could not create family.",
+                      "Kunne ikke opprette husholdningen.",
+                      "Could not create household.",
                     ),
               );
             } finally {
@@ -734,8 +740,8 @@ export function MoreMenuModal({
                 error instanceof Error
                   ? error.message
                   : tr(
-                      "Kunne ikke opprette familien.",
-                      "Could not create family.",
+                      "Kunne ikke opprette husholdningen.",
+                      "Could not create household.",
                     ),
               );
             } finally {
@@ -915,8 +921,8 @@ export function MoreMenuModal({
             `${countText(count, "item is", "items are")} assigned to ${person.name}. Items belonging only to ${person.name} become Shared, and split items redistribute across the remaining people.`,
           )
         : tr(
-            `${person.name} fjernes fra den økonomiske familien.`,
-            `${person.name} will be removed from the financial family.`,
+            `${person.name} fjernes fra husholdningen.`,
+            `${person.name} will be removed from the household.`,
           );
     Alert.alert(tr(`Fjern ${person.name}?`, `Remove ${person.name}?`), detail, [
       { text: tr("Avbryt", "Cancel"), style: "cancel" },
@@ -939,7 +945,7 @@ export function MoreMenuModal({
   const sectionTitle: Record<MoreMenuSection, string> = {
     menu: "Overs",
     account: tr("Konto og sky", "Account & cloud"),
-    family: tr("Økonomisk familie", "Financial family"),
+    family: tr("Husholdning", "Household"),
     preferences: tr("Språk og valuta", "Language & currency"),
     privacy: tr("Data og personvern", "Data & privacy"),
     about: tr("Om Overs", "About Overs"),
@@ -970,8 +976,8 @@ export function MoreMenuModal({
     }
     if (firstGroupName) return firstGroupName;
     return tr(
-      "Personer, egne budsjetter og deling med familie",
-      "People, individual budgets, and family sharing",
+      "Personer, egne budsjetter og deling",
+      "People, individual budgets, and sharing",
     );
   })();
 
@@ -1002,7 +1008,7 @@ export function MoreMenuModal({
     {
       id: "family",
       icon: "people-outline",
-      title: tr("Økonomisk familie", "Financial family"),
+      title: tr("Husholdning", "Household"),
       subtitle: familySubtitle,
     },
     {
@@ -1162,8 +1168,8 @@ export function MoreMenuModal({
                       </Text>
                       <Text style={S.menuRowSub}>
                         {tr(
-                          "Fordeling per kategori, person og duplikater",
-                          "Breakdown by category, person, and duplicates",
+                          "Fordeling per kategori og person",
+                          "Breakdown by category and person",
                         )}
                       </Text>
                     </View>
@@ -1261,8 +1267,8 @@ export function MoreMenuModal({
                           </Text>
                           <Text style={S.profileEditorHint}>
                             {tr(
-                              "Vises i menyen og for andre medlemmer i delt økonomisk familie.",
-                              "Shown in the menu and to other members in a shared financial family.",
+                              "Vises i menyen og for andre medlemmer i delt husholdning.",
+                              "Shown in the menu and to other members in a shared household.",
                             )}
                           </Text>
                           <TextInput
@@ -1380,8 +1386,8 @@ export function MoreMenuModal({
                         <Text style={S.aboutText}>
                           {activeWorkspace.kind === "household"
                             ? tr(
-                                "Du er aktiv i en delt økonomisk familie. Endringer synkroniseres automatisk med alle medlemmer i familien.",
-                                "You are active in a shared financial family. Changes sync automatically with all family members.",
+                                "Du er aktiv i en delt husholdning. Endringer synkroniseres automatisk med alle medlemmer.",
+                                "You are active in a shared household. Changes sync automatically with all members.",
                               )
                             : tr(
                                 "Private data synkroniseres automatisk på enheter der du er logget inn med samme Overs-konto.",
@@ -1528,8 +1534,8 @@ export function MoreMenuModal({
                   <>
                     <Text style={S.aboutText}>
                       {tr(
-                        "Logg inn for sikker sikkerhetskopiering i Min sky og deling med økonomisk familie. Data deles ikke med andre før du oppretter eller blir med i en familie.",
-                        "Sign in for automatic cloud backup and sharing with your financial family. Nothing is shared until you create or join a family.",
+                        "Logg inn for automatisk sikkerhetskopiering i Min sky og delt husholdning. Ingenting deles før du oppretter eller blir med i en husholdning.",
+                        "Sign in for automatic backup in My Cloud and shared households. Nothing is shared until you create or join a household.",
                       )}
                     </Text>
                     {Platform.OS === "ios" ? (
@@ -1616,8 +1622,8 @@ export function MoreMenuModal({
                           <>
                             <Text style={S.aboutText}>
                               {tr(
-                                "Vi sender en 6-sifret engangskode på e-post. Ingen passord å huske.",
-                                "We'll email you a 6-digit one-time code. No password to remember.",
+                                "Vi sender en 6-sifret engangskode på e-post.",
+                                "We will email you a 6-digit one-time code.",
                               )}
                             </Text>
                             <TextInput
@@ -1762,8 +1768,8 @@ export function MoreMenuModal({
                     </Text>
                     <Text style={S.aboutText}>
                       {tr(
-                        "Bytt mellom ditt private budsjett og delt økonomisk familie. Alle i en delt familie ser og redigerer budsjettene per person i sanntid.",
-                        "Switch between your personal budget and a shared financial family. Everyone in a shared family views and edits all per-person budgets in real time.",
+                        "Bytt mellom ditt private budsjett og delt husholdning. Alle medlemmer ser og redigerer budsjettene per person automatisk.",
+                        "Switch between your personal budget and a shared household. All members view and edit per-person budgets automatically.",
                       )}
                     </Text>
                     <View style={S.settingsChipRow}>
@@ -1836,13 +1842,13 @@ export function MoreMenuModal({
                     {editingPersonId
                       ? tr("Rediger person", "Edit person")
                       : tr(
-                          "Personer i økonomisk familie",
-                          "People in financial family",
+                          "Personer i husholdningen",
+                          "People in household",
                         )}
                   </Text>
                   <Text style={S.aboutText}>
                     {tr(
-                      "Legg til samboer, barn eller andre du har en økonomisk forbindelse med. Alle poster markert som Felles vises i hvert enkelt budsjett.",
+                      "Legg til partner, barn eller andre du deler økonomi med. Alle poster markert som Felles vises i hvert enkelt budsjett.",
                       "Add a partner, children, or anyone you share finances with. All items marked as Shared appear in every individual budget.",
                     )}
                   </Text>
@@ -1857,7 +1863,7 @@ export function MoreMenuModal({
                     returnKeyType="done"
                     onSubmitEditing={savePerson}
                     placeholder={tr(
-                      "Navn (f.eks. Henrik, Sara eller Marie)",
+                      "Navn (f.eks. Ola, Kari eller Emma)",
                       "Name (e.g. Alex, Sara, or Emma)",
                     )}
                     autoCapitalize="words"
@@ -2023,14 +2029,14 @@ export function MoreMenuModal({
 
                 <View style={S.aboutSection}>
                   <Text style={S.aboutTitle}>
-                    {tr("Deling og synkronisering", "Sharing & live sync")}
+                    {tr("Deling og synkronisering", "Sharing & sync")}
                   </Text>
                   {!session ? (
                     <>
                       <Text style={S.aboutText}>
                         {tr(
-                          "Logg inn under «Konto og sky» for å invitere partner eller familie. Da får alle tilgang til alle budsjettene per person på sine egne enheter.",
-                          "Sign in under “Account & cloud” to invite your partner or family so everyone gets live access to all budgets per person.",
+                          "Logg inn under «Konto og sky» for å invitere partner eller andre i husholdningen. Da får alle tilgang til alle budsjettene på sine egne enheter.",
+                          "Sign in under “Account & cloud” to invite your partner or others in your household so everyone gets access to all budgets on their own devices.",
                         )}
                       </Text>
                       <Pressable
@@ -2086,13 +2092,10 @@ export function MoreMenuModal({
                                     <Text style={S.groupCardKicker}>
                                       {isActive
                                         ? tr(
-                                            "AKTIV ØKONOMISK FAMILIE",
-                                            "ACTIVE FINANCIAL FAMILY",
+                                            "AKTIV HUSHOLDNING",
+                                            "ACTIVE HOUSEHOLD",
                                           )
-                                        : tr(
-                                            "ØKONOMISK FAMILIE",
-                                            "FINANCIAL FAMILY",
-                                          )}
+                                        : tr("HUSHOLDNING", "HOUSEHOLD")}
                                     </Text>
                                     <Text style={S.cardTitle}>
                                       {household.name}
@@ -2306,16 +2309,16 @@ export function MoreMenuModal({
                                       </Text>
                                       <Text style={S.aboutText}>
                                         {tr(
-                                          "Engangskoden utløper etter 24 timer. Den som blir med får tilgang til alle budsjettene i familien.",
-                                          "One-time code expires after 24 hours. Anyone who joins gets access to all budgets in the family.",
+                                          "Engangskoden utløper etter 24 timer. Den som blir med får tilgang til alle budsjettene i husholdningen.",
+                                          "One-time code expires after 24 hours. Anyone who joins gets access to all budgets in the household.",
                                         )}
                                       </Text>
                                       <Pressable
                                         onPress={() =>
                                           void Share.share({
                                             message: tr(
-                                              `Bli med i vår økonomiske familie «${household.name}» i Overs! Bruk koden: ${inviteCode.slice(0, 4)} ${inviteCode.slice(4)}`,
-                                              `Join our financial family “${household.name}” in Overs! Use code: ${inviteCode.slice(0, 4)} ${inviteCode.slice(4)}`,
+                                              `Bli med i husholdningen «${household.name}» i Overs. Invitasjonskode: ${inviteCode.slice(0, 4)} ${inviteCode.slice(4)}`,
+                                              `Join our household “${household.name}” in Overs. Invite code: ${inviteCode.slice(0, 4)} ${inviteCode.slice(4)}`,
                                             ),
                                           })
                                         }
@@ -2371,8 +2374,8 @@ export function MoreMenuModal({
                                                     "Remove member?",
                                                   ),
                                                   tr(
-                                                    "Medlemmet mister tilgang til familiens budsjetter.",
-                                                    "This member will lose access to the family's budgets.",
+                                                    "Medlemmet mister tilgang til husholdningens budsjetter.",
+                                                    "This member will lose access to the household's budgets.",
                                                   ),
                                                   [
                                                     {
@@ -2447,8 +2450,8 @@ export function MoreMenuModal({
                         <View style={{ marginTop: 8 }}>
                           <Text style={S.aboutText}>
                             {tr(
-                              "Opprett en delt økonomisk familie for å gi samboer eller familiemedlemmer sanntidstilgang til alle budsjettene per person.",
-                              "Create a shared financial family to give your partner or family real-time access to all budgets per person.",
+                              "Opprett en delt husholdning for å gi medlemmer tilgang til alle budsjettene per person.",
+                              "Create a shared household to give members access to all budgets per person.",
                             )}
                           </Text>
                           <TextInput
@@ -2458,8 +2461,8 @@ export function MoreMenuModal({
                             returnKeyType="done"
                             onSubmitEditing={createNewHousehold}
                             placeholder={tr(
-                              "F.eks. Familien Kjærvik",
-                              "e.g. The Smith Family",
+                              "F.eks. Hjemme eller Vår husholdning",
+                              "e.g. Home or Our household",
                             )}
                             style={[S.input, { marginTop: 10 }]}
                             autoCapitalize="words"
@@ -2478,8 +2481,8 @@ export function MoreMenuModal({
                               {householdBusy
                                 ? tr("Oppretter …", "Creating …")
                                 : tr(
-                                    "Opprett delt familie",
-                                    "Create shared family",
+                                    "Opprett husholdning",
+                                    "Create household",
                                   )}
                             </Text>
                           </Pressable>
@@ -2536,8 +2539,8 @@ export function MoreMenuModal({
                   </Text>
                   <Text style={S.aboutText}>
                     {tr(
-                      "Data lagres lokalt på enheten som mellomlager. Når du er innlogget synkroniseres private data automatisk med Min sky på enhetene dine. Data i en delt økonomisk familie er tilgjengelige for medlemmene i familien og kan redigeres av dem.",
-                      "Data is cached locally on your device. When signed in, your personal data syncs automatically to My Cloud across your devices. Data in a shared financial family is accessible to and editable by its members.",
+                      "Data lagres lokalt på enheten som mellomlager. Når du er innlogget synkroniseres private data automatisk med Min sky på enhetene dine. Data i en delt husholdning er tilgjengelige for medlemmene og kan redigeres av dem.",
+                      "Data is cached locally on your device. When signed in, your personal data syncs automatically to My Cloud across your devices. Data in a shared household is accessible to and editable by its members.",
                     )}
                   </Text>
                 </View>
@@ -2619,8 +2622,8 @@ export function MoreMenuModal({
                   </Text>
                   <Text style={S.aboutText}>
                     {tr(
-                      "Velg språk i Overs. Eksisterende poster og kategorier beholdes trygt når du bytter språk.",
-                      "Choose your language in Overs. Your existing entries and categories stay intact when switching languages.",
+                      "Velg språk i Overs. Eksisterende poster og kategorier beholdes når du bytter språk.",
+                      "Choose the app language. Existing entries and categories remain unchanged.",
                     )}
                   </Text>
                   <View style={S.settingsChipRow}>
@@ -2743,14 +2746,14 @@ export function MoreMenuModal({
             <View style={S.moneyInfoCard}>
               <Text style={S.moneyInfoTitle}>
                 {promptState.kind === "rename-group"
-                  ? tr("Endre navn på familie", "Rename family")
-                  : tr("Bli med i økonomisk familie", "Join financial family")}
+                  ? tr("Endre navn på husholdning", "Rename household")
+                  : tr("Bli med i husholdning", "Join household")}
               </Text>
               <Text style={S.moneyInfoText}>
                 {promptState.kind === "rename-group"
                   ? tr(
-                      "Skriv inn nytt navn på den økonomiske familien.",
-                      "Enter a new name for the financial family.",
+                      "Skriv inn nytt navn på husholdningen.",
+                      "Enter a new name for the household.",
                     )
                   : tr(
                       "Skriv inn den 8-sifrede invitasjonskoden.",
@@ -2768,7 +2771,7 @@ export function MoreMenuModal({
                 }
                 placeholder={
                   promptState.kind === "rename-group"
-                    ? tr("Familienavn", "Family name")
+                    ? tr("Navn på husholdning", "Household name")
                     : tr("8 sifre", "8 digits")
                 }
                 keyboardType={

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Alert,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -23,6 +24,7 @@ import type {
   InsuredValueUnit,
   Period,
   Person,
+  PersonFilter,
   PersonSplit,
   Subscription,
 } from "../../domain/types";
@@ -67,10 +69,10 @@ export function ItemFormModal({
   initial,
   editing,
   activeMonthKey,
+  activePersonFilter,
   people,
-  familyPromptDismissed,
   onOpenFamilySetup,
-  onDismissFamilyPrompt,
+  onOpenStatistics,
   customCategories,
   onSaveCustomCategory,
   close,
@@ -84,18 +86,18 @@ export function ItemFormModal({
   initial?: FormInitialValue;
   editing: boolean;
   activeMonthKey: string;
+  activePersonFilter?: PersonFilter;
   people: Person[];
-  familyPromptDismissed?: boolean;
   onOpenFamilySetup?: () => void;
-  onDismissFamilyPrompt?: () => void;
+  onOpenStatistics?: () => void;
   customCategories?: CustomCategories;
   onSaveCustomCategory?: (kind: CustomCategoryKind, label: string) => void;
   close: () => void;
-  saveInsurance: (x: Omit<Insurance, "id">) => void;
-  saveSubscription: (x: Omit<Subscription, "id">) => void;
-  saveGoal: (x: Omit<Goal, "id">) => void;
-  saveIncome: (x: Omit<BudgetItem, "id">) => void;
-  saveExpense: (x: Omit<BudgetItem, "id">) => void;
+  saveInsurance: (x: Omit<Insurance, "id">, keepOpen?: boolean) => void;
+  saveSubscription: (x: Omit<Subscription, "id">, keepOpen?: boolean) => void;
+  saveGoal: (x: Omit<Goal, "id">, keepOpen?: boolean) => void;
+  saveIncome: (x: Omit<BudgetItem, "id">, keepOpen?: boolean) => void;
+  saveExpense: (x: Omit<BudgetItem, "id">, keepOpen?: boolean) => void;
 }) {
   const insets = useSafeAreaInsets();
   const { tr } = useI18n();
@@ -114,6 +116,7 @@ export function ItemFormModal({
 
   const [fields, setFields] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
+  const [savedNotice, setSavedNotice] = useState("");
   const [splits, setSplits] = useState<PersonSplit[]>([]);
   const [goalCategory, setGoalCategory] = useState<GoalCategory>("Sparemål");
   const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
@@ -340,17 +343,108 @@ export function ItemFormModal({
     setShowIncomeDate(false);
     setShowExpenseDate(false);
     setFormError("");
-    setSplits(Array.isArray(i.splits) ? i.splits : []);
-  }, [kind, initial, activeMonthKey]);
+    setSavedNotice("");
+    const preselectedPerson =
+      !editing &&
+      !Array.isArray(i.splits) &&
+      activePersonFilter &&
+      activePersonFilter !== "all" &&
+      activePersonFilter !== "shared" &&
+      people.some((p) => p.id === activePersonFilter)
+        ? [{ personId: activePersonFilter, share: 100 }]
+        : [];
+    setSplits(Array.isArray(i.splits) ? i.splits : preselectedPerson);
+  }, [kind, initial, activeMonthKey, editing, activePersonFilter]);
+
+  useEffect(() => {
+    if (!savedNotice) return;
+    const t = setTimeout(() => setSavedNotice(""), 2200);
+    return () => clearTimeout(t);
+  }, [savedNotice]);
 
   if (!kind) return null;
+
+  const isQuickOneTime =
+    kind === "expense" &&
+    !editing &&
+    !(initial as Partial<BudgetItem> | undefined)?.id &&
+    (initial as Partial<BudgetItem> | undefined)?.registeredPeriod === "once";
 
   const handleClose = () => {
     Keyboard.dismiss();
     close();
   };
 
-  const submit = () => {
+  const hasUnsavedContent = Boolean(
+    fields.monthly?.trim() ||
+      fields.interest?.trim() ||
+      fields.principal?.trim() ||
+      fields.name?.trim() ||
+      fields.category?.trim() ||
+      fields.provider?.trim() ||
+      fields.note?.trim(),
+  );
+
+  const navigateAway = (action: () => void) => {
+    if (!hasUnsavedContent) {
+      Keyboard.dismiss();
+      close();
+      action();
+      return;
+    }
+    Alert.alert(
+      tr("Gå videre uten å lagre?", "Leave without saving?"),
+      tr(
+        "Det du har skrevet inn i dette skjemaet blir ikke lagret.",
+        "What you have entered in this form will not be saved.",
+      ),
+      [
+        { text: tr("Bli her", "Stay"), style: "cancel" },
+        {
+          text: tr("Gå videre", "Continue"),
+          onPress: () => {
+            Keyboard.dismiss();
+            close();
+            action();
+          },
+        },
+      ],
+    );
+  };
+
+  const resetForAnother = (labelSaved: string) => {
+    const defaultOnceDate =
+      activeMonthKey === toMonthKey()
+        ? dateText(new Date())
+        : `01.${activeMonthKey.slice(5, 7)}.${activeMonthKey.slice(0, 4)}`;
+    setFields({ date: defaultOnceDate });
+    setFormError("");
+    setSavedNotice(
+      tr(`Lagret «${labelSaved}»`, `Saved “${labelSaved}”`),
+    );
+    setMoreDetailsOpen(false);
+    setExpenseGroup(null);
+    setIncomeGroup(null);
+    setSubscriptionGroup(null);
+    setCustomInsuranceSelected(false);
+    setShowSubscriptionDate(false);
+    setShowInsuranceStartDate(false);
+    setShowInsuranceExpiryDate(false);
+    setShowGoalDate(false);
+    setShowIncomeDate(false);
+    setShowExpenseDate(false);
+    const defaultSplits =
+      activePersonFilter &&
+      activePersonFilter !== "all" &&
+      activePersonFilter !== "shared" &&
+      people.some((p) => p.id === activePersonFilter)
+        ? [{ personId: activePersonFilter, share: 100 }]
+        : [];
+    setSplits(defaultSplits);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
+
+  const submit = (keepOpen = false) => {
     const validIds = new Set(people.map((p) => p.id));
     const normalizedSplits = normalizeSplits(splits, validIds);
 
@@ -373,24 +467,28 @@ export function ItemFormModal({
           ? matched.match.label
           : fields.name?.trim() || "Forsikring";
 
-      saveInsurance({
-        type: canonicalType,
-        provider: fields.provider?.trim() || "Ikke registrert",
-        monthly: periodToMonthly(amount, insurancePeriod),
-        registeredAmount: amount,
-        registeredPeriod: insurancePeriod,
-        coverage: fields.coverageType || "",
-        renewal: fields.expiryDate || "",
-        bonus: fields.bonus,
-        coverageType: fields.coverageType,
-        insuredValue: fields.insuredValue,
-        insuredValueUnit,
-        deductible: fields.deductible,
-        startDate: fields.startDate,
-        expiryDate: fields.expiryDate,
-        note: fields.note?.trim() || undefined,
-        splits: normalizedSplits,
-      });
+      saveInsurance(
+        {
+          type: canonicalType,
+          provider: fields.provider?.trim() || "Ikke registrert",
+          monthly: periodToMonthly(amount, insurancePeriod),
+          registeredAmount: amount,
+          registeredPeriod: insurancePeriod,
+          coverage: fields.coverageType || "",
+          renewal: fields.expiryDate || "",
+          bonus: fields.bonus,
+          coverageType: fields.coverageType,
+          insuredValue: fields.insuredValue,
+          insuredValueUnit,
+          deductible: fields.deductible,
+          startDate: fields.startDate,
+          expiryDate: fields.expiryDate,
+          note: fields.note?.trim() || undefined,
+          splits: normalizedSplits,
+        },
+        keepOpen,
+      );
+      if (keepOpen) resetForAnother(canonicalType);
       return;
     }
 
@@ -398,7 +496,7 @@ export function ItemFormModal({
       const amount = num(fields.monthly);
       if (amount <= 0) {
         setFormError(
-          tr("Skriv inn en kostnad større enn 0.", "Enter a cost greater than 0."),
+          tr("Skriv inn et beløp større enn 0.", "Enter an amount greater than 0."),
         );
         return;
       }
@@ -418,16 +516,20 @@ export function ItemFormModal({
           ? matched.match.group
           : fields.category?.trim() || subscriptionGroup || "Annet";
 
-      saveSubscription({
-        name: canonicalName,
-        category: canonicalCategory,
-        monthly: periodToMonthly(amount, subscriptionPeriod),
-        renewal: fields.date || "",
-        registeredAmount: amount,
-        registeredPeriod: subscriptionPeriod,
-        note: fields.note?.trim() || "",
-        splits: normalizedSplits,
-      });
+      saveSubscription(
+        {
+          name: canonicalName,
+          category: canonicalCategory,
+          monthly: periodToMonthly(amount, subscriptionPeriod),
+          renewal: fields.date || "",
+          registeredAmount: amount,
+          registeredPeriod: subscriptionPeriod,
+          note: fields.note?.trim() || "",
+          splits: normalizedSplits,
+        },
+        keepOpen,
+      );
+      if (keepOpen) resetForAnother(canonicalName);
       return;
     }
 
@@ -446,16 +548,21 @@ export function ItemFormModal({
       }
       Keyboard.dismiss();
       const existingGoal = initial as Goal | undefined;
-      saveGoal({
-        name: fields.name?.trim() || goalCategory,
-        target,
-        saved,
-        targetDate: fields.date || "",
-        category: goalCategory,
-        monthly,
-        imageUri: existingGoal?.imageUri,
-        splits: normalizedSplits,
-      });
+      const goalName = fields.name?.trim() || goalCategory;
+      saveGoal(
+        {
+          name: goalName,
+          target,
+          saved,
+          targetDate: fields.date || "",
+          category: goalCategory,
+          monthly,
+          imageUri: existingGoal?.imageUri,
+          splits: normalizedSplits,
+        },
+        keepOpen,
+      );
+      if (keepOpen) resetForAnother(goalName);
       return;
     }
 
@@ -479,22 +586,27 @@ export function ItemFormModal({
           ? matched.match.label
           : fields.category?.trim() || "";
       const chosenDate = fields.date || dateText(new Date());
+      const incomeName = canonicalCategory || "Inntekt";
 
-      saveIncome({
-        name: canonicalCategory || "Inntekt",
-        category: canonicalCategory || "Annen inntekt",
-        monthly: periodToMonthly(amount, incomePeriod),
-        registeredAmount: amount,
-        registeredPeriod: incomePeriod,
-        monthKey:
-          incomePeriod === "once"
-            ? monthKeyFromDateText(chosenDate) || activeMonthKey
-            : undefined,
-        date: incomePeriod === "once" ? chosenDate : undefined,
-        origin: fields.origin?.trim() || undefined,
-        note: fields.note?.trim() || undefined,
-        splits: normalizedSplits,
-      });
+      saveIncome(
+        {
+          name: incomeName,
+          category: canonicalCategory || "Annen inntekt",
+          monthly: periodToMonthly(amount, incomePeriod),
+          registeredAmount: amount,
+          registeredPeriod: incomePeriod,
+          monthKey:
+            incomePeriod === "once"
+              ? monthKeyFromDateText(chosenDate) || activeMonthKey
+              : undefined,
+          date: incomePeriod === "once" ? chosenDate : undefined,
+          origin: fields.origin?.trim() || undefined,
+          note: fields.note?.trim() || undefined,
+          splits: normalizedSplits,
+        },
+        keepOpen,
+      );
+      if (keepOpen) resetForAnother(incomeName);
       return;
     }
 
@@ -523,8 +635,8 @@ export function ItemFormModal({
               "Enter interest and/or principal for the mortgage.",
             )
           : tr(
-              "Skriv inn en kostnad større enn 0.",
-              "Enter a cost greater than 0.",
+              "Skriv inn et beløp større enn 0.",
+              "Enter an amount greater than 0.",
             ),
       );
       return;
@@ -533,30 +645,34 @@ export function ItemFormModal({
     const period: Period = isDetectedMortgage ? "month" : expensePeriod;
     const chosenDate = fields.date || dateText(new Date());
 
-    saveExpense({
-      name: canonicalName,
-      category: detectedCategory,
-      monthly: periodToMonthly(amount, period),
-      registeredAmount: amount,
-      registeredPeriod: period,
-      monthKey:
-        period === "once"
-          ? monthKeyFromDateText(chosenDate) || activeMonthKey
-          : undefined,
-      date: period === "once" ? chosenDate : undefined,
-      origin:
-        detectedCategory === "Forsikringer"
-          ? fields.provider?.trim() || "Ikke registrert"
-          : detectedCategory === "Abonnement"
-            ? (matched.status === "matched" && matched.match.subGroup) ||
-              subscriptionGroup ||
-              "Annet"
+    saveExpense(
+      {
+        name: canonicalName,
+        category: detectedCategory,
+        monthly: periodToMonthly(amount, period),
+        registeredAmount: amount,
+        registeredPeriod: period,
+        monthKey:
+          period === "once"
+            ? monthKeyFromDateText(chosenDate) || activeMonthKey
             : undefined,
-      interest: isDetectedMortgage ? num(fields.interest) : undefined,
-      principal: isDetectedMortgage ? num(fields.principal) : undefined,
-      note: fields.note?.trim() || undefined,
-      splits: normalizedSplits,
-    });
+        date: period === "once" ? chosenDate : undefined,
+        origin:
+          detectedCategory === "Forsikringer"
+            ? fields.provider?.trim() || "Ikke registrert"
+            : detectedCategory === "Abonnement"
+              ? (matched.status === "matched" && matched.match.subGroup) ||
+                subscriptionGroup ||
+                "Annet"
+              : undefined,
+        interest: isDetectedMortgage ? num(fields.interest) : undefined,
+        principal: isDetectedMortgage ? num(fields.principal) : undefined,
+        note: fields.note?.trim() || undefined,
+        splits: normalizedSplits,
+      },
+      keepOpen,
+    );
+    if (keepOpen) resetForAnother(canonicalName);
   };
 
   const title =
@@ -650,17 +766,16 @@ export function ItemFormModal({
                   onChange={setSplits}
                   onInputFocus={onInputFocus}
                   onExpandSplit={() => scrollToEnd(80)}
-                  familyPromptDismissed={familyPromptDismissed}
                   onOpenFamilySetup={
                     onOpenFamilySetup
-                      ? () => {
-                          Keyboard.dismiss();
-                          close();
-                          onOpenFamilySetup();
-                        }
+                      ? () => navigateAway(onOpenFamilySetup)
                       : undefined
                   }
-                  onDismissFamilyPrompt={onDismissFamilyPrompt}
+                  onOpenStatistics={
+                    onOpenStatistics
+                      ? () => navigateAway(onOpenStatistics)
+                      : undefined
+                  }
                 />
               );
 
@@ -704,6 +819,7 @@ export function ItemFormModal({
                     setMoreOpen={setMoreDetailsOpen}
                     showDate={showExpenseDate}
                     setShowDate={setShowExpenseDate}
+                    autoFocusAmount={isQuickOneTime}
                     customCategories={customCategories}
                     onSaveCustomCategory={onSaveCustomCategory}
                     onInputFocus={onInputFocus}
@@ -786,6 +902,16 @@ export function ItemFormModal({
           </ScrollView>
 
           <View style={S.formFooterBar}>
+            {savedNotice ? (
+              <View style={S.formSavedNotice}>
+                <Ionicons
+                  name="checkmark-circle"
+                  size={16}
+                  color={C.green}
+                />
+                <Text style={S.formSavedNoticeText}>{savedNotice}</Text>
+              </View>
+            ) : null}
             {formError ? (
               <View style={S.formErrorBanner}>
                 <Ionicons
@@ -796,21 +922,42 @@ export function ItemFormModal({
                 <Text style={S.formErrorText}>{formError}</Text>
               </View>
             ) : null}
-            <Pressable
-              onPress={submit}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                S.primary,
-                { marginTop: 0 },
-                pressed && S.pressedSoft,
-              ]}
-            >
-              <Text style={S.primaryText}>
-                {editing
-                  ? tr("Lagre endringer", "Save changes")
-                  : tr("Lagre", "Save")}
-              </Text>
-            </Pressable>
+            <View style={S.formFooterRow}>
+              <Pressable
+                onPress={() => submit(false)}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  S.primary,
+                  { flex: 1, marginTop: 0 },
+                  pressed && S.pressedSoft,
+                ]}
+              >
+                <Text style={S.primaryText}>
+                  {editing
+                    ? tr("Lagre endringer", "Save changes")
+                    : tr("Lagre", "Save")}
+                </Text>
+              </Pressable>
+              {!editing ? (
+                <Pressable
+                  onPress={() => submit(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr(
+                    "Lagre og legg til en til",
+                    "Save and add another",
+                  )}
+                  style={({ pressed }) => [
+                    S.formSaveAddAnother,
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <Ionicons name="add" size={18} color={C.green} />
+                  <Text style={S.formSaveAddAnotherText}>
+                    {tr("Ny", "Add another")}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
           </View>
         </View>
       </KeyboardAvoidingView>

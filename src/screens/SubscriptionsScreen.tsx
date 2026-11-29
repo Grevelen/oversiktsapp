@@ -126,8 +126,8 @@ export function SubscriptionsScreen({
           subtitle={
             items.length === 0
               ? tr(
-                  "Legg inn strømmetjenester, mobil, trening og medlemskap — Overs varsler automatisk om mulige duplikater.",
-                  "Add streaming, mobile, gym, and memberships — Overs automatically flags potential duplicates.",
+                  "Legg inn strømmetjenester, mobil, trening og medlemskap for oversikt over løpende kostnader.",
+                  "Add streaming, mobile, gym, and memberships to keep track of recurring costs.",
                 )
               : tr(
                   "Velg «Alle» i toppteksten eller knytt et abonnement til denne personen.",
@@ -285,15 +285,15 @@ export function SubscriptionsScreen({
                     label={tr("Registrert beløp", "Recorded amount")}
                     value={`${kr(selected.registeredAmount ?? selected.monthly)} • ${periodLabel(selected.registeredPeriod ?? "month", locale).toLowerCase()}`}
                   />
-                  <FactRow
-                    label={tr(
-                      "Neste betaling / fornyelse",
-                      "Next billing / renewal",
-                    )}
-                    value={
-                      selected.renewal || tr("Ikke registrert", "Not recorded")
-                    }
-                  />
+                  {selected.renewal ? (
+                    <FactRow
+                      label={tr(
+                        "Neste betaling / fornyelse",
+                        "Next billing / renewal",
+                      )}
+                      value={selected.renewal}
+                    />
+                  ) : null}
                   {people.length > 0 ? (
                     <FactRow
                       label={tr("Tilknyttet", "Assigned to")}
@@ -304,54 +304,54 @@ export function SubscriptionsScreen({
                     />
                   ) : null}
                 </View>
-                <View style={S.insSection}>
-                  <Text style={S.insSectionTitle}>{tr("Notat", "Note")}</Text>
-                  <Text style={S.insNoteText}>
-                    {selected.note || tr("Ikke registrert", "Not recorded")}
-                  </Text>
-                </View>
+                {selected.note ? (
+                  <View style={S.insSection}>
+                    <Text style={S.insSectionTitle}>{tr("Notat", "Note")}</Text>
+                    <Text style={S.insNoteText}>{selected.note}</Text>
+                  </View>
+                ) : null}
                 <View style={S.insBudgetTag}>
                   <Ionicons name="checkmark-circle" size={17} color={C.green} />
                   <Text style={S.insBudgetTagText}>
                     {tr("Lagt til i budsjettet", "Included in your budget")}
                   </Text>
                 </View>
-                <View style={S.popupActions}>
-                  <Pressable
-                    onPress={() => {
-                      const id = selected.id;
-                      setSelected(null);
-                      edit(id);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={tr("Rediger", "Edit")}
-                    style={({ pressed }) => [
-                      S.insEditAction,
-                      pressed && S.pressedSoft,
-                    ]}
-                  >
-                    <Ionicons name="pencil-outline" size={18} color={C.green} />
-                    <Text style={S.insEditActionText}>
-                      {tr("Rediger", "Edit")}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => {
-                      const current = selected;
-                      setSelected(null);
-                      del(current.id, current.name);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={tr("Slett", "Delete")}
-                    style={({ pressed }) => [
-                      S.insDeleteAction,
-                      pressed && S.pressedSoft,
-                    ]}
-                  >
-                    <Ionicons name="trash-outline" size={20} color={C.red} />
-                  </Pressable>
-                </View>
               </ScrollView>
+              <View style={S.popupStickyFooter}>
+                <Pressable
+                  onPress={() => {
+                    const id = selected.id;
+                    setSelected(null);
+                    edit(id);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr("Rediger", "Edit")}
+                  style={({ pressed }) => [
+                    S.insEditAction,
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <Ionicons name="pencil-outline" size={18} color={C.green} />
+                  <Text style={S.insEditActionText}>
+                    {tr("Rediger", "Edit")}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    const current = selected;
+                    setSelected(null);
+                    del(current.id, current.name);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr("Slett", "Delete")}
+                  style={({ pressed }) => [
+                    S.insDeleteAction,
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <Ionicons name="trash-outline" size={20} color={C.red} />
+                </Pressable>
+              </View>
             </View>
           ) : null}
         </View>

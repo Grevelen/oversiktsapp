@@ -5,7 +5,11 @@ import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import type { Session } from "@supabase/supabase-js";
 import type { Icon } from "../domain/types";
+import { getFormattingPreferences } from "../domain/formatters";
 import { supabase } from "./supabase";
+
+const trAuth = (nb: string, en: string): string =>
+  getFormattingPreferences().locale === "en" ? en : nb;
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -128,7 +132,12 @@ export async function signInWithApple(): Promise<Session | null> {
   });
 
   if (!credential.identityToken) {
-    throw new Error("Apple returnerte ingen identitetstoken.");
+    throw new Error(
+      trAuth(
+        "Apple returnerte ingen identitetstoken.",
+        "Apple did not return an identity token.",
+      ),
+    );
   }
 
   const { data, error } = await supabase.auth.signInWithIdToken({
@@ -202,16 +211,30 @@ async function signInWithGoogleDirectIos(
   const params = extractParamsFromCallbackUrl(result.url);
   if (params.error_description || params.error) {
     throw new Error(
-      params.error_description || "Google-innloggingen ble avbrutt.",
+      params.error_description ||
+        trAuth(
+          "Google-innloggingen ble avbrutt.",
+          "Google sign-in was cancelled.",
+        ),
     );
   }
 
   if (params.state !== oauthState) {
-    throw new Error("Innloggingen kunne ikke verifiseres. Prøv igjen.");
+    throw new Error(
+      trAuth(
+        "Innloggingen kunne ikke verifiseres. Prøv igjen.",
+        "Sign-in could not be verified. Please try again.",
+      ),
+    );
   }
 
   if (!params.code) {
-    throw new Error("Mottok ingen gyldig innloggingskode fra Google.");
+    throw new Error(
+      trAuth(
+        "Mottok ingen gyldig innloggingskode fra Google.",
+        "Did not receive a valid sign-in code from Google.",
+      ),
+    );
   }
 
   const tokenBody = new URLSearchParams({
@@ -239,7 +262,10 @@ async function signInWithGoogleDirectIos(
     throw new Error(
       tokenJson.error_description ||
         tokenJson.error ||
-        "Kunne ikke hente identitetstoken fra Google.",
+        trAuth(
+          "Kunne ikke hente identitetstoken fra Google.",
+          "Could not fetch identity token from Google.",
+        ),
     );
   }
 
@@ -271,7 +297,12 @@ export async function signInWithGoogle(): Promise<Session | null> {
 
   if (error) throw error;
   if (!data?.url) {
-    throw new Error("Kunne ikke starte Google-innlogging.");
+    throw new Error(
+      trAuth(
+        "Kunne ikke starte Google-innlogging.",
+        "Could not start Google sign-in.",
+      ),
+    );
   }
 
   const result = await WebBrowser.openAuthSessionAsync(
@@ -286,7 +317,11 @@ export async function signInWithGoogle(): Promise<Session | null> {
   const params = extractParamsFromCallbackUrl(result.url);
   if (params.error_description || params.error) {
     throw new Error(
-      params.error_description || "Google-innloggingen ble avbrutt.",
+      params.error_description ||
+        trAuth(
+          "Google-innloggingen ble avbrutt.",
+          "Google sign-in was cancelled.",
+        ),
     );
   }
 
@@ -296,13 +331,23 @@ export async function signInWithGoogle(): Promise<Session | null> {
     return exchanged.data.session;
   }
 
-  throw new Error("Mottok ingen gyldig innloggingskode fra Google.");
+  throw new Error(
+    trAuth(
+      "Mottok ingen gyldig innloggingskode fra Google.",
+      "Did not receive a valid sign-in code from Google.",
+    ),
+  );
 }
 
 export async function sendEmailOtp(rawEmail: string): Promise<void> {
   const email = rawEmail.trim().toLowerCase();
   if (!email || !email.includes("@")) {
-    throw new Error("Skriv inn en gyldig e-postadresse.");
+    throw new Error(
+      trAuth(
+        "Skriv inn en gyldig e-postadresse.",
+        "Enter a valid email address.",
+      ),
+    );
   }
   const { error } = await supabase.auth.signInWithOtp({
     email,
@@ -320,7 +365,12 @@ export async function verifyEmailOtp(
   const email = rawEmail.trim().toLowerCase();
   const token = rawToken.replace(/\D/g, "").slice(0, 6);
   if (token.length !== 6) {
-    throw new Error("Skriv inn den 6-sifrede koden fra e-posten.");
+    throw new Error(
+      trAuth(
+        "Skriv inn den 6-sifrede koden fra e-posten.",
+        "Enter the 6-digit code from the email.",
+      ),
+    );
   }
   const { data, error } = await supabase.auth.verifyOtp({
     email,
@@ -336,10 +386,15 @@ export async function updateUserDisplayName(
 ): Promise<{ displayName: string; session: Session | null }> {
   const trimmed = rawName.trim();
   if (!trimmed) {
-    throw new Error("Skriv inn et navn.");
+    throw new Error(trAuth("Skriv inn et navn.", "Enter a name."));
   }
   if (trimmed.length > 80) {
-    throw new Error("Navnet kan være maks 80 tegn.");
+    throw new Error(
+      trAuth(
+        "Navnet kan være maks 80 tegn.",
+        "Name can be at most 80 characters.",
+      ),
+    );
   }
 
   const { data, error } = await supabase.auth.updateUser({
@@ -366,8 +421,8 @@ export function getAuthProviderLabel(session: Session | null): string {
   const provider = session?.user.app_metadata?.provider;
   if (provider === "apple") return "Apple";
   if (provider === "google") return "Google";
-  if (provider === "email") return "E-post";
-  return "Konto";
+  if (provider === "email") return trAuth("E-post", "Email");
+  return trAuth("Konto", "Account");
 }
 
 export function getAuthProviderIcon(session: Session | null): Icon {
@@ -391,7 +446,7 @@ export function getUserDisplayName(session: Session | null): string {
   return (
     getEditableDisplayName(session) ||
     session?.user.email ||
-    "Overs-bruker"
+    trAuth("Overs-bruker", "Overs user")
   );
 }
 

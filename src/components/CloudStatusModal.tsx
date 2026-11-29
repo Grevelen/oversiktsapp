@@ -42,8 +42,8 @@ export function CloudStatusModal({
       icon: "phone-portrait-outline",
       title: tr("Lagret lokalt", "Saved locally"),
       text: tr(
-        "Dataene dine ligger trygt på denne enheten uten konto.",
-        "Your data is stored safely on this device without an account.",
+        "Dataene lagres lokalt på denne enheten uten konto.",
+        "Your data is stored locally on this device without an account.",
       ),
     },
     {
@@ -134,8 +134,8 @@ export function CloudStatusModal({
                 {signedIn
                   ? activeWorkspace.kind === "household"
                     ? tr(
-                        `ØKONOMISK FAMILIE · ${activeWorkspace.name.toUpperCase()}`,
-                        `FINANCIAL FAMILY · ${activeWorkspace.name.toUpperCase()}`,
+                        `HUSHOLDNING · ${activeWorkspace.name.toUpperCase()}`,
+                        `HOUSEHOLD · ${activeWorkspace.name.toUpperCase()}`,
                       )
                     : tr("MIN SKY · PRIVAT", "MY CLOUD · PERSONAL")
                   : tr("LAGRING", "STORAGE")}
@@ -251,8 +251,8 @@ export function CloudStatusModal({
             >
               <Text style={S.sheetSecondaryActionText}>
                 {tr(
-                  "Administrer økonomisk familie",
-                  "Manage financial family",
+                  "Administrer husholdning",
+                  "Manage household",
                 )}
               </Text>
             </Pressable>

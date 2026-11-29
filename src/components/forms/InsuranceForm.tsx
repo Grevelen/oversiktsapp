@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import {
+  Keyboard,
   LayoutAnimation,
   Pressable,
   Text,
@@ -20,16 +21,12 @@ import {
   isPlaceholderCategory,
   matchCategoryInput,
 } from "../../domain/categoryMatcher";
-import {
-  groupDigits,
-  kr,
-  num,
-  periodToMonthly,
-} from "../../domain/formatters";
+import { groupDigits } from "../../domain/formatters";
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { getTextSuggestions, TextSuggestions } from "../Common";
+import { AmountHeroField } from "./AmountHeroField";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
 import { FormDateField } from "./FormDateField";
 
@@ -96,6 +93,21 @@ export function InsuranceForm({
 
   return (
     <>
+      <AmountHeroField
+        label={tr("Premie", "Premium")}
+        value={fields.monthly || ""}
+        onChangeText={(v) => setField("monthly", v)}
+        period={insurancePeriod}
+        periodOptions={[
+          ["month", tr("Måned", "Month")],
+          ["quarter", tr("Kvartal", "Quarter")],
+          ["year", tr("År", "Year")],
+        ]}
+        onSelectPeriod={setInsurancePeriod}
+        inputRef={amountInputRef}
+        onFocus={onInputFocus}
+      />
+
       <Text style={S.formLabel}>
         {tr("Type forsikring", "Insurance type")}
       </Text>
@@ -117,10 +129,8 @@ export function InsuranceForm({
                 setField("name", isPlaceholder ? "" : t);
                 if (isPlaceholder) {
                   nameInputRef.current?.focus();
-                } else if (!fields.provider) {
-                  providerInputRef.current?.focus();
-                } else if (!fields.monthly) {
-                  amountInputRef.current?.focus();
+                } else {
+                  Keyboard.dismiss();
                 }
               }}
               accessibilityRole="button"
@@ -172,8 +182,10 @@ export function InsuranceForm({
           setField("name", v);
         }}
         onFocus={onInputFocus}
-        returnKeyType="next"
-        onSubmitEditing={() => providerInputRef.current?.focus()}
+        returnKeyType={fields.monthly ? "done" : "next"}
+        onSubmitEditing={() => {
+          if (!fields.monthly) amountInputRef.current?.focus();
+        }}
         placeholder={tr(
           "Velg over eller skriv inn her",
           "Choose above or type here",
@@ -188,11 +200,7 @@ export function InsuranceForm({
         onSelect={({ label }) => {
           setCustomInsuranceSelected(false);
           setField("name", label);
-          if (!fields.provider) {
-            providerInputRef.current?.focus();
-          } else if (!fields.monthly) {
-            amountInputRef.current?.focus();
-          }
+          Keyboard.dismiss();
         }}
       />
 
@@ -229,6 +237,8 @@ export function InsuranceForm({
                   providerInputRef.current?.focus();
                 } else if (!fields.monthly) {
                   amountInputRef.current?.focus();
+                } else {
+                  Keyboard.dismiss();
                 }
               }}
               accessibilityRole="button"
@@ -254,66 +264,16 @@ export function InsuranceForm({
         value={fields.provider || ""}
         onChangeText={(v) => setField("provider", v)}
         onFocus={onInputFocus}
-        returnKeyType="next"
-        onSubmitEditing={() => amountInputRef.current?.focus()}
+        returnKeyType={fields.monthly ? "done" : "next"}
+        onSubmitEditing={() => {
+          if (!fields.monthly) amountInputRef.current?.focus();
+        }}
         placeholder={tr(
           "Velg over eller skriv inn her",
           "Choose above or type here",
         )}
         style={S.input}
       />
-
-      <Text style={S.formLabel}>{tr("Premien gjelder", "Billing period")}</Text>
-      <View style={S.chips}>
-        {(
-          [
-            ["month", tr("Per måned", "Per month")],
-            ["quarter", tr("Per kvartal", "Per quarter")],
-            ["year", tr("Per år", "Per year")],
-          ] as const
-        ).map(([v, l]) => (
-          <Pressable
-            key={v}
-            onPress={() => setInsurancePeriod(v)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: insurancePeriod === v }}
-            style={({ pressed }) => [
-              S.chip,
-              insurancePeriod === v && S.chipOn,
-              pressed && S.pressedSubtle,
-            ]}
-          >
-            <Text style={[S.chipText, insurancePeriod === v && S.chipTextOn]}>
-              {l}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
-      <TextInput
-        ref={amountInputRef}
-        value={fields.monthly || ""}
-        onChangeText={(v) => setField("monthly", groupDigits(v))}
-        onFocus={onInputFocus}
-        placeholder={
-          insurancePeriod === "quarter"
-            ? tr("Premie per kvartal", "Premium per quarter")
-            : insurancePeriod === "year"
-              ? tr("Premie per år", "Premium per year")
-              : tr("Premie per måned", "Premium per month")
-        }
-        keyboardType="decimal-pad"
-        returnKeyType="done"
-        style={S.input}
-      />
-
-      {num(fields.monthly) > 0 &&
-      (insurancePeriod === "quarter" || insurancePeriod === "year") ? (
-        <Text style={S.periodPreviewText}>
-          = {kr(Math.round(periodToMonthly(num(fields.monthly), insurancePeriod)))}/
-          {tr("mnd", "mo")}
-        </Text>
-      ) : null}
 
       {personPicker}
 
@@ -367,6 +327,24 @@ export function InsuranceForm({
           <Text style={S.formLabel}>
             {tr("Forsikringssum", "Insured value")}
           </Text>
+          <TextInput
+            value={fields.insuredValue || ""}
+            onChangeText={(v) => setField("insuredValue", groupDigits(v))}
+            onFocus={onInputFocus}
+            placeholder={
+              currency === "NOK" && insuredValueUnit === "G"
+                ? tr("Antall G", "Number of G")
+                : currency === "NOK"
+                  ? tr("Forsikringssum i kroner", "Insured value (NOK)")
+                  : tr(
+                      `Forsikringssum (${currency})`,
+                      `Insured value (${currency})`,
+                    )
+            }
+            keyboardType="decimal-pad"
+            returnKeyType="done"
+            style={S.input}
+          />
           {currency === "NOK" ? (
             <View style={S.chips}>
               {(["kr", "G"] as InsuredValueUnit[]).map((v) => (
@@ -390,24 +368,6 @@ export function InsuranceForm({
               ))}
             </View>
           ) : null}
-          <TextInput
-            value={fields.insuredValue || ""}
-            onChangeText={(v) => setField("insuredValue", groupDigits(v))}
-            onFocus={onInputFocus}
-            placeholder={
-              currency === "NOK" && insuredValueUnit === "G"
-                ? tr("Antall G", "Number of G")
-                : currency === "NOK"
-                  ? tr("Forsikringssum i kroner", "Insured value (NOK)")
-                  : tr(
-                      `Forsikringssum (${currency})`,
-                      `Insured value (${currency})`,
-                    )
-            }
-            keyboardType="decimal-pad"
-            returnKeyType="done"
-            style={S.input}
-          />
           <TextInput
             value={fields.deductible || ""}
             onChangeText={(v) => setField("deductible", groupDigits(v))}

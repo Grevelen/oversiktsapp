@@ -364,19 +364,40 @@ export function MonthMetric({
   label,
   value,
   onPress,
+  onAdd,
+  addLabel,
 }: {
   icon: Icon;
   label: string;
   value: string;
   onPress?: () => void;
+  onAdd?: () => void;
+  addLabel?: string;
 }) {
+  const { tr } = useI18n();
   const inner = (
     <>
       <View style={S.monthMetricTop}>
         <View style={S.monthMetricIcon}>
           <Ionicons name={icon} size={19} color={C.green} />
         </View>
-        {onPress ? (
+        {onAdd ? (
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              onAdd();
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={addLabel || tr(`Legg til ${label.toLowerCase()}`, `Add ${label.toLowerCase()}`)}
+            style={({ pressed }) => [
+              S.monthMetricAddBtn,
+              pressed && S.pressedSoft,
+            ]}
+          >
+            <Ionicons name="add" size={17} color={C.green} />
+          </Pressable>
+        ) : onPress ? (
           <Ionicons name="chevron-forward" size={15} color={C.muted} />
         ) : null}
       </View>
@@ -497,9 +518,17 @@ export function Progress({ val }: { val: number }) {
   );
 }
 
-export function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={S.flex}>
+export function Stat({
+  label,
+  value,
+  onPress,
+}: {
+  label: string;
+  value: string;
+  onPress?: () => void;
+}) {
+  const inner = (
+    <>
       <Text numberOfLines={1} style={S.statLabel}>
         {label}
       </Text>
@@ -511,8 +540,23 @@ export function Stat({ label, value }: { label: string; value: string }) {
       >
         {value}
       </Text>
-    </View>
+    </>
   );
+
+  if (onPress) {
+    return (
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value}`}
+        style={({ pressed }) => [S.flex, pressed && S.pressedSubtle]}
+      >
+        {inner}
+      </Pressable>
+    );
+  }
+
+  return <View style={S.flex}>{inner}</View>;
 }
 
 export function MonthNavigator({
@@ -564,30 +608,57 @@ export function MonthNavigator({
           <Ionicons name="chevron-back" size={18} color={C.green} />
         </Pressable>
 
-        <Pressable
-          onPress={openPicker}
-          hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
-          accessibilityRole="button"
-          accessibilityLabel={
-            annual
-              ? tr("Velg år", "Choose year")
-              : tr("Velg måned og år", "Choose month and year")
-          }
-          style={({ pressed }) => [
-            S.monthNavCenter,
-            !isCurrent && S.monthNavCenterShifted,
-            pressed && S.monthNavBtnPressed,
-          ]}
-        >
-          <Text style={[S.monthNavText, !isCurrent && S.monthNavTextShifted]}>
-            {annual ? selectedYear : formatMonthLabel(monthKey, locale)}
-          </Text>
-          <Ionicons
-            name="chevron-down"
-            size={14}
-            color={isCurrent ? C.sub : C.green}
-          />
-        </Pressable>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Pressable
+            onPress={openPicker}
+            hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel={
+              annual
+                ? tr("Velg år", "Choose year")
+                : tr("Velg måned og år", "Choose month and year")
+            }
+            style={({ pressed }) => [
+              S.monthNavCenter,
+              !isCurrent && S.monthNavCenterShifted,
+              pressed && S.monthNavBtnPressed,
+            ]}
+          >
+            <Text style={[S.monthNavText, !isCurrent && S.monthNavTextShifted]}>
+              {annual ? selectedYear : formatMonthLabel(monthKey, locale)}
+            </Text>
+            <Ionicons
+              name="chevron-down"
+              size={14}
+              color={isCurrent ? C.sub : C.green}
+            />
+          </Pressable>
+          {!isCurrent ? (
+            <Pressable
+              onPress={() => onChange(currentMonthKey)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={
+                annual
+                  ? tr("Tilbake til inneværende år", "Back to current year")
+                  : tr(
+                      "Tilbake til inneværende måned",
+                      "Back to current month",
+                    )
+              }
+              style={({ pressed }) => [
+                S.monthNavResetBtn,
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <Ionicons
+                name="return-up-back-outline"
+                size={15}
+                color={C.green}
+              />
+            </Pressable>
+          ) : null}
+        </View>
 
         <Pressable
           onPress={() => onChange(shiftMonthKey(monthKey, annual ? 12 : 1))}

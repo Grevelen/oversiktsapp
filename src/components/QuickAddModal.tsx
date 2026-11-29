@@ -114,7 +114,7 @@ export function QuickAddModal({
           <SheetHandle />
           <View style={S.sortSheetHead}>
             <Text style={S.sortSheetTitle}>
-              {tr("Legg til raskt", "Quick add")}
+              {tr("Legg til", "Add")}
             </Text>
             <Pressable
               onPress={close}

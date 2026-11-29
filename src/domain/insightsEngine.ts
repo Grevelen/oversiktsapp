@@ -84,7 +84,7 @@ export function buildInsights(
       target: "Abonnement",
       priority: 110,
       reason: tr(
-        "Overs finner ingen registrerte abonnementer.",
+        "Overs finner ingen registrerte abonnement.",
         "Overs found no recorded subscriptions.",
       ),
     });
@@ -254,14 +254,14 @@ export function buildInsights(
   if (data.subscriptions.length > 0) {
     recs.push({
       id: "subscriptions-overview",
-      title: tr("Registrerte abonnementer", "Recorded subscriptions"),
+      title: tr("Registrerte abonnement", "Recorded subscriptions"),
       detail: isEn
         ? data.subscriptions.length === 1
           ? `1 active subscription totals ${kr(annualSubscriptions)} per year.`
           : `${data.subscriptions.length} active subscriptions total ${kr(annualSubscriptions)} per year.`
         : data.subscriptions.length === 1
           ? `1 aktivt abonnement utgjør ${kr(annualSubscriptions)} per år.`
-          : `${data.subscriptions.length} aktive abonnementer utgjør ${kr(annualSubscriptions)} per år.`,
+          : `${data.subscriptions.length} aktive abonnement utgjør ${kr(annualSubscriptions)} per år.`,
       icon: "repeat-outline",
       target: "Abonnement",
       kind: "observation",
@@ -278,8 +278,8 @@ export function buildInsights(
       id: "buffer-missing",
       title: tr("Opprett et sparemål", "Create a savings goal"),
       detail: tr(
-        "Et sparemål gjør det enklere å følge utviklingen mot noe du ønsker å sette penger til side for.",
-        "A savings goal makes it easier to track progress toward what you are saving for.",
+        "Opprett et sparemål eller en buffer for å følge utviklingen over tid.",
+        "Create a savings goal or emergency fund to track progress over time.",
       ),
       icon: "wallet-outline",
       target: "Sparing",

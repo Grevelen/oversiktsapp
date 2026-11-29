@@ -349,7 +349,7 @@ export function StatisticsModal({
             {data.people.length > 0 && personFilter === "all" ? (
               <View style={S.statsCard}>
                 <Text style={S.greenKicker}>
-                  {tr("ØKONOMISK FAMILIE", "FINANCIAL FAMILY")}
+                  {tr("HUSHOLDNING", "HOUSEHOLD")}
                 </Text>
                 <Text style={S.statsCardTitle}>
                   {tr("Fordeling per person", "Breakdown by person")}
@@ -508,16 +508,13 @@ export function StatisticsModal({
               </View>
             ) : null}
 
-            {/* Kort 4: Løpende avtaler & mulige duplikater */}
+            {/* Kort 4: Løpende avtaler */}
             <View style={S.statsCard}>
               <Text style={S.greenKicker}>
                 {tr("FAST FORPLIKTELSE", "RECURRING COMMITMENTS")}
               </Text>
               <Text style={S.statsCardTitle}>
-                {tr(
-                  "Løpende avtaler & duplikater",
-                  "Recurring plans & duplicates",
-                )}
+                {tr("Løpende avtaler", "Recurring plans")}
               </Text>
               <Text style={S.statsSentence}>
                 {tr(
@@ -574,8 +571,8 @@ export function StatisticsModal({
                         <Text style={S.statsDupSub}>
                           {kr(Math.round(dup.annualTotal))}/{tr("år", "yr")} •{" "}
                           {tr(
-                            "Sjekk om et familieabonnement lønner seg.",
-                            "Check whether a family plan could save money.",
+                            "Vurder om et delt abonnement passer bedre.",
+                            "Consider whether a shared plan fits better.",
                           )}
                         </Text>
                         {isOpen ? (
@@ -644,8 +641,8 @@ export function StatisticsModal({
                 <Ionicons name="people-outline" size={17} color={C.green} />
                 <Text style={S.statsPeopleHintText}>
                   {tr(
-                    "Deler du økonomi? Legg til personer i økonomisk familie for å se fordeling per person.",
-                    "Sharing finances? Add people in Financial family to see per-person breakdown.",
+                    "Deler du økonomi? Legg til personer under Husholdning for å se fordeling per person.",
+                    "Sharing finances? Add people under Household to see per-person breakdown.",
                   )}
                 </Text>
                 <Ionicons name="chevron-forward" size={16} color={C.green} />

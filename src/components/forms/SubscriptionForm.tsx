@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import {
+  Keyboard,
   LayoutAnimation,
   Pressable,
   Text,
@@ -17,16 +18,11 @@ import {
   isPlaceholderCategory,
   matchCategoryInput,
 } from "../../domain/categoryMatcher";
-import {
-  groupDigits,
-  kr,
-  num,
-  periodToMonthly,
-} from "../../domain/formatters";
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { getTextSuggestions, TextSuggestions } from "../Common";
+import { AmountHeroField } from "./AmountHeroField";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
 import { FormDateField } from "./FormDateField";
 
@@ -106,6 +102,21 @@ export function SubscriptionForm({
 
   return (
     <>
+      <AmountHeroField
+        label={tr("Beløp", "Amount")}
+        value={fields.monthly || ""}
+        onChangeText={(v) => setField("monthly", v)}
+        period={subscriptionPeriod}
+        periodOptions={[
+          ["month", tr("Måned", "Month")],
+          ["quarter", tr("Kvartal", "Quarter")],
+          ["year", tr("År", "Year")],
+        ]}
+        onSelectPeriod={setSubscriptionPeriod}
+        inputRef={amountInputRef}
+        onFocus={onInputFocus}
+      />
+
       <Text style={S.formLabel}>{tr("Kategori", "Category")}</Text>
       <View>
         {!subscriptionGroup ? (
@@ -175,6 +186,8 @@ export function SubscriptionForm({
                           nameInputRef.current?.focus();
                         } else if (!fields.monthly) {
                           amountInputRef.current?.focus();
+                        } else {
+                          Keyboard.dismiss();
                         }
                       }}
                       accessibilityRole="button"
@@ -211,8 +224,10 @@ export function SubscriptionForm({
         value={fields.name || ""}
         onChangeText={handleNameChange}
         onFocus={onInputFocus}
-        returnKeyType="next"
-        onSubmitEditing={() => amountInputRef.current?.focus()}
+        returnKeyType={fields.monthly ? "done" : "next"}
+        onSubmitEditing={() => {
+          if (!fields.monthly) amountInputRef.current?.focus();
+        }}
         placeholder={tr(
           "Velg over eller skriv inn her",
           "Choose above or type here",
@@ -228,7 +243,11 @@ export function SubscriptionForm({
           autoOpenedRef.current = false;
           setSubscriptionGroup(group);
           mergeFields({ name: label, category: group });
-          if (!fields.monthly) amountInputRef.current?.focus();
+          if (!fields.monthly) {
+            amountInputRef.current?.focus();
+          } else {
+            Keyboard.dismiss();
+          }
         }}
       />
 
@@ -249,60 +268,6 @@ export function SubscriptionForm({
               : undefined
           }
         />
-      ) : null}
-
-      <Text style={S.formLabel}>{tr("Betalingsperiode", "Billing period")}</Text>
-      <View style={S.chips}>
-        {(
-          [
-            ["month", tr("Per måned", "Per month")],
-            ["quarter", tr("Per kvartal", "Per quarter")],
-            ["year", tr("Per år", "Per year")],
-          ] as const
-        ).map(([v, l]) => (
-          <Pressable
-            key={v}
-            onPress={() => setSubscriptionPeriod(v)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: subscriptionPeriod === v }}
-            style={({ pressed }) => [
-              S.chip,
-              subscriptionPeriod === v && S.chipOn,
-              pressed && S.pressedSubtle,
-            ]}
-          >
-            <Text
-              style={[S.chipText, subscriptionPeriod === v && S.chipTextOn]}
-            >
-              {l}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
-      <TextInput
-        ref={amountInputRef}
-        value={fields.monthly || ""}
-        onChangeText={(v) => setField("monthly", groupDigits(v))}
-        onFocus={onInputFocus}
-        placeholder={
-          subscriptionPeriod === "quarter"
-            ? tr("Kostnad per kvartal", "Cost per quarter")
-            : subscriptionPeriod === "year"
-              ? tr("Kostnad per år", "Cost per year")
-              : tr("Kostnad per måned", "Cost per month")
-        }
-        keyboardType="decimal-pad"
-        returnKeyType="done"
-        style={S.input}
-      />
-
-      {num(fields.monthly) > 0 &&
-      (subscriptionPeriod === "quarter" || subscriptionPeriod === "year") ? (
-        <Text style={S.periodPreviewText}>
-          = {kr(Math.round(periodToMonthly(num(fields.monthly), subscriptionPeriod)))}/
-          {tr("mnd", "mo")}
-        </Text>
       ) : null}
 
       {personPicker}

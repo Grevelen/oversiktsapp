@@ -16,6 +16,7 @@ import { groupDigits } from "../../domain/formatters";
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
+import { AmountHeroField } from "./AmountHeroField";
 import { FormDateField } from "./FormDateField";
 
 export function GoalForm({
@@ -46,6 +47,19 @@ export function GoalForm({
 
   return (
     <>
+      <AmountHeroField
+        label={tr("Månedlig sparing", "Monthly saving")}
+        value={fields.monthly || ""}
+        onChangeText={(v) => setField("monthly", v)}
+        period="month"
+        inputRef={monthlyInputRef}
+        onFocus={onInputFocus}
+        subtext={tr(
+          "Inkluderes i budsjettet.",
+          "Included in your budget.",
+        )}
+      />
+
       <Text style={S.formLabel}>{tr("Type sparing", "Savings type")}</Text>
       <View style={S.categoryGrid}>
         {GOAL_CATEGORIES.map((x) => {
@@ -62,9 +76,7 @@ export function GoalForm({
                 pressed && S.pressedSubtle,
               ]}
             >
-              <View
-                style={[S.categoryIcon, active && S.categoryIconOn]}
-              >
+              <View style={[S.categoryIcon, active && S.categoryIconOn]}>
                 <Ionicons
                   name={goalIcon({
                     id: "",
@@ -96,26 +108,23 @@ export function GoalForm({
         value={fields.name || ""}
         onChangeText={(v) => setField("name", v)}
         onFocus={onInputFocus}
-        returnKeyType="next"
-        onSubmitEditing={() => monthlyInputRef.current?.focus()}
+        returnKeyType={fields.monthly ? "done" : "next"}
+        onSubmitEditing={() => {
+          if (!fields.monthly) monthlyInputRef.current?.focus();
+        }}
         placeholder={
           category === "Buffer"
             ? tr("Navn (f.eks. Bufferkonto)", "Name (e.g. Emergency fund)")
             : category === "Fond"
-              ? tr("Navn (f.eks. Globalt indeksfond)", "Name (e.g. Global index fund)")
-              : tr("Navn på sparemål (f.eks. Ferietur)", "Goal name (e.g. Vacation)")
+              ? tr(
+                  "Navn (f.eks. Globalt indeksfond)",
+                  "Name (e.g. Global index fund)",
+                )
+              : tr(
+                  "Navn på sparemål (f.eks. Ferietur)",
+                  "Goal name (e.g. Vacation)",
+                )
         }
-        style={S.input}
-      />
-
-      <TextInput
-        ref={monthlyInputRef}
-        value={fields.monthly || ""}
-        onChangeText={(v) => setField("monthly", groupDigits(v))}
-        onFocus={onInputFocus}
-        placeholder={tr("Fast månedlig sparing", "Fixed monthly saving")}
-        keyboardType="decimal-pad"
-        returnKeyType="done"
         style={S.input}
       />
 

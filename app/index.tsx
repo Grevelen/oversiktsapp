@@ -91,6 +91,10 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [cloudStatusOpen, setCloudStatusOpen] = useState(false);
+  const [budgetOpenRequest, setBudgetOpenRequest] = useState<{
+    section: "income" | "expense" | "saving";
+    token: number;
+  } | null>(null);
 
   const {
     workspace,
@@ -261,10 +265,19 @@ export default function App() {
   const resetInsights = () =>
     setData((d) => ({
       ...d,
-      dismissedInsights: (d.dismissedInsights || []).filter(
-        (id) => id === "family-form-prompt",
-      ),
+      dismissedInsights: [],
     }));
+
+  const requestOpenBudgetSection = useCallback(
+    (section: "income" | "expense" | "saving") => {
+      setTab("Budsjett");
+      setBudgetOpenRequest((prev) => ({
+        section,
+        token: (prev?.token ?? 0) + 1,
+      }));
+    },
+    [],
+  );
 
   const resetUiState = useCallback(() => {
     setTab("Oversikt");
@@ -283,12 +296,12 @@ export default function App() {
   const resetAppData = () =>
     Alert.alert(
       workspace.kind === "household"
-        ? tr("Nullstill delt familiebudsjett?", "Reset shared family budget?")
+        ? tr("Nullstill delt husholdning?", "Reset shared household?")
         : tr("Nullstill appdata?", "Reset app data?"),
       workspace.kind === "household"
         ? tr(
-            `Dette sletter alle registrerte data i «${workspace.name}» for alle medlemmer i familien.`,
-            `This deletes all recorded data in “${workspace.name}” for everyone in the family.`,
+            `Dette sletter alle registrerte data i «${workspace.name}» for alle medlemmer i husholdningen.`,
+            `This deletes all recorded data in “${workspace.name}” for everyone in the household.`,
           )
         : personalCloudEnabled
           ? tr(
@@ -480,17 +493,23 @@ export default function App() {
     openEdit("expense", row.id);
   };
 
-  const saveIncome = (x: Omit<BudgetItem, "id">) => {
+  const saveIncome = (x: Omit<BudgetItem, "id">, keepOpen?: boolean) => {
     setData((d) => ({
       ...d,
       incomes: editId
         ? d.incomes.map((v) => (v.id === editId ? { ...x, id: editId } : v))
         : [...d.incomes, { ...x, id: uid("in") }],
     }));
-    closeForm();
+    if (!editId && tab === "Budsjett") {
+      setBudgetOpenRequest((prev) => ({
+        section: "income",
+        token: (prev?.token ?? 0) + 1,
+      }));
+    }
+    if (!keepOpen) closeForm();
   };
 
-  const saveExpense = (x: Omit<BudgetItem, "id">) => {
+  const saveExpense = (x: Omit<BudgetItem, "id">, keepOpen?: boolean) => {
     setData((d) => {
       if (
         !editId &&
@@ -546,20 +565,29 @@ export default function App() {
           : [...d.expenses, { ...x, id: uid("ex") }],
       };
     });
-    closeForm();
+    if (!editId && tab === "Budsjett") {
+      setBudgetOpenRequest((prev) => ({
+        section: "expense",
+        token: (prev?.token ?? 0) + 1,
+      }));
+    }
+    if (!keepOpen) closeForm();
   };
 
-  const saveInsurance = (x: Omit<Insurance, "id">) => {
+  const saveInsurance = (x: Omit<Insurance, "id">, keepOpen?: boolean) => {
     setData((d) => ({
       ...d,
       insurance: editId
         ? d.insurance.map((v) => (v.id === editId ? { ...x, id: editId } : v))
         : [...d.insurance, { ...x, id: uid("i") }],
     }));
-    closeForm();
+    if (!keepOpen) closeForm();
   };
 
-  const saveSubscription = (x: Omit<Subscription, "id">) => {
+  const saveSubscription = (
+    x: Omit<Subscription, "id">,
+    keepOpen?: boolean,
+  ) => {
     setData((d) => ({
       ...d,
       subscriptions: editId
@@ -568,17 +596,23 @@ export default function App() {
           )
         : [...d.subscriptions, { ...x, id: uid("s") }],
     }));
-    closeForm();
+    if (!keepOpen) closeForm();
   };
 
-  const saveGoal = (x: Omit<Goal, "id">) => {
+  const saveGoal = (x: Omit<Goal, "id">, keepOpen?: boolean) => {
     setData((d) => ({
       ...d,
       goals: editId
         ? d.goals.map((v) => (v.id === editId ? { ...x, id: editId } : v))
         : [...d.goals, { ...x, id: uid("g") }],
     }));
-    closeForm();
+    if (!editId && tab === "Budsjett") {
+      setBudgetOpenRequest((prev) => ({
+        section: "saving",
+        token: (prev?.token ?? 0) + 1,
+      }));
+    }
+    if (!keepOpen) closeForm();
   };
 
   const addPerson = (person: Person) =>
@@ -676,6 +710,7 @@ export default function App() {
                 onDismiss={dismissInsight}
                 onReset={resetInsights}
                 openBudget={() => setTab("Budsjett")}
+                openBudgetSection={requestOpenBudgetSection}
                 openStatistics={() => setStatsOpen(true)}
                 openQuickAdd={() => setQuickAddOpen(true)}
                 openAdd={openAdd}
@@ -691,6 +726,7 @@ export default function App() {
                 onResetPersonFilter={() => setActivePersonFilter("all")}
                 data={data}
                 budget={budget}
+                openSectionRequest={budgetOpenRequest}
                 addIncome={() => openAdd("income")}
                 addExpense={() => openAdd("expense")}
                 addGoal={() => openAdd("goal")}
@@ -845,15 +881,13 @@ export default function App() {
             initial={initialForm}
             editing={!!editId}
             activeMonthKey={activeMonthKey}
+            activePersonFilter={activePersonFilter}
             people={data.people}
-            familyPromptDismissed={(data.dismissedInsights || []).includes(
-              "family-form-prompt",
-            )}
             onOpenFamilySetup={() => {
               setMenuInitialSection("family");
               setAboutOpen(true);
             }}
-            onDismissFamilyPrompt={() => dismissInsight("family-form-prompt")}
+            onOpenStatistics={() => setStatsOpen(true)}
             customCategories={data.customCategories}
             onSaveCustomCategory={saveCustomCategory}
             close={closeForm}

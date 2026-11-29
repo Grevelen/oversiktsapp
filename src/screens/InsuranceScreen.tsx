@@ -118,8 +118,8 @@ export function InsuranceScreen({
           subtitle={
             items.length === 0
               ? tr(
-                  "Samle bil-, innbo-, reise- og personforsikringer her for full oversikt over årskostnaden.",
-                  "Gather your car, home, travel, and personal policies here to track annual costs.",
+                  "Samle bil-, innbo-, reise- og personforsikringer for oversikt over årskostnaden.",
+                  "Gather your car, home, travel, and personal policies to track annual costs.",
                 )
               : tr(
                   "Velg «Alle» i toppteksten eller knytt en forsikring til denne personen.",
@@ -284,117 +284,120 @@ export function InsuranceScreen({
                     value={`${kr(selected.registeredAmount ?? selected.monthly)} • ${periodLabel(selected.registeredPeriod ?? "month", locale).toLowerCase()}`}
                   />
                 </View>
-                <View style={S.insSection}>
-                  <Text style={S.insSectionTitle}>
-                    {tr("Avtalen", "Policy")}
-                  </Text>
-                  <FactRow
-                    label={tr("Dekning", "Coverage")}
-                    value={
-                      selected.coverage ||
-                      selected.coverageType ||
-                      tr("Ikke registrert", "Not recorded")
-                    }
-                  />
-                  <FactRow
-                    label={tr("Fornyelse", "Renewal")}
-                    value={
-                      selected.expiryDate ||
-                      selected.renewal ||
-                      tr("Ikke registrert", "Not recorded")
-                    }
-                  />
-                  <FactRow
-                    label={tr("Egenandel", "Deductible")}
-                    value={
-                      selected.deductible ||
-                      tr("Ikke registrert", "Not recorded")
-                    }
-                  />
-                  {people.length > 0 ? (
-                    <FactRow
-                      label={tr("Tilknyttet", "Assigned to")}
-                      value={
-                        formatSplitsSummary(selected.splits, people) ||
-                        tr("Felles", "Shared")
-                      }
-                    />
-                  ) : null}
-                </View>
-                <View style={S.insSection}>
-                  <Text style={S.insSectionTitle}>{tr("Notat", "Note")}</Text>
-                  <Text style={S.insNoteText}>
-                    {selected.note || tr("Ikke registrert", "Not recorded")}
-                  </Text>
-                </View>
-                <View style={S.insSection}>
-                  <Text style={S.insSectionTitle}>
-                    {tr("Flere detaljer", "More details")}
-                  </Text>
-                  <FactRow
-                    label={tr("Bonus", "No-claims bonus")}
-                    value={
-                      selected.bonus || tr("Ikke registrert", "Not recorded")
-                    }
-                  />
-                  <FactRow
-                    label={tr("Forsikringssum", "Insured value")}
-                    value={
-                      selected.insuredValue
-                        ? `${selected.insuredValue} ${selected.insuredValueUnit === "G" && currency === "NOK" ? "G" : currency === "NOK" ? "kr" : currency}`
-                        : tr("Ikke registrert", "Not recorded")
-                    }
-                  />
-                  <FactRow
-                    label={tr("Startdato", "Start date")}
-                    value={
-                      selected.startDate ||
-                      tr("Ikke registrert", "Not recorded")
-                    }
-                  />
-                </View>
+                {selected.coverage ||
+                selected.coverageType ||
+                selected.expiryDate ||
+                selected.renewal ||
+                selected.deductible ||
+                people.length > 0 ? (
+                  <View style={S.insSection}>
+                    <Text style={S.insSectionTitle}>
+                      {tr("Avtalen", "Policy")}
+                    </Text>
+                    {selected.coverage || selected.coverageType ? (
+                      <FactRow
+                        label={tr("Dekning", "Coverage")}
+                        value={selected.coverage || selected.coverageType || ""}
+                      />
+                    ) : null}
+                    {selected.expiryDate || selected.renewal ? (
+                      <FactRow
+                        label={tr("Fornyelse", "Renewal")}
+                        value={selected.expiryDate || selected.renewal || ""}
+                      />
+                    ) : null}
+                    {selected.deductible ? (
+                      <FactRow
+                        label={tr("Egenandel", "Deductible")}
+                        value={selected.deductible}
+                      />
+                    ) : null}
+                    {people.length > 0 ? (
+                      <FactRow
+                        label={tr("Tilknyttet", "Assigned to")}
+                        value={
+                          formatSplitsSummary(selected.splits, people) ||
+                          tr("Felles", "Shared")
+                        }
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
+                {selected.note ? (
+                  <View style={S.insSection}>
+                    <Text style={S.insSectionTitle}>{tr("Notat", "Note")}</Text>
+                    <Text style={S.insNoteText}>{selected.note}</Text>
+                  </View>
+                ) : null}
+                {selected.bonus ||
+                selected.insuredValue ||
+                selected.startDate ? (
+                  <View style={S.insSection}>
+                    <Text style={S.insSectionTitle}>
+                      {tr("Flere detaljer", "More details")}
+                    </Text>
+                    {selected.bonus ? (
+                      <FactRow
+                        label={tr("Bonus", "No-claims bonus")}
+                        value={selected.bonus}
+                      />
+                    ) : null}
+                    {selected.insuredValue ? (
+                      <FactRow
+                        label={tr("Forsikringssum", "Insured value")}
+                        value={`${selected.insuredValue} ${selected.insuredValueUnit === "G" && currency === "NOK" ? "G" : currency === "NOK" ? "kr" : currency}`}
+                      />
+                    ) : null}
+                    {selected.startDate ? (
+                      <FactRow
+                        label={tr("Startdato", "Start date")}
+                        value={selected.startDate}
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
                 <View style={S.insBudgetTag}>
                   <Ionicons name="checkmark-circle" size={17} color={C.green} />
                   <Text style={S.insBudgetTagText}>
                     {tr("Lagt til i budsjettet", "Included in your budget")}
                   </Text>
                 </View>
-                <View style={S.popupActions}>
-                  <Pressable
-                    onPress={() => {
-                      const id = selected.id;
-                      setSelected(null);
-                      edit(id);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={tr("Rediger", "Edit")}
-                    style={({ pressed }) => [
-                      S.insEditAction,
-                      pressed && S.pressedSoft,
-                    ]}
-                  >
-                    <Ionicons name="pencil-outline" size={18} color={C.green} />
-                    <Text style={S.insEditActionText}>
-                      {tr("Rediger", "Edit")}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => {
-                      const current = selected;
-                      setSelected(null);
-                      del(current.id, trCat(current.type));
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={tr("Slett", "Delete")}
-                    style={({ pressed }) => [
-                      S.insDeleteAction,
-                      pressed && S.pressedSoft,
-                    ]}
-                  >
-                    <Ionicons name="trash-outline" size={20} color={C.red} />
-                  </Pressable>
-                </View>
               </ScrollView>
+              <View style={S.popupStickyFooter}>
+                <Pressable
+                  onPress={() => {
+                    const id = selected.id;
+                    setSelected(null);
+                    edit(id);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr("Rediger", "Edit")}
+                  style={({ pressed }) => [
+                    S.insEditAction,
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <Ionicons name="pencil-outline" size={18} color={C.green} />
+                  <Text style={S.insEditActionText}>
+                    {tr("Rediger", "Edit")}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    const current = selected;
+                    setSelected(null);
+                    del(current.id, trCat(current.type));
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr("Slett", "Delete")}
+                  style={({ pressed }) => [
+                    S.insDeleteAction,
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <Ionicons name="trash-outline" size={20} color={C.red} />
+                </Pressable>
+              </View>
             </View>
           ) : null}
         </View>

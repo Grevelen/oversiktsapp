@@ -26,12 +26,12 @@ export function IntroCelebrationModal({
             <Ionicons name="sparkles" size={28} color={C.green} />
           </View>
           <Text style={S.celebrationTitle}>
-            {tr("Gratulerer!", "You're all set!")}
+            {tr("Oversikten er klar", "Your overview is ready")}
           </Text>
           <Text style={S.celebrationText}>
             {tr(
-              "Du er nå på vei mot bedre økonomisk oversikt.",
-              "You are on your way to a clearer financial overview.",
+              "De første postene er på plass. Du kan endre eller legge til mer når som helst.",
+              "Your first entries are in place. You can edit or add more at any time.",
             )}
           </Text>
           <Pressable
@@ -44,7 +44,7 @@ export function IntroCelebrationModal({
             ]}
           >
             <Text style={S.primaryText}>
-              {tr("Se oversikten min", "View my overview")}
+              {tr("Gå til oversikten", "Go to overview")}
             </Text>
           </Pressable>
         </View>

@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import {
+  Keyboard,
   LayoutAnimation,
   Pressable,
   Text,
@@ -18,17 +19,12 @@ import {
   matchCategoryInput,
   normalizeCategoryText,
 } from "../../domain/categoryMatcher";
-import {
-  dateText,
-  groupDigits,
-  kr,
-  num,
-  periodToMonthly,
-} from "../../domain/formatters";
+import { dateText } from "../../domain/formatters";
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { getTextSuggestions, TextSuggestions } from "../Common";
+import { AmountHeroField } from "./AmountHeroField";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
 import { FormDateField } from "./FormDateField";
 
@@ -84,14 +80,14 @@ export function IncomeForm({
 
   const periodChoices = isSalary
     ? ([
-        ["month", tr("Månedslønn", "Monthly salary")],
-        ["year", tr("Årslønn", "Annual salary")],
+        ["month", tr("Månedslønn", "Monthly")],
+        ["year", tr("Årslønn", "Annual")],
         ["once", tr("Enkeltpost", "One-time")],
       ] as const)
     : ([
-        ["month", tr("Per måned", "Per month")],
-        ["quarter", tr("Per kvartal", "Per quarter")],
-        ["year", tr("Per år", "Per year")],
+        ["month", tr("Måned", "Month")],
+        ["quarter", tr("Kvartal", "Quarter")],
+        ["year", tr("År", "Year")],
         ["once", tr("Enkeltpost", "One-time")],
       ] as const);
 
@@ -114,14 +110,42 @@ export function IncomeForm({
     }
   };
 
-  const parsedAmount = num(fields.monthly);
-  const monthlyPreview =
-    parsedAmount > 0 && (incomePeriod === "year" || incomePeriod === "quarter")
-      ? Math.round(periodToMonthly(parsedAmount, incomePeriod))
-      : 0;
-
   return (
     <>
+      <AmountHeroField
+        label={
+          isSalary
+            ? tr("Utbetalt beløp", "Net amount")
+            : tr("Beløp", "Amount")
+        }
+        value={fields.monthly || ""}
+        onChangeText={(v) => setField("monthly", v)}
+        period={incomePeriod}
+        periodOptions={periodChoices}
+        onSelectPeriod={setIncomePeriod}
+        inputRef={amountInputRef}
+        onFocus={onInputFocus}
+      />
+
+      {incomePeriod === "once" ? (
+        <FormDateField
+          label={tr(
+            "Dato (gjelder for den måneden)",
+            "Date (applies to that month)",
+          )}
+          value={fields.date}
+          placeholder={dateText(new Date())}
+          accessibilityLabel={tr(
+            "Velg dato for enkeltpost",
+            "Choose date for one-time item",
+          )}
+          open={showDate}
+          onOpen={() => setShowDate(true)}
+          onClose={() => setShowDate(false)}
+          onChange={(d) => setField("date", d)}
+        />
+      ) : null}
+
       <Text style={S.formLabel}>{tr("Inntektstype", "Income type")}</Text>
       <View>
         {!incomeGroup ? (
@@ -189,6 +213,8 @@ export function IncomeForm({
                         categoryInputRef.current?.focus();
                       } else if (!fields.monthly) {
                         amountInputRef.current?.focus();
+                      } else {
+                        Keyboard.dismiss();
                       }
                     }}
                     accessibilityRole="button"
@@ -224,8 +250,10 @@ export function IncomeForm({
         value={fields.category || ""}
         onChangeText={handleCategoryChange}
         onFocus={onInputFocus}
-        returnKeyType="next"
-        onSubmitEditing={() => amountInputRef.current?.focus()}
+        returnKeyType={fields.monthly ? "done" : "next"}
+        onSubmitEditing={() => {
+          if (!fields.monthly) amountInputRef.current?.focus();
+        }}
         placeholder={tr(
           "Velg over eller skriv inn her",
           "Choose above or type here",
@@ -244,7 +272,11 @@ export function IncomeForm({
           if (label === "Lønn" && incomePeriod === "quarter") {
             setIncomePeriod("month");
           }
-          if (!fields.monthly) amountInputRef.current?.focus();
+          if (!fields.monthly) {
+            amountInputRef.current?.focus();
+          } else {
+            Keyboard.dismiss();
+          }
         }}
       />
 
@@ -263,75 +295,6 @@ export function IncomeForm({
                 }
               : undefined
           }
-        />
-      ) : null}
-
-      <Text style={S.formLabel}>{tr("Beløpet gjelder", "Frequency")}</Text>
-      <View style={S.chips}>
-        {periodChoices.map(([v, l]) => (
-          <Pressable
-            key={v}
-            onPress={() => setIncomePeriod(v)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: incomePeriod === v }}
-            style={({ pressed }) => [
-              S.chip,
-              incomePeriod === v && S.chipOn,
-              pressed && S.pressedSubtle,
-            ]}
-          >
-            <Text style={[S.chipText, incomePeriod === v && S.chipTextOn]}>
-              {l}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
-      <TextInput
-        ref={amountInputRef}
-        value={fields.monthly || ""}
-        onChangeText={(v) => setField("monthly", groupDigits(v))}
-        onFocus={onInputFocus}
-        placeholder={
-          incomePeriod === "once"
-            ? tr("Beløp (enkeltpost)", "Amount (one-time)")
-            : incomePeriod === "year"
-              ? isSalary
-                ? tr("Beløp utbetalt per år", "Net amount per year")
-                : tr("Beløp per år", "Amount per year")
-              : incomePeriod === "quarter"
-                ? tr("Beløp per kvartal", "Amount per quarter")
-                : isSalary
-                  ? tr("Beløp utbetalt per måned", "Net amount per month")
-                  : tr("Beløp per måned", "Amount per month")
-        }
-        keyboardType="decimal-pad"
-        returnKeyType="done"
-        style={S.input}
-      />
-
-      {monthlyPreview > 0 ? (
-        <Text style={S.periodPreviewText}>
-          = {kr(monthlyPreview)}/{tr("mnd", "mo")}
-        </Text>
-      ) : null}
-
-      {incomePeriod === "once" ? (
-        <FormDateField
-          label={tr(
-            "Dato (gjelder for den måneden)",
-            "Date (applies to that month)",
-          )}
-          value={fields.date}
-          placeholder={dateText(new Date())}
-          accessibilityLabel={tr(
-            "Velg dato for enkeltpost",
-            "Choose date for one-time item",
-          )}
-          open={showDate}
-          onOpen={() => setShowDate(true)}
-          onClose={() => setShowDate(false)}
-          onChange={(d) => setField("date", d)}
         />
       ) : null}
 

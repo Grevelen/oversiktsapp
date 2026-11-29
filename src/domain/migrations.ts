@@ -51,7 +51,7 @@ export function parseStoredWorkspace(raw: string | null): ActiveWorkspace {
         name:
           typeof parsed.name === "string" && parsed.name.trim()
             ? parsed.name.trim()
-            : "Familie",
+            : "Husholdning",
       };
     }
   } catch {}
