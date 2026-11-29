@@ -175,6 +175,7 @@ export type BudgetSummary = BudgetPeriodTotals & {
   monthKey: string;
   year: number;
   rows: BudgetRow[];
+  annualRows: BudgetRow[];
   savingRows: BudgetRow[];
   recurringIncome: number;
   oneTimeIncome: number;

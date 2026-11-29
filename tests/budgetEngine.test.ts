@@ -161,6 +161,17 @@ describe("budgetEngine", () => {
     assert.equal(nov.annual.income, 483400);
     assert.equal(nov.annual.expense, 149700);
     assert.equal(nov.annual.left, 333700);
+    // annualRows includes all one-time expenses from 2026 (both Nov and Oct), while rows only has Nov
+    assert.equal(nov.rows.length, 2);
+    assert.equal(nov.annualRows.length, 3);
+    assert.equal(
+      getIncomesForMonthFiltered(data, "2026-12", "all", false).length,
+      1,
+    );
+    assert.equal(
+      getIncomesForMonthFiltered(data, "2026-12", "all", true).length,
+      2,
+    );
 
     // December has only recurring items (no Nov/Oct one-time items)
     const dec = calculateBudget(data, "2026-12");

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import {
   LayoutAnimation,
   Pressable,
@@ -50,8 +50,6 @@ export function InfoSectionHeader({
   infoTitle,
   infoText,
   infoAccessibilityLabel,
-  right,
-  children,
 }: {
   title: string;
   titleStyle?: StyleProp<TextStyle>;
@@ -59,8 +57,6 @@ export function InfoSectionHeader({
   infoTitle?: string;
   infoText?: string;
   infoAccessibilityLabel: string;
-  right?: ReactNode;
-  children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -82,7 +78,6 @@ export function InfoSectionHeader({
             accessibilityLabel={infoAccessibilityLabel}
           />
         </View>
-        {right}
       </View>
       {open ? (
         <View style={[S.personInfoCard, { marginTop: 8, marginBottom: 8 }]}>
@@ -90,7 +85,6 @@ export function InfoSectionHeader({
             <Text style={S.personInfoTitle}>{infoTitle}</Text>
           ) : null}
           {infoText ? <Text style={S.personInfoText}>{infoText}</Text> : null}
-          {children}
         </View>
       ) : null}
     </View>

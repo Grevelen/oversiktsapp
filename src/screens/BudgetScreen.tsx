@@ -10,6 +10,13 @@ import type {
   Tab,
 } from "../domain/types";
 import { getIncomesForMonthFiltered } from "../domain/budgetEngine";
+import {
+  expenseGroupIcon,
+  goalIcon,
+  incomeIcon,
+  insIcon,
+  subIcon,
+} from "../domain/catalogs";
 import { countText, formatShortMonth, kr } from "../domain/formatters";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
@@ -75,7 +82,10 @@ export function BudgetScreen({
     expense: false,
     saving: false,
   });
-  const [selected, setSelected] = useState<SelectedBudgetDetail | null>(null);
+  const [selectedTarget, setSelectedTarget] = useState<{
+    section: "income" | "expense" | "saving";
+    id: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!openSectionRequest) return;
@@ -100,18 +110,34 @@ export function BudgetScreen({
   );
 
   const activeIncomes = useMemo(
-    () => getIncomesForMonthFiltered(data, monthKey, personFilter),
-    [data, monthKey, personFilter],
+    () => getIncomesForMonthFiltered(data, monthKey, personFilter, annual),
+    [data, monthKey, personFilter, annual],
   );
 
+  const hasAnyIncomesInPeriod = useMemo(
+    () => getIncomesForMonthFiltered(data, monthKey, "all", annual).length > 0,
+    [data, monthKey, annual],
+  );
+
+  const sourceExpenseRows = annual ? budget.annualRows : budget.rows;
   const filteredExpenseRows = useMemo(
     () =>
-      budget.rows.map((row) => ({
+      sourceExpenseRows.map((row) => ({
         row,
         share: row.filterShare ?? 100,
       })),
-    [budget.rows],
+    [sourceExpenseRows],
   );
+
+  const hasAnyExpensesInPeriod = useMemo(() => {
+    if (data.insurance.length > 0 || data.subscriptions.length > 0) return true;
+    const yearPrefix = `${budget.year}-`;
+    return data.expenses.some(
+      (e) =>
+        e.registeredPeriod !== "once" ||
+        (annual ? e.monthKey?.startsWith(yearPrefix) : e.monthKey === monthKey),
+    );
+  }, [data.expenses, data.insurance.length, data.subscriptions.length, annual, budget.year, monthKey]);
 
   const filteredSavingRows = useMemo(
     () =>
@@ -133,6 +159,241 @@ export function BudgetScreen({
     }
     return "";
   };
+
+  const buildIncomeDetail = (
+    x: (typeof activeIncomes)[number]["item"],
+    share: number,
+  ): SelectedBudgetDetail => {
+    const isOneTime = x.registeredPeriod === "once";
+    const peopleTag = peopleBadgeFor(x.splits);
+    const hasOrigin = Boolean(
+      x.origin && x.origin !== "Ikke oppgitt" && x.origin !== "Not specified",
+    );
+    const displayName = hasOrigin ? x.origin! : trCat(x.category);
+    return {
+      kicker: tr("INNTEKT", "INCOME"),
+      icon: incomeIcon(x.category),
+      title: displayName,
+      category: x.category,
+      monthly: x.monthly,
+      share,
+      isOneTime,
+      details: [
+        ...(peopleTag
+          ? [{ label: tr("Tilknyttet", "Assigned to"), value: peopleTag }]
+          : []),
+        ...(isOneTime && x.date
+          ? [{ label: tr("Dato", "Date"), value: x.date }]
+          : []),
+        ...(x.note ? [{ label: tr("Notat", "Note"), value: x.note }] : []),
+      ],
+      onEdit: () => editIncome(x.id),
+      onDelete: () => deleteIncome(x.id),
+      onDuplicate: isOneTime ? () => duplicateIncome(x.id) : undefined,
+    };
+  };
+
+  const buildExpenseDetail = (
+    x: BudgetRow,
+    share: number,
+  ): SelectedBudgetDetail => {
+    const manualItem =
+      x.source === "manual"
+        ? data.expenses.find((e) => e.id === x.id)
+        : undefined;
+    const linkedIns =
+      x.source === "insurance"
+        ? data.insurance.find((i) => i.id === x.sourceId)
+        : undefined;
+    const linkedSub =
+      x.source === "subscription"
+        ? data.subscriptions.find((s) => s.id === x.sourceId)
+        : undefined;
+    const isOneTime = Boolean(x.isOneTime);
+    const peopleTag = peopleBadgeFor(x.splits);
+    const rowIcon: Icon =
+      x.source === "insurance"
+        ? insIcon(x.name)
+        : x.source === "subscription"
+          ? subIcon(x.name, linkedSub?.category)
+          : expenseGroupIcon(x.category);
+    const hasProvider = Boolean(
+      linkedIns?.provider &&
+        linkedIns.provider !== "Ikke registrert" &&
+        linkedIns.provider !== "Ikke oppgitt",
+    );
+    const hasManualOrigin = Boolean(
+      manualItem?.origin &&
+        manualItem.origin !== "Ikke oppgitt" &&
+        manualItem.origin !== "Ikke registrert" &&
+        manualItem.origin !== "Not specified",
+    );
+    return {
+      kicker:
+        x.source === "insurance"
+          ? tr("FORSIKRING", "INSURANCE")
+          : x.source === "subscription"
+            ? tr("ABONNEMENT", "SUBSCRIPTION")
+            : tr("UTGIFT", "EXPENSE"),
+      icon: rowIcon,
+      title: trCat(x.name),
+      category: x.category,
+      monthly: x.monthly,
+      share,
+      isOneTime,
+      details: [
+        ...(peopleTag
+          ? [{ label: tr("Tilknyttet", "Assigned to"), value: peopleTag }]
+          : []),
+        ...(hasProvider
+          ? [{ label: tr("Selskap", "Provider"), value: linkedIns!.provider }]
+          : []),
+        ...(linkedIns?.renewal
+          ? [{ label: tr("Fornyelse", "Renewal"), value: linkedIns.renewal }]
+          : []),
+        ...(linkedIns?.deductible
+          ? [
+              {
+                label: tr("Egenandel", "Deductible"),
+                value: linkedIns.deductible,
+              },
+            ]
+          : []),
+        ...(linkedSub?.category
+          ? [
+              {
+                label: tr("Underkategori", "Subcategory"),
+                value: trCat(linkedSub.category),
+              },
+            ]
+          : []),
+        ...(linkedSub?.renewal
+          ? [{ label: tr("Fornyelse", "Renewal"), value: linkedSub.renewal }]
+          : []),
+        ...(hasManualOrigin
+          ? [
+              {
+                label:
+                  x.category === "Forsikringer"
+                    ? tr("Selskap", "Provider")
+                    : x.category === "Abonnement"
+                      ? tr("Underkategori", "Subcategory")
+                      : tr("Kilde", "Source"),
+                value: trCat(manualItem!.origin!),
+              },
+            ]
+          : []),
+        ...(isOneTime && manualItem?.date
+          ? [{ label: tr("Dato", "Date"), value: manualItem.date }]
+          : []),
+        ...(manualItem?.interest
+          ? [{ label: tr("Renter", "Interest"), value: kr(manualItem.interest) }]
+          : []),
+        ...(manualItem?.principal
+          ? [
+              {
+                label: tr("Avdrag", "Principal"),
+                value: kr(manualItem.principal),
+              },
+            ]
+          : []),
+        ...(manualItem?.note || linkedIns?.note || linkedSub?.note
+          ? [
+              {
+                label: tr("Notat", "Note"),
+                value: (manualItem?.note || linkedIns?.note || linkedSub?.note)!,
+              },
+            ]
+          : []),
+      ],
+      onOpenTab:
+        x.source === "insurance"
+          ? {
+              label: tr("Åpne i Forsikringer", "Open Insurance"),
+              onPress: () => go("Forsikringer"),
+            }
+          : x.source === "subscription"
+            ? {
+                label: tr("Åpne i Abonnement", "Open Subscriptions"),
+                onPress: () => go("Abonnement"),
+              }
+            : undefined,
+      onEdit: () => editExpense(x),
+      onDelete: () => deleteExpense(x),
+      onDuplicate: isOneTime ? () => duplicateExpense(x) : undefined,
+    };
+  };
+
+  const buildSavingDetail = (
+    x: BudgetRow,
+    share: number,
+  ): SelectedBudgetDetail => {
+    const linkedGoal = data.goals.find((g) => g.id === x.sourceId);
+    const peopleTag = peopleBadgeFor(x.splits);
+    return {
+      kicker: tr("SPARING", "SAVINGS"),
+      icon: linkedGoal ? goalIcon(linkedGoal) : "flag-outline",
+      title: trCat(x.name),
+      category: x.category,
+      monthly: x.monthly,
+      share,
+      details: [
+        ...(peopleTag
+          ? [{ label: tr("Tilknyttet", "Assigned to"), value: peopleTag }]
+          : []),
+        ...(linkedGoal && linkedGoal.saved > 0
+          ? [
+              {
+                label: tr("Satt inn", "Saved"),
+                value: kr(Math.round(linkedGoal.saved)),
+              },
+            ]
+          : []),
+        ...(linkedGoal && linkedGoal.target > 0
+          ? [
+              {
+                label: tr("Målbeløp", "Target"),
+                value: kr(Math.round(linkedGoal.target)),
+              },
+            ]
+          : []),
+        ...(linkedGoal?.targetDate
+          ? [{ label: tr("Måldato", "Target date"), value: linkedGoal.targetDate }]
+          : []),
+      ],
+      onOpenTab: {
+        label: tr("Åpne i Sparing", "Open Savings"),
+        onPress: () => go("Sparing"),
+      },
+      onEdit: () => editExpense(x),
+      onDelete: () => deleteExpense(x),
+    };
+  };
+
+  const selected: SelectedBudgetDetail | null = useMemo(() => {
+    if (!selectedTarget) return null;
+    if (selectedTarget.section === "income") {
+      const match = activeIncomes.find((e) => e.item.id === selectedTarget.id);
+      return match ? buildIncomeDetail(match.item, match.share) : null;
+    }
+    if (selectedTarget.section === "expense") {
+      const match = filteredExpenseRows.find(
+        (e) => e.row.id === selectedTarget.id,
+      );
+      return match ? buildExpenseDetail(match.row, match.share) : null;
+    }
+    const match = filteredSavingRows.find(
+      (e) => e.row.id === selectedTarget.id,
+    );
+    return match ? buildSavingDetail(match.row, match.share) : null;
+  }, [
+    selectedTarget,
+    activeIncomes,
+    filteredExpenseRows,
+    filteredSavingRows,
+    data,
+    locale,
+  ]);
 
   return (
     <>
@@ -160,7 +421,7 @@ export function BudgetScreen({
             <EmptyState
               icon="cash-outline"
               title={
-                personFilter !== "all" && data.incomes.length > 0
+                personFilter !== "all" && hasAnyIncomesInPeriod
                   ? personFilter === "shared"
                     ? tr("Ingen felles inntekter", "No shared income")
                     : tr(
@@ -170,28 +431,28 @@ export function BudgetScreen({
                   : tr("Ingen inntekter registrert", "No income recorded")
               }
               subtitle={
-                personFilter !== "all" && data.incomes.length > 0
+                personFilter !== "all" && hasAnyIncomesInPeriod
                   ? tr(
                       "Velg «Alle» i toppteksten eller legg til en inntekt.",
                       "Select “All” in the header or add an income.",
                     )
                   : tr(
-                      "Legg til lønn, tillegg eller en enkeltinntekt for denne måneden.",
-                      "Add salary, bonus, or a one-time payout for this month.",
+                      "Legg til lønn, tillegg eller en enkeltinntekt for denne perioden.",
+                      "Add salary, bonus, or a one-time payout for this period.",
                     )
               }
               actionLabel={
-                personFilter !== "all" && data.incomes.length > 0
+                personFilter !== "all" && hasAnyIncomesInPeriod
                   ? tr("Vis alle", "Show all")
                   : tr("Legg til inntekt", "Add income")
               }
               actionIcon={
-                personFilter !== "all" && data.incomes.length > 0
+                personFilter !== "all" && hasAnyIncomesInPeriod
                   ? "people-outline"
                   : "add"
               }
               onAction={
-                personFilter !== "all" && data.incomes.length > 0
+                personFilter !== "all" && hasAnyIncomesInPeriod
                   ? onResetPersonFilter
                   : addIncome
               }
@@ -226,38 +487,9 @@ export function BudgetScreen({
                   category: x.category,
                   monthly: x.monthly * (share / 100),
                   isOneTime,
-                  icon: "arrow-down-circle-outline" as Icon,
+                  icon: incomeIcon(x.category),
                   onPress: () =>
-                    setSelected({
-                      kicker: tr("INNTEKT", "INCOME"),
-                      icon: "arrow-down-circle-outline",
-                      title: displayName,
-                      category: x.category,
-                      monthly: x.monthly,
-                      share,
-                      isOneTime,
-                      details: [
-                        ...(peopleTag
-                          ? [
-                              {
-                                label: tr("Tilknyttet", "Assigned to"),
-                                value: peopleTag,
-                              },
-                            ]
-                          : []),
-                        ...(isOneTime && x.date
-                          ? [{ label: tr("Dato", "Date"), value: x.date }]
-                          : []),
-                        ...(x.note
-                          ? [{ label: tr("Notat", "Note"), value: x.note }]
-                          : []),
-                      ],
-                      onEdit: () => editIncome(x.id),
-                      onDelete: () => deleteIncome(x.id),
-                      onDuplicate: isOneTime
-                        ? () => duplicateIncome(x.id)
-                        : undefined,
-                    }),
+                    setSelectedTarget({ section: "income", id: x.id }),
                   onEdit: () => editIncome(x.id),
                   onDelete: () => deleteIncome(x.id),
                 };
@@ -299,11 +531,7 @@ export function BudgetScreen({
             <EmptyState
               icon="card-outline"
               title={
-                personFilter !== "all" &&
-                data.expenses.length +
-                  data.insurance.length +
-                  data.subscriptions.length >
-                  0
+                personFilter !== "all" && hasAnyExpensesInPeriod
                   ? personFilter === "shared"
                     ? tr("Ingen felles utgifter", "No shared expenses")
                     : tr(
@@ -313,44 +541,28 @@ export function BudgetScreen({
                   : tr("Ingen utgifter registrert", "No expenses recorded")
               }
               subtitle={
-                personFilter !== "all" &&
-                data.expenses.length +
-                  data.insurance.length +
-                  data.subscriptions.length >
-                  0
+                personFilter !== "all" && hasAnyExpensesInPeriod
                   ? tr(
                       "Velg «Alle» i toppteksten eller legg til en utgift.",
                       "Select “All” in the header or add an expense.",
                     )
                   : tr(
-                      "Legg til bolig, mat, transport eller en enkeltpost for denne måneden.",
-                      "Add housing, groceries, transport, or a one-time expense for this month.",
+                      "Legg til bolig, mat, transport eller en enkeltpost for denne perioden.",
+                      "Add housing, groceries, transport, or a one-time expense for this period.",
                     )
               }
               actionLabel={
-                personFilter !== "all" &&
-                data.expenses.length +
-                  data.insurance.length +
-                  data.subscriptions.length >
-                  0
+                personFilter !== "all" && hasAnyExpensesInPeriod
                   ? tr("Vis alle", "Show all")
                   : tr("Legg til utgift", "Add expense")
               }
               actionIcon={
-                personFilter !== "all" &&
-                data.expenses.length +
-                  data.insurance.length +
-                  data.subscriptions.length >
-                  0
+                personFilter !== "all" && hasAnyExpensesInPeriod
                   ? "people-outline"
                   : "add"
               }
               onAction={
-                personFilter !== "all" &&
-                data.expenses.length +
-                  data.insurance.length +
-                  data.subscriptions.length >
-                  0
+                personFilter !== "all" && hasAnyExpensesInPeriod
                   ? onResetPersonFilter
                   : addExpense
               }
@@ -362,6 +574,10 @@ export function BudgetScreen({
                 const manualItem =
                   x.source === "manual"
                     ? data.expenses.find((e) => e.id === x.id)
+                    : undefined;
+                const linkedSub =
+                  x.source === "subscription"
+                    ? data.subscriptions.find((s) => s.id === x.sourceId)
                     : undefined;
                 const isOneTime = Boolean(x.isOneTime);
                 const peopleTag = peopleBadgeFor(x.splits);
@@ -378,96 +594,20 @@ export function BudgetScreen({
                 ].filter(Boolean);
                 const rowIcon: Icon =
                   x.source === "insurance"
-                    ? "shield-checkmark-outline"
+                    ? insIcon(x.name)
                     : x.source === "subscription"
-                      ? "repeat-outline"
-                      : "card-outline";
+                      ? subIcon(x.name, linkedSub?.category)
+                      : expenseGroupIcon(x.category);
                 return {
                   id: x.id,
-                  name: x.source === "subscription" ? x.name : trCat(x.name),
+                  name: trCat(x.name),
                   sub: subParts.join(" • "),
                   category: x.category,
                   monthly: x.monthly * (share / 100),
                   isOneTime,
                   icon: rowIcon,
                   onPress: () =>
-                    setSelected({
-                      kicker:
-                        x.source === "insurance"
-                          ? tr("FORSIKRING", "INSURANCE")
-                          : x.source === "subscription"
-                            ? tr("ABONNEMENT", "SUBSCRIPTION")
-                            : tr("UTGIFT", "EXPENSE"),
-                      icon: rowIcon,
-                      title:
-                        x.source === "subscription" ? x.name : trCat(x.name),
-                      category: x.category,
-                      monthly: x.monthly,
-                      share,
-                      isOneTime,
-                      details: [
-                        ...(peopleTag
-                          ? [
-                              {
-                                label: tr("Tilknyttet", "Assigned to"),
-                                value: peopleTag,
-                              },
-                            ]
-                          : []),
-                        ...(isOneTime && manualItem?.date
-                          ? [
-                              {
-                                label: tr("Dato", "Date"),
-                                value: manualItem.date,
-                              },
-                            ]
-                          : []),
-                        ...(manualItem?.interest
-                          ? [
-                              {
-                                label: tr("Renter", "Interest"),
-                                value: kr(manualItem.interest),
-                              },
-                            ]
-                          : []),
-                        ...(manualItem?.principal
-                          ? [
-                              {
-                                label: tr("Avdrag", "Principal"),
-                                value: kr(manualItem.principal),
-                              },
-                            ]
-                          : []),
-                        ...(manualItem?.note
-                          ? [
-                              {
-                                label: tr("Notat", "Note"),
-                                value: manualItem.note,
-                              },
-                            ]
-                          : []),
-                      ],
-                      onOpenTab:
-                        x.source === "insurance"
-                          ? {
-                              label: tr("Åpne i Forsikringer", "Open Insurance"),
-                              onPress: () => go("Forsikringer"),
-                            }
-                          : x.source === "subscription"
-                            ? {
-                                label: tr(
-                                  "Åpne i Abonnement",
-                                  "Open Subscriptions",
-                                ),
-                                onPress: () => go("Abonnement"),
-                              }
-                            : undefined,
-                      onEdit: () => editExpense(x),
-                      onDelete: () => deleteExpense(x),
-                      onDuplicate: isOneTime
-                        ? () => duplicateExpense(x)
-                        : undefined,
-                    }),
+                    setSelectedTarget({ section: "expense", id: x.id }),
                   onEdit: () => editExpense(x),
                   onDelete: () => deleteExpense(x),
                 };
@@ -549,6 +689,7 @@ export function BudgetScreen({
             <BudgetGroups
               annual={annual}
               rows={filteredSavingRows.map(({ row: x, share }) => {
+                const linkedGoal = data.goals.find((g) => g.id === x.sourceId);
                 const peopleTag = peopleBadgeFor(x.splits);
                 const shareHint = formatFilteredShareHint(
                   share,
@@ -556,36 +697,13 @@ export function BudgetScreen({
                 );
                 return {
                   id: x.id,
-                  name: x.name,
+                  name: trCat(x.name),
                   sub: shareHint || peopleTag || "",
                   category: x.category,
                   monthly: x.monthly * (share / 100),
-                  icon: "flag-outline" as Icon,
+                  icon: linkedGoal ? goalIcon(linkedGoal) : ("flag-outline" as Icon),
                   onPress: () =>
-                    setSelected({
-                      kicker: tr("SPARING", "SAVINGS"),
-                      icon: "flag-outline",
-                      title: x.name,
-                      category: x.category,
-                      monthly: x.monthly,
-                      share,
-                      details: [
-                        ...(peopleTag
-                          ? [
-                              {
-                                label: tr("Tilknyttet", "Assigned to"),
-                                value: peopleTag,
-                              },
-                            ]
-                          : []),
-                      ],
-                      onOpenTab: {
-                        label: tr("Åpne i Sparing", "Open Savings"),
-                        onPress: () => go("Sparing"),
-                      },
-                      onEdit: () => editExpense(x),
-                      onDelete: () => deleteExpense(x),
-                    }),
+                    setSelectedTarget({ section: "saving", id: x.id }),
                   onEdit: () => editExpense(x),
                   onDelete: () => deleteExpense(x),
                 };
@@ -609,7 +727,11 @@ export function BudgetScreen({
       ) : null}
 
       <BudgetHero
-        label={tr("TIL OVERS", "LEFT OVER")}
+        label={
+          totals.left < 0
+            ? tr("MINUS", "DEFICIT")
+            : tr("TIL OVERS", "LEFT OVER")
+        }
         value={totals.left}
         detail=""
         color={totals.left >= 0 ? C.dark : C.red}
@@ -633,7 +755,7 @@ export function BudgetScreen({
             <View style={S.moneyInfoHead}>
               <View style={S.moneyInfoIcon}>
                 <Ionicons
-                  name="information-outline"
+                  name="help-circle-outline"
                   size={22}
                   color={C.green}
                 />
@@ -699,17 +821,12 @@ export function BudgetScreen({
                 </Text>
               </View>
             </View>
-            <Text style={S.moneyInfoNote}>
-              {tr(
-                "Beløpet bygger på det du har registrert i Overs. Endrer du inntekter, utgifter eller fast sparing, oppdateres beløpet automatisk.",
-                "This figure is based on your entries in Overs and updates automatically whenever you make changes.",
-              )}
-            </Text>
             <Pressable
               onPress={() => setShowLeftInfo(false)}
+              accessibilityRole="button"
               style={({ pressed }) => [
                 S.primary,
-                { marginTop: 4 },
+                { marginTop: 12 },
                 pressed && S.pressedSoft,
               ]}
             >
@@ -721,7 +838,8 @@ export function BudgetScreen({
 
       <BudgetDetailModal
         selected={selected}
-        close={() => setSelected(null)}
+        annual={annual}
+        close={() => setSelectedTarget(null)}
       />
 
       {!annual ? (
@@ -775,15 +893,8 @@ function BudgetHero({
   onInfo?: () => void;
 }) {
   const { tr } = useI18n();
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        S.budgetHero,
-        { backgroundColor: color },
-        onPress && pressed && S.pressedSoft,
-      ]}
-    >
+  const content = (
+    <>
       <View style={[S.flex, { minWidth: 0, paddingRight: 10 }]}>
         <Text style={S.budgetHeroLabel}>{label}</Text>
         <Text
@@ -814,8 +925,8 @@ function BudgetHero({
             ]}
           >
             <Ionicons
-              name="information-outline"
-              size={21}
+              name="help-circle-outline"
+              size={22}
               color={C.heroMuted}
             />
           </Pressable>
@@ -841,6 +952,25 @@ function BudgetHero({
           />
         ) : null}
       </View>
+    </>
+  );
+
+  if (!onPress) {
+    return <View style={[S.budgetHero, { backgroundColor: color }]}>{content}</View>;
+  }
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      style={({ pressed }) => [
+        S.budgetHero,
+        { backgroundColor: color },
+        pressed && S.pressedSoft,
+      ]}
+    >
+      {content}
     </Pressable>
   );
 }

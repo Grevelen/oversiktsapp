@@ -1,4 +1,4 @@
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { Icon } from "../domain/types";
 import { fmtPct, kr } from "../domain/formatters";
@@ -24,9 +24,11 @@ export type SelectedBudgetDetail = {
 
 export function BudgetDetailModal({
   selected,
+  annual = false,
   close,
 }: {
   selected: SelectedBudgetDetail | null;
+  annual?: boolean;
   close: () => void;
 }) {
   const { tr, trCat } = useI18n();
@@ -36,6 +38,16 @@ export function BudgetDetailModal({
     typeof selected.share === "number" &&
     selected.share > 0 &&
     selected.share < 100;
+
+  const deferAfterClose = (fn?: () => void) => {
+    close();
+    if (!fn) return;
+    if (Platform.OS === "ios") {
+      setTimeout(fn, 180);
+    } else {
+      fn();
+    }
+  };
 
   return (
     <Modal
@@ -100,19 +112,33 @@ export function BudgetDetailModal({
                     minimumFontScale={0.75}
                     style={S.insPrice}
                   >
-                    {kr(Math.round(selected.monthly))}
+                    {kr(
+                      Math.round(
+                        selected.isOneTime
+                          ? selected.monthly
+                          : selected.monthly * (annual ? 12 : 1),
+                      ),
+                    )}
                     {!selected.isOneTime ? (
-                      <Text style={S.insPriceUnit}>/{tr("mnd", "mo")}</Text>
+                      <Text style={S.insPriceUnit}>
+                        /{annual ? tr("år", "yr") : tr("mnd", "mo")}
+                      </Text>
                     ) : null}
                   </Text>
                 </View>
                 {!selected.isOneTime ? (
                   <View style={S.insAnnual}>
                     <Text style={S.insAnnualLabel}>
-                      {tr("Per år", "Per year")}
+                      {annual
+                        ? tr("Per måned", "Per month")
+                        : tr("Per år", "Per year")}
                     </Text>
                     <Text style={S.insAnnualValue}>
-                      {kr(Math.round(selected.monthly * 12))}
+                      {kr(
+                        Math.round(
+                          annual ? selected.monthly : selected.monthly * 12,
+                        ),
+                      )}
                     </Text>
                   </View>
                 ) : null}
@@ -123,7 +149,7 @@ export function BudgetDetailModal({
                   {hasPartialShare ? (
                     <FactRow
                       label={tr("Valgt andel", "Selected share")}
-                      value={`${fmtPct(selected.share!)} (${kr(Math.round(selected.monthly * (selected.share! / 100)))}${selected.isOneTime ? "" : `/${tr("mnd", "mo")}`})`}
+                      value={`${fmtPct(selected.share!)} (${kr(Math.round(selected.monthly * (selected.share! / 100) * (!selected.isOneTime && annual ? 12 : 1)))}${selected.isOneTime ? "" : annual ? `/${tr("år", "yr")}` : `/${tr("mnd", "mo")}`})`}
                     />
                   ) : null}
                   {selected.details.map((x) => (
@@ -131,18 +157,6 @@ export function BudgetDetailModal({
                   ))}
                 </View>
               ) : null}
-
-              <View style={S.insBudgetTag}>
-                <Ionicons name="checkmark-circle" size={17} color={C.green} />
-                <Text style={S.insBudgetTagText}>
-                  {selected.isOneTime
-                    ? tr(
-                        "Registrert som enkeltpost i budsjettet",
-                        "Recorded as a one-time budget item",
-                      )
-                    : tr("Lagt til i budsjettet", "Included in your budget")}
-                </Text>
-              </View>
 
               {selected.onOpenTab ? (
                 <Pressable
@@ -167,11 +181,7 @@ export function BudgetDetailModal({
 
               {selected.onDuplicate ? (
                 <Pressable
-                  onPress={() => {
-                    const fn = selected.onDuplicate;
-                    close();
-                    fn?.();
-                  }}
+                  onPress={() => deferAfterClose(selected.onDuplicate)}
                   accessibilityRole="button"
                   style={({ pressed }) => [
                     S.sheetSecondaryAction,
@@ -191,11 +201,7 @@ export function BudgetDetailModal({
               <View style={S.popupStickyFooter}>
                 {selected.onEdit ? (
                   <Pressable
-                    onPress={() => {
-                      const fn = selected.onEdit;
-                      close();
-                      fn?.();
-                    }}
+                    onPress={() => deferAfterClose(selected.onEdit)}
                     accessibilityRole="button"
                     accessibilityLabel={tr("Rediger", "Edit")}
                     style={({ pressed }) => [

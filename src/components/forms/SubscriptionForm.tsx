@@ -130,7 +130,10 @@ export function SubscriptionForm({
                   );
                   autoOpenedRef.current = false;
                   setSubscriptionGroup(group);
-                  mergeFields({ category: group, name: "" });
+                  setField("category", group);
+                  if (group === "Annet") {
+                    setTimeout(() => nameInputRef.current?.focus(), 60);
+                  }
                 }}
                 accessibilityRole="button"
                 style={({ pressed }) => [
@@ -159,7 +162,7 @@ export function SubscriptionForm({
                   );
                   autoOpenedRef.current = false;
                   setSubscriptionGroup(null);
-                  mergeFields({ category: "", name: "" });
+                  setField("category", "");
                 }}
                 accessibilityRole="button"
                 accessibilityState={{ selected: true }}
@@ -198,7 +201,7 @@ export function SubscriptionForm({
                       onPress={() => {
                         autoOpenedRef.current = false;
                         const placeholder = isPlaceholderCategory(t);
-                        setField("name", placeholder ? "" : t);
+                        setField("name", placeholder ? "" : trCat(t));
                         if (placeholder) {
                           nameInputRef.current?.focus();
                         } else if (!fields.monthly) {
@@ -259,7 +262,7 @@ export function SubscriptionForm({
         onSelect={({ group, label }) => {
           autoOpenedRef.current = false;
           setSubscriptionGroup(group);
-          mergeFields({ name: label, category: group });
+          mergeFields({ name: trCat(label), category: group });
           if (!fields.monthly) {
             amountInputRef.current?.focus();
           } else {
@@ -279,8 +282,15 @@ export function SubscriptionForm({
               ? (label) => {
                   onSaveCustomCategory(label);
                   autoOpenedRef.current = false;
-                  setSubscriptionGroup(CUSTOM_CATEGORY_GROUP);
-                  mergeFields({ name: label, category: CUSTOM_CATEGORY_GROUP });
+                  const keepGroup =
+                    subscriptionGroup &&
+                    subscriptionGroup !== CUSTOM_CATEGORY_GROUP
+                      ? subscriptionGroup
+                      : CUSTOM_CATEGORY_GROUP;
+                  if (!subscriptionGroup) {
+                    setSubscriptionGroup(CUSTOM_CATEGORY_GROUP);
+                  }
+                  mergeFields({ name: label, category: keepGroup });
                 }
               : undefined
           }
@@ -295,7 +305,7 @@ export function SubscriptionForm({
             );
             autoOpenedRef.current = false;
             setSubscriptionGroup(null);
-            mergeFields({ category: "", name: "" });
+            setField("category", "");
           }}
           accessibilityRole="button"
           style={({ pressed }) => [

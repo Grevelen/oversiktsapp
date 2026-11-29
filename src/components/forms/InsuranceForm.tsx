@@ -127,7 +127,7 @@ export function InsuranceForm({
               key={t}
               onPress={() => {
                 setCustomInsuranceSelected(isPlaceholder);
-                setField("name", isPlaceholder ? "" : t);
+                setField("name", isPlaceholder ? "" : trCat(t));
                 if (isPlaceholder) {
                   nameInputRef.current?.focus();
                 } else {
@@ -200,7 +200,7 @@ export function InsuranceForm({
         suggestions={suggestions}
         onSelect={({ label }) => {
           setCustomInsuranceSelected(false);
-          setField("name", label);
+          setField("name", trCat(label));
           Keyboard.dismiss();
         }}
       />

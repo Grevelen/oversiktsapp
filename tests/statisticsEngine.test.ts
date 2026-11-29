@@ -351,6 +351,52 @@ describe("computeStatistics", () => {
     // 1000 * 12 (half of recurring Strøm) + 1500 (Nov once) + 3000 (Dec once)
     assert.equal(yearHenrik.expense, 12000 + 1500 + 3000);
   });
+
+  it("includes Felles items at 100% when filtering Statistics by a person while keeping peopleBreakdown conservation", () => {
+    const data = makeData({
+      expenses: [
+        {
+          id: "ex-felles",
+          category: "Mat og husholdning",
+          name: "Dagligvarer",
+          monthly: 6000,
+          origin: "",
+          date: "01.11.2026",
+        },
+        {
+          id: "ex-henrik",
+          category: "Transport",
+          name: "Drivstoff",
+          monthly: 2000,
+          origin: "",
+          date: "01.11.2026",
+          splits: [{ personId: "p-henrik", share: 100 }],
+        },
+        {
+          id: "ex-sara",
+          category: "Transport",
+          name: "Busskort",
+          monthly: 900,
+          origin: "",
+          date: "01.11.2026",
+          splits: [{ personId: "p-sara", share: 100 }],
+        },
+      ],
+    });
+
+    const henrikStats = computeStatistics(data, "2026-11", false, "p-henrik");
+    // Henrik sees own (2000) + 100% of Felles (6000) = 8000, matching Overview/Budget
+    assert.equal(henrikStats.expense, 8000);
+
+    const allStats = computeStatistics(data, "2026-11", false, "all");
+    // Card 3 peopleBreakdown keeps strict zero-double-counting conservation
+    const sumBreakdown = allStats.peopleBreakdown.reduce(
+      (sum, row) => sum + row.totalExpense,
+      0,
+    );
+    assert.equal(sumBreakdown, allStats.expense);
+    assert.equal(allStats.expense, 8900);
+  });
 });
 
 describe("getBudgetShareForPerson & isSharedItem", () => {

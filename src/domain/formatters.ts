@@ -80,19 +80,27 @@ export const fmtPct = (
   locale: AppLocale = activeLocale,
 ): string => (locale === "en" ? `${n}%` : `${n} %`);
 
+const normalizeNumericInput = (x = ""): string => {
+  const trimmed = x.replace(/\s/g, "");
+  const lastDot = trimmed.lastIndexOf(".");
+  const lastComma = trimmed.lastIndexOf(",");
+  if (lastDot >= 0 && lastComma >= 0) {
+    // Mixed separators (e.g. "1,200.50" or "1.200,50"): the rightmost one is the decimal separator.
+    if (lastDot > lastComma) {
+      return trimmed.replace(/,/g, "");
+    }
+    return trimmed.replace(/\./g, "").replace(",", ".");
+  }
+  return trimmed.replace(",", ".");
+};
+
 export const num = (x = ""): number => {
-  const n = Number(
-    x
-      .replace(/\s/g, "")
-      .replace(",", ".")
-      .replace(/[^0-9.]/g, ""),
-  );
+  const n = Number(normalizeNumericInput(x).replace(/[^0-9.]/g, ""));
   return Number.isFinite(n) ? n : 0;
 };
 
 export const groupDigits = (x = ""): string => {
-  const raw = x
-    .replace(/\s/g, "")
+  const raw = normalizeNumericInput(x)
     .replace(".", ",")
     .replace(/[^0-9,]/g, "");
   const [whole = "", ...rest] = raw.split(",");
@@ -297,6 +305,8 @@ export const durationText = (
 export const normalizeSearchText = (value = ""): string =>
   value
     .toLocaleLowerCase("nb-NO")
+    .replace(/ø/g, "o")
+    .replace(/æ/g, "ae")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .trim();

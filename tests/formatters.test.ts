@@ -20,6 +20,8 @@ describe("formatters", () => {
   it("parses Norwegian and decimal formatted numbers cleanly", () => {
     assert.equal(num("12 500"), 12500);
     assert.equal(num("1\u00a0250,50"), 1250.5);
+    assert.equal(num("1,200.50"), 1200.5);
+    assert.equal(num("1.200,50"), 1200.5);
     assert.equal(num("kr 999.25"), 999.25);
     assert.equal(num("abc"), 0);
     assert.equal(num(""), 0);
@@ -28,6 +30,8 @@ describe("formatters", () => {
   it("groups digits and preserves decimal input up to 2 places", () => {
     assert.equal(groupDigits("12500").replace(/\s/g, " "), "12 500");
     assert.equal(groupDigits("12500,456").replace(/\s/g, " "), "12 500,45");
+    assert.equal(groupDigits("1,200.50").replace(/\s/g, " "), "1 200,50");
+    assert.equal(groupDigits("1.200,50").replace(/\s/g, " "), "1 200,50");
     assert.equal(groupDigits(",5"), "0,5");
     assert.equal(groupDigits(""), "");
   });
@@ -65,8 +69,10 @@ describe("formatters", () => {
     assert.equal(countText(3, "avtale", "avtaler"), "3 avtaler");
   });
 
-  it("normalizes Norwegian search text case-insensitively", () => {
-    assert.equal(normalizeSearchText("  Strøm  "), "strøm");
+  it("normalizes Norwegian search text case-insensitively with ø/æ ASCII folding", () => {
+    assert.equal(normalizeSearchText("  Strøm  "), "strom");
+    assert.equal(normalizeSearchText("Klær"), "klaer");
+    assert.equal(normalizeSearchText("Lønn"), "lonn");
     assert.equal(normalizeSearchText("Café"), "cafe");
   });
 

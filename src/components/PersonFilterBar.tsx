@@ -42,26 +42,6 @@ export function PersonFilterBar({
         </Text>
       </Pressable>
 
-      <Pressable
-        onPress={() => onChange("shared")}
-        accessibilityRole="button"
-        accessibilityState={{ selected: value === "shared" }}
-        style={({ pressed }) => [
-          S.personFilterChip,
-          value === "shared" && S.personFilterChipOn,
-          pressed && S.pressedSubtle,
-        ]}
-      >
-        <Text
-          style={[
-            S.personFilterText,
-            value === "shared" && S.personFilterTextOn,
-          ]}
-        >
-          {tr("Felles", "Shared")}
-        </Text>
-      </Pressable>
-
       {people.map((person) => {
         const active = value === person.id;
         return (
@@ -91,6 +71,26 @@ export function PersonFilterBar({
           </Pressable>
         );
       })}
+
+      <Pressable
+        onPress={() => onChange("shared")}
+        accessibilityRole="button"
+        accessibilityState={{ selected: value === "shared" }}
+        style={({ pressed }) => [
+          S.personFilterChip,
+          value === "shared" && S.personFilterChipOn,
+          pressed && S.pressedSubtle,
+        ]}
+      >
+        <Text
+          style={[
+            S.personFilterText,
+            value === "shared" && S.personFilterTextOn,
+          ]}
+        >
+          {tr("Felles", "Shared")}
+        </Text>
+      </Pressable>
     </ScrollView>
   );
 }

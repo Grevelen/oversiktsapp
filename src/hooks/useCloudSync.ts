@@ -359,7 +359,7 @@ export function useCloudSync({
     }
   }, [applyRemoteRecord, handleRevokedHousehold]);
 
-  // Bootstrap / load + Realtime subscription whenever user or active workspace changes.
+  // Bootstrap / load whenever user or active workspace changes.
   useEffect(() => {
     if (!ready || !authReady || !session) {
       setCloudEnabled(false);
@@ -371,7 +371,6 @@ export function useCloudSync({
     let active = true;
     const expectedKey = activeWorkspaceKey;
     const expectedEpoch = (workspaceEpochRef.current += 1);
-    let channel: ReturnType<typeof subscribeToPersonalCloud> | null = null;
     clearPendingSyncState();
     setCloudEnabled(false);
     setCloudSyncStatus("loading");
@@ -407,24 +406,6 @@ export function useCloudSync({
           return;
         }
         applyRemoteRecord(record, expectedKey, expectedEpoch);
-
-        const handleRealtime = (next: CloudDataRecord) => {
-          if (
-            !active ||
-            workspaceKeyRef.current !== expectedKey ||
-            workspaceEpochRef.current !== expectedEpoch
-          ) {
-            return;
-          }
-          if (next.revision <= (revisionRef.current ?? -1)) return;
-          if (inFlightRef.current) return;
-          applyRemoteRecord(next, expectedKey, expectedEpoch);
-        };
-
-        channel =
-          workspace.kind === "personal"
-            ? subscribeToPersonalCloud(session.user.id, handleRealtime)
-            : subscribeToHousehold(workspace.householdId, handleRealtime);
       })
       .catch((error: unknown) => {
         if (
@@ -448,9 +429,6 @@ export function useCloudSync({
         clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
       }
-      if (channel) {
-        void removeRealtimeChannel(channel);
-      }
     };
   }, [
     ready,
@@ -463,6 +441,53 @@ export function useCloudSync({
     getLocalStorageOwner,
     purgeAllHouseholdCaches,
     setLocalStorageOwner,
+  ]);
+
+  // Attach Realtime subscription whenever cloud sync is enabled (including after offline recovery).
+  useEffect(() => {
+    if (!ready || !authReady || !session || !cloudEnabled) return;
+
+    let active = true;
+    const expectedKey = activeWorkspaceKey;
+    const expectedEpoch = workspaceEpochRef.current;
+    const targetWs = workspaceRef.current;
+
+    const handleRealtime = (next: CloudDataRecord) => {
+      if (
+        !active ||
+        workspaceKeyRef.current !== expectedKey ||
+        workspaceEpochRef.current !== expectedEpoch
+      ) {
+        return;
+      }
+      if (next.revision <= (revisionRef.current ?? -1)) return;
+      if (inFlightRef.current || queuedPayloadRef.current) return;
+      const localJson = serializePayload(latestDataRef.current);
+      if (
+        lastSyncedJsonRef.current !== null &&
+        localJson !== lastSyncedJsonRef.current
+      ) {
+        conflictCbRef.current?.(latestDataRef.current);
+      }
+      applyRemoteRecord(next, expectedKey, expectedEpoch);
+    };
+
+    const channel =
+      targetWs.kind === "personal"
+        ? subscribeToPersonalCloud(session.user.id, handleRealtime)
+        : subscribeToHousehold(targetWs.householdId, handleRealtime);
+
+    return () => {
+      active = false;
+      void removeRealtimeChannel(channel);
+    };
+  }, [
+    ready,
+    authReady,
+    session?.user.id,
+    activeWorkspaceKey,
+    cloudEnabled,
+    applyRemoteRecord,
   ]);
 
   // Debounced, serialized upload whenever local data diverges from last synced snapshot.
@@ -685,15 +710,13 @@ export function useCloudSync({
         workspaceRef.current.householdId === householdId;
       setSwitchingWorkspace(true);
       try {
-        if (isCurrent) {
-          workspaceEpochRef.current += 1;
-          clearPendingSyncState();
-          if (inFlightPromiseRef.current) {
-            await inFlightPromiseRef.current;
-          }
+        if (isCurrent && inFlightPromiseRef.current) {
+          await inFlightPromiseRef.current;
         }
         await leaveHousehold(householdId);
         if (isCurrent) {
+          workspaceEpochRef.current += 1;
+          clearPendingSyncState();
           await switchWorkspaceLocal({ kind: "personal" });
         }
         await removeHouseholdLocalCache(householdId);
@@ -717,15 +740,13 @@ export function useCloudSync({
         workspaceRef.current.householdId === householdId;
       setSwitchingWorkspace(true);
       try {
-        if (isCurrent) {
-          workspaceEpochRef.current += 1;
-          clearPendingSyncState();
-          if (inFlightPromiseRef.current) {
-            await inFlightPromiseRef.current;
-          }
+        if (isCurrent && inFlightPromiseRef.current) {
+          await inFlightPromiseRef.current;
         }
         await deleteGroup(householdId);
         if (isCurrent) {
+          workspaceEpochRef.current += 1;
+          clearPendingSyncState();
           await switchWorkspaceLocal({ kind: "personal" });
         }
         await removeHouseholdLocalCache(householdId);
@@ -760,10 +781,19 @@ export function useCloudSync({
     const targetEpoch = workspaceEpochRef.current;
     setCloudSyncStatus("loading");
     try {
+      await flushPendingBeforeSwitch();
       const latest =
         targetWs.kind === "personal"
           ? await loadPersonalCloud()
           : await loadHouseholdData(targetWs.householdId);
+      const localJson = serializePayload(latestDataRef.current);
+      if (
+        lastSyncedJsonRef.current !== null &&
+        localJson !== lastSyncedJsonRef.current &&
+        localJson !== serializePayload(latest.payload)
+      ) {
+        conflictCbRef.current?.(latestDataRef.current);
+      }
       applyRemoteRecord(latest, targetKey, targetEpoch);
       return {
         itemCount: countAppDataItems(latest.payload),
@@ -781,7 +811,13 @@ export function useCloudSync({
       }
       throw error;
     }
-  }, [session, cloudEnabled, applyRemoteRecord, handleRevokedHousehold]);
+  }, [
+    session,
+    cloudEnabled,
+    flushPendingBeforeSwitch,
+    applyRemoteRecord,
+    handleRevokedHousehold,
+  ]);
 
   const activatePersonalCloud = useCallback(async () => {
     if (!session) throw new Error("Du må være innlogget.");

@@ -41,6 +41,34 @@ describe("categoryMatcher", () => {
     if (ins.status === "matched") {
       assert.equal(ins.match.label, "Bilforsikring");
     }
+
+    // Norwegian ø/æ ASCII folding and English label matching
+    const lonn = matchCategoryInput("income", "lonn");
+    assert.equal(lonn.status, "matched");
+    if (lonn.status === "matched") {
+      assert.equal(lonn.match.label, "Lønn");
+    }
+
+    const salary = matchCategoryInput("income", "Salary");
+    assert.equal(salary.status, "matched");
+    if (salary.status === "matched") {
+      assert.equal(salary.match.group, "Arbeid");
+      assert.equal(salary.match.label, "Lønn");
+    }
+
+    const mortgage = matchCategoryInput("expense", "Mortgage");
+    assert.equal(mortgage.status, "matched");
+    if (mortgage.status === "matched") {
+      assert.equal(mortgage.match.group, "Bolig");
+      assert.equal(mortgage.match.label, "Boliglån");
+    }
+
+    const petIns = matchCategoryInput("expense", "Dyreforsikring");
+    assert.equal(petIns.status, "matched");
+    if (petIns.status === "matched") {
+      assert.equal(petIns.match.group, "Forsikringer");
+      assert.equal(petIns.match.label, "Dyreforsikring");
+    }
   });
 
   it("matches nested subscription services inside ExpenseForm", () => {

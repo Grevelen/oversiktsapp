@@ -1,8 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { Insurance, Person, PersonFilter, SortMode } from "../domain/types";
-import { countText, fmtPct, kr, periodLabel } from "../domain/formatters";
+import {
+  countText,
+  fmtPct,
+  getCurrencyMeta,
+  kr,
+  periodLabel,
+} from "../domain/formatters";
 import { insIcon } from "../domain/catalogs";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
@@ -43,8 +56,17 @@ export function InsuranceScreen({
   edit: (id: string) => void;
 }) {
   const { tr, trCat, locale, currency } = useI18n();
-  const [selected, setSelected] = useState<Insurance | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sort, setSort] = useState<SortMode>("cost-desc");
+
+  const selected = useMemo(
+    () => (selectedId ? items.find((x) => x.id === selectedId) || null : null),
+    [items, selectedId],
+  );
+
+  useEffect(() => {
+    if (selectedId && !selected) setSelectedId(null);
+  }, [selectedId, selected]);
 
   useEffect(() => {
     if (people.length === 0 && sort === "person-asc") {
@@ -83,6 +105,7 @@ export function InsuranceScreen({
   const selectedShare = selected
     ? getBudgetShareForPerson(selected.splits, personFilter, validPersonIds)
     : 100;
+  const currencySymbol = getCurrencyMeta(currency).symbol;
 
   return (
     <>
@@ -113,7 +136,10 @@ export function InsuranceScreen({
               ? tr("Ingen forsikringer ennå", "No insurance policies yet")
               : personFilter === "shared"
                 ? tr("Ingen felles forsikringer", "No shared insurance policies")
-                : tr("Ingen treff på valgt person", "No policies for this person")
+                : tr(
+                    "Ingen forsikringer for valgt person",
+                    "No policies for this person",
+                  )
           }
           subtitle={
             items.length === 0
@@ -121,10 +147,15 @@ export function InsuranceScreen({
                   "Samle bil-, innbo-, reise- og personforsikringer for oversikt over årskostnaden.",
                   "Gather your car, home, travel, and personal policies to track annual costs.",
                 )
-              : tr(
-                  "Velg «Alle» i toppteksten eller knytt en forsikring til denne personen.",
-                  "Select “All” in the header or assign a policy to this person.",
-                )
+              : personFilter === "shared"
+                ? tr(
+                    "Velg «Alle» i toppteksten eller merk en forsikring som Felles.",
+                    "Select “All” in the header or mark a policy as Shared.",
+                  )
+                : tr(
+                    "Velg «Alle» i toppteksten eller knytt en forsikring til denne personen.",
+                    "Select “All” in the header or assign a policy to this person.",
+                  )
           }
           actionLabel={
             items.length === 0
@@ -184,7 +215,7 @@ export function InsuranceScreen({
                 sub={sub}
                 value={x.monthly * (share / 100) * mult}
                 period={annual ? tr("år", "yr") : tr("mnd", "mo")}
-                onPress={() => setSelected(x)}
+                onPress={() => setSelectedId(x.id)}
                 onEdit={() => edit(x.id)}
                 onDelete={() => del(x.id, trCat(x.type))}
               />
@@ -197,12 +228,12 @@ export function InsuranceScreen({
         transparent
         animationType="fade"
         statusBarTranslucent
-        onRequestClose={() => setSelected(null)}
+        onRequestClose={() => setSelectedId(null)}
       >
         <View style={S.insuranceModalRoot}>
           <Pressable
             style={S.insuranceModalBackdrop}
-            onPress={() => setSelected(null)}
+            onPress={() => setSelectedId(null)}
           />
           {selected ? (
             <View style={S.insuranceModalCard}>
@@ -218,7 +249,7 @@ export function InsuranceScreen({
                     <Text style={S.modalTitle}>{trCat(selected.type)}</Text>
                   </View>
                   <Pressable
-                    onPress={() => setSelected(null)}
+                    onPress={() => setSelectedId(null)}
                     accessibilityRole="button"
                     accessibilityLabel={tr("Lukk", "Close")}
                     style={({ pressed }) => [
@@ -249,23 +280,38 @@ export function InsuranceScreen({
                   </View>
                 </View>
                 <View style={S.insPricePanel}>
-                  <View>
+                  <View style={S.flex}>
                     <Text style={[S.insEyebrow, { color: C.heroMuted }]}>
                       {tr("PRIS", "PRICE")}
                     </Text>
-                    <Text style={S.insPrice}>
-                      {kr(Math.round(selected.monthly))}
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
+                      style={S.insPrice}
+                    >
+                      {kr(
+                        Math.round(
+                          annual ? selected.monthly * 12 : selected.monthly,
+                        ),
+                      )}
                       <Text style={S.insPriceUnit}>
-                        /{tr("mnd", "mo")}
+                        /{annual ? tr("år", "yr") : tr("mnd", "mo")}
                       </Text>
                     </Text>
                   </View>
                   <View style={S.insAnnual}>
                     <Text style={S.insAnnualLabel}>
-                      {tr("Per år", "Per year")}
+                      {annual
+                        ? tr("Per måned", "Per month")
+                        : tr("Per år", "Per year")}
                     </Text>
                     <Text style={S.insAnnualValue}>
-                      {kr(Math.round(selected.monthly * 12))}
+                      {kr(
+                        Math.round(
+                          annual ? selected.monthly : selected.monthly * 12,
+                        ),
+                      )}
                     </Text>
                   </View>
                 </View>
@@ -276,12 +322,12 @@ export function InsuranceScreen({
                   {selectedShare > 0 && selectedShare < 100 ? (
                     <FactRow
                       label={tr("Valgt andel", "Selected share")}
-                      value={`${fmtPct(selectedShare)} (${kr(Math.round(selected.monthly * (selectedShare / 100)))}/${tr("mnd", "mo")})`}
+                      value={`${fmtPct(selectedShare)} (${kr(Math.round(selected.monthly * (selectedShare / 100) * (annual ? 12 : 1)))}/${annual ? tr("år", "yr") : tr("mnd", "mo")})`}
                     />
                   ) : null}
                   <FactRow
                     label={tr("Registrert beløp", "Recorded amount")}
-                    value={`${kr(selected.registeredAmount ?? selected.monthly)} • ${periodLabel(selected.registeredPeriod ?? "month", locale).toLowerCase()}`}
+                    value={`${kr(Math.round(selected.registeredAmount ?? selected.monthly))} • ${periodLabel(selected.registeredPeriod ?? "month", locale).toLowerCase()}`}
                   />
                 </View>
                 {selected.coverage ||
@@ -345,7 +391,7 @@ export function InsuranceScreen({
                     {selected.insuredValue ? (
                       <FactRow
                         label={tr("Forsikringssum", "Insured value")}
-                        value={`${selected.insuredValue} ${selected.insuredValueUnit === "G" && currency === "NOK" ? "G" : currency === "NOK" ? "kr" : currency}`}
+                        value={`${selected.insuredValue} ${selected.insuredValueUnit === "G" && currency === "NOK" ? "G" : currencySymbol}`}
                       />
                     ) : null}
                     {selected.startDate ? (
@@ -367,8 +413,12 @@ export function InsuranceScreen({
                 <Pressable
                   onPress={() => {
                     const id = selected.id;
-                    setSelected(null);
-                    edit(id);
+                    setSelectedId(null);
+                    if (Platform.OS === "ios") {
+                      setTimeout(() => edit(id), 180);
+                    } else {
+                      edit(id);
+                    }
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={tr("Rediger", "Edit")}
@@ -385,7 +435,7 @@ export function InsuranceScreen({
                 <Pressable
                   onPress={() => {
                     const current = selected;
-                    setSelected(null);
+                    setSelectedId(null);
                     del(current.id, trCat(current.type));
                   }}
                   accessibilityRole="button"

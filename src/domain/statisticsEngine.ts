@@ -88,6 +88,19 @@ export type HouseholdStatistics = {
   topRecurring: RecurringHighlight[];
 };
 
+const CATEGORY_COLORS: Record<string, string> = {
+  Bolig: "#0C624E",
+  "Mat og husholdning": "#2E5E8C",
+  Transport: "#95610F",
+  Forsikringer: "#6B4C7A",
+  Abonnement: "#2B7A78",
+  Barn: "#B35C2E",
+  Gjeld: "#A8453C",
+  "Helse og fritid": "#4E6B4C",
+  Annet: "#66716C",
+  Egne: "#5A6B8C",
+};
+
 const CATEGORY_PALETTE = [
   "#0C624E",
   "#2E5E8C",
@@ -97,7 +110,16 @@ const CATEGORY_PALETTE = [
   "#2B7A78",
   "#B35C2E",
   "#4E6B4C",
+  "#66716C",
+  "#5A6B8C",
 ];
+
+function getCategoryColor(name: string, fallbackIndex: number): string {
+  return (
+    CATEGORY_COLORS[name] ||
+    CATEGORY_PALETTE[fallbackIndex % CATEGORY_PALETTE.length]
+  );
+}
 
 const SHARED_BUCKET_COLOR = "#66716C";
 
@@ -411,7 +433,11 @@ export function computeStatistics(
       }
     }
 
-    const filterShare = getShareForFilter(splits, personFilter, validPersonIds);
+    const filterShare = getBudgetShareForPerson(
+      splits,
+      personFilter,
+      validPersonIds,
+    );
     if (filterShare > 0) {
       const amountForFilter = fullAmount * (filterShare / 100);
       filteredExpense += amountForFilter;
@@ -430,7 +456,7 @@ export function computeStatistics(
       const bucket = bucketMap.get(s.bucketId);
       if (bucket) bucket.totalIncome += fullAmount * (s.share / 100);
     }
-    const filterShare = getShareForFilter(
+    const filterShare = getBudgetShareForPerson(
       inc.splits,
       personFilter,
       validPersonIds,
@@ -466,7 +492,7 @@ export function computeStatistics(
       fullAmount: ins.monthly * mult,
       splits: ins.splits,
     });
-    const filterShare = getShareForFilter(
+    const filterShare = getBudgetShareForPerson(
       ins.splits,
       personFilter,
       validPersonIds,
@@ -496,7 +522,7 @@ export function computeStatistics(
       fullAmount: sub.monthly * mult,
       splits: sub.splits,
     });
-    const filterShare = getShareForFilter(
+    const filterShare = getBudgetShareForPerson(
       sub.splits,
       personFilter,
       validPersonIds,
@@ -524,7 +550,7 @@ export function computeStatistics(
       const bucket = bucketMap.get(s.bucketId);
       if (bucket) bucket.totalSaving += fullAmount * (s.share / 100);
     }
-    const filterShare = getShareForFilter(
+    const filterShare = getBudgetShareForPerson(
       goal.splits,
       personFilter,
       validPersonIds,
@@ -559,7 +585,7 @@ export function computeStatistics(
           ? `${fmtPct(expensePct, locale)} goes to expenses, ${fmtPct(savingPct, locale)} to savings, and ${fmtPct(leftPct, locale)} is left over.`
           : `${fmtPct(expensePct, locale)} går til utgifter, ${fmtPct(savingPct, locale)} til sparing og ${fmtPct(leftPct, locale)} er til overs.`;
 
-  // Categories sorted desc
+  // Categories sorted desc with stable category-identity colors
   const categories: CategoryStat[] = [...categoryTotals.entries()]
     .filter(([, amount]) => amount > 0)
     .sort((a, b) => b[1] - a[1])
@@ -570,7 +596,7 @@ export function computeStatistics(
         filteredExpense > 0
           ? Math.round((amount / filteredExpense) * 100)
           : 0,
-      color: CATEGORY_PALETTE[idx % CATEGORY_PALETTE.length],
+      color: getCategoryColor(name, idx),
     }));
 
   // Per-person breakdown (only non-empty buckets, sorted desc by expense)

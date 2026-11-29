@@ -62,15 +62,50 @@ export function normalizeSplits(
   const total = entries.reduce((acc, [, share]) => acc + share, 0);
   if (total <= 0) return equalSplits(entries.map(([id]) => id));
 
-  let running = 0;
-  return entries.map(([personId, rawShare], index) => {
-    if (index === entries.length - 1) {
-      return { personId, share: Math.max(1, 100 - running) };
-    }
-    const rounded = Math.max(1, Math.round((rawShare / total) * 100));
-    running += rounded;
-    return { personId, share: rounded };
+  // Largest-remainder (Hamilton) apportionment guaranteeing each entry >= 1 and exact sum === 100.
+  const exact = entries.map(([personId, rawShare], index) => {
+    const quota = (rawShare / total) * 100;
+    const base = Math.max(1, Math.floor(quota));
+    return {
+      personId,
+      index,
+      base,
+      remainder: quota - Math.floor(quota),
+    };
   });
+
+  let sum = exact.reduce((acc, e) => acc + e.base, 0);
+  if (sum < 100) {
+    const byRemainder = [...exact].sort(
+      (a, b) => b.remainder - a.remainder || a.index - b.index,
+    );
+    let idx = 0;
+    while (sum < 100) {
+      byRemainder[idx % byRemainder.length].base += 1;
+      sum += 1;
+      idx += 1;
+    }
+  } else if (sum > 100) {
+    const bySmallestRem = [...exact].sort(
+      (a, b) => a.remainder - b.remainder || b.index - a.index,
+    );
+    let guard = 0;
+    while (sum > 100 && guard < 200) {
+      let reduced = false;
+      for (const item of bySmallestRem) {
+        if (sum <= 100) break;
+        if (item.base > 1) {
+          item.base -= 1;
+          sum -= 1;
+          reduced = true;
+        }
+      }
+      if (!reduced) break;
+      guard += 1;
+    }
+  }
+
+  return exact.map((e) => ({ personId: e.personId, share: e.base }));
 }
 
 export function formatSplitsSummary(

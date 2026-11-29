@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import {
+  Alert,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type {
@@ -240,10 +248,13 @@ export function Header({
               />
             </Pressable>
           ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={S.headerPeopleScroll}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                flex: 1,
+              }}
             >
               {activeWorkspace.kind === "household" ||
               (signedIn && households.length > 0) ? (
@@ -256,6 +267,8 @@ export function Header({
                   )}
                   style={({ pressed }) => [
                     S.headerScopePill,
+                    activeWorkspace.kind === "household" &&
+                      S.headerScopePillFiltered,
                     pressed && S.pressedSoft,
                   ]}
                 >
@@ -266,106 +279,133 @@ export function Header({
                         : "person-outline"
                     }
                     size={13}
-                    color={C.green}
+                    color={
+                      activeWorkspace.kind === "household" ? C.green : C.sub
+                    }
                   />
-                  <Text numberOfLines={1} style={S.headerScopeText}>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      S.headerScopeText,
+                      activeWorkspace.kind === "household" &&
+                        S.headerScopeTextFiltered,
+                    ]}
+                  >
                     {workspaceLabel}
                   </Text>
-                  <Ionicons name="chevron-down" size={12} color={C.muted} />
+                  <Ionicons
+                    name="chevron-down"
+                    size={12}
+                    color={
+                      activeWorkspace.kind === "household" ? C.green : C.muted
+                    }
+                  />
                 </Pressable>
               ) : null}
 
-              <Pressable
-                onPress={() => onChangePersonFilter("all")}
-                accessibilityRole="button"
-                accessibilityState={{ selected: personFilter === "all" }}
-                style={({ pressed }) => [
-                  S.headerQuickChip,
-                  personFilter === "all" && S.headerQuickChipOn,
-                  pressed && S.pressedSubtle,
-                ]}
+              <ScrollView
+                horizontal
+                style={{ flex: 1 }}
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={S.headerPeopleScroll}
               >
-                <Text
-                  style={[
-                    S.headerQuickChipText,
-                    personFilter === "all" && S.headerQuickChipTextOn,
+                <Pressable
+                  onPress={() => onChangePersonFilter("all")}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: personFilter === "all" }}
+                  style={({ pressed }) => [
+                    S.headerQuickChip,
+                    personFilter === "all" && S.headerQuickChipOn,
+                    pressed && S.pressedSubtle,
                   ]}
                 >
-                  {tr("Alle", "All")}
-                </Text>
-              </Pressable>
-
-              {people.map((person) => {
-                const active = personFilter === person.id;
-                return (
-                  <Pressable
-                    key={person.id}
-                    onPress={() => onChangePersonFilter(person.id)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    style={({ pressed }) => [
-                      S.headerQuickChip,
-                      active && S.headerQuickChipOn,
-                      pressed && S.pressedSubtle,
+                  <Text
+                    style={[
+                      S.headerQuickChipText,
+                      personFilter === "all" && S.headerQuickChipTextOn,
                     ]}
                   >
-                    <View
-                      style={[
-                        S.headerScopeDot,
-                        { backgroundColor: person.color },
-                        active && S.personDotActive,
-                      ]}
-                    />
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        S.headerQuickChipText,
-                        active && S.headerQuickChipTextOn,
+                    {tr("Alle", "All")}
+                  </Text>
+                </Pressable>
+
+                {people.map((person) => {
+                  const active = personFilter === person.id;
+                  return (
+                    <Pressable
+                      key={person.id}
+                      onPress={() => onChangePersonFilter(person.id)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      style={({ pressed }) => [
+                        S.headerQuickChip,
+                        active && S.headerQuickChipOn,
+                        pressed && S.pressedSubtle,
                       ]}
                     >
-                      {person.name}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                      <View
+                        style={[
+                          S.headerScopeDot,
+                          { backgroundColor: person.color },
+                          active && S.personDotActive,
+                        ]}
+                      />
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          S.headerQuickChipText,
+                          active && S.headerQuickChipTextOn,
+                        ]}
+                      >
+                        {person.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
 
-              <Pressable
-                onPress={() => onChangePersonFilter("shared")}
-                accessibilityRole="button"
-                accessibilityState={{ selected: personFilter === "shared" }}
-                style={({ pressed }) => [
-                  S.headerQuickChip,
-                  personFilter === "shared" && S.headerQuickChipOn,
-                  pressed && S.pressedSubtle,
-                ]}
-              >
-                <Text
-                  style={[
-                    S.headerQuickChipText,
-                    personFilter === "shared" && S.headerQuickChipTextOn,
+                <Pressable
+                  onPress={() => onChangePersonFilter("shared")}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: personFilter === "shared" }}
+                  style={({ pressed }) => [
+                    S.headerQuickChip,
+                    personFilter === "shared" && S.headerQuickChipOn,
+                    pressed && S.pressedSubtle,
                   ]}
                 >
-                  {tr("Felles", "Shared")}
-                </Text>
-              </Pressable>
+                  <Text
+                    style={[
+                      S.headerQuickChipText,
+                      personFilter === "shared" && S.headerQuickChipTextOn,
+                    ]}
+                  >
+                    {tr("Felles", "Shared")}
+                  </Text>
+                </Pressable>
+              </ScrollView>
 
-              <Pressable
-                onPress={() => setScopeOpen(true)}
-                hitSlop={4}
-                accessibilityRole="button"
-                accessibilityLabel={tr(
-                  "Administrer husholdning",
-                  "Manage household",
-                )}
-                style={({ pressed }) => [
-                  S.headerQuickChip,
-                  { paddingHorizontal: 8 },
-                  pressed && S.pressedSubtle,
-                ]}
-              >
-                <Ionicons name="options-outline" size={14} color={C.green} />
-              </Pressable>
-            </ScrollView>
+              {!(
+                activeWorkspace.kind === "household" ||
+                (signedIn && households.length > 0)
+              ) ? (
+                <Pressable
+                  onPress={() => setScopeOpen(true)}
+                  hitSlop={4}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr(
+                    "Administrer husholdning",
+                    "Manage household",
+                  )}
+                  style={({ pressed }) => [
+                    S.headerQuickChip,
+                    { paddingHorizontal: 8 },
+                    pressed && S.pressedSubtle,
+                  ]}
+                >
+                  <Ionicons name="options-outline" size={14} color={C.green} />
+                </Pressable>
+              ) : null}
+            </View>
           )}
         </View>
       </View>
@@ -421,6 +461,9 @@ export function Header({
                     }
                     disabled={switchingWorkspace}
                     accessibilityRole="button"
+                    accessibilityState={{
+                      selected: activeWorkspace.kind === "personal",
+                    }}
                     style={({ pressed }) => [
                       S.sortOption,
                       activeWorkspace.kind === "personal" && S.sortOptionOn,
@@ -468,6 +511,7 @@ export function Header({
                         }
                         disabled={switchingWorkspace}
                         accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
                         style={({ pressed }) => [
                           S.sortOption,
                           active && S.sortOptionOn,
@@ -537,6 +581,7 @@ export function Header({
                       setScopeOpen(false);
                     }}
                     accessibilityRole="button"
+                    accessibilityState={{ selected: personFilter === "all" }}
                     style={({ pressed }) => [
                       S.sortOption,
                       personFilter === "all" && S.sortOptionOn,
@@ -581,6 +626,7 @@ export function Header({
                           setScopeOpen(false);
                         }}
                         accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
                         style={({ pressed }) => [
                           S.sortOption,
                           active && S.sortOptionOn,
@@ -633,6 +679,7 @@ export function Header({
                       setScopeOpen(false);
                     }}
                     accessibilityRole="button"
+                    accessibilityState={{ selected: personFilter === "shared" }}
                     style={({ pressed }) => [
                       S.sortOption,
                       personFilter === "shared" && S.sortOptionOn,
@@ -673,7 +720,11 @@ export function Header({
             <Pressable
               onPress={() => {
                 setScopeOpen(false);
-                onManageFamily();
+                if (Platform.OS === "ios") {
+                  setTimeout(onManageFamily, 260);
+                } else {
+                  onManageFamily();
+                }
               }}
               accessibilityRole="button"
               style={({ pressed }) => [

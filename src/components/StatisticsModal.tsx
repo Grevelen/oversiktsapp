@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   LayoutAnimation,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -26,6 +27,7 @@ export function StatisticsModal({
   onChangeMonth,
   annual,
   togglePeriod,
+  initialPersonFilter = "all",
   onOpenPeople,
 }: {
   visible: boolean;
@@ -35,6 +37,7 @@ export function StatisticsModal({
   onChangeMonth: (next: string) => void;
   annual: boolean;
   togglePeriod: () => void;
+  initialPersonFilter?: PersonFilter;
   onOpenPeople: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -48,16 +51,23 @@ export function StatisticsModal({
   const [expandedDupKey, setExpandedDupKey] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!visible) {
-      setPersonFilter("all");
+    if (visible) {
+      setPersonFilter(
+        data.people.length === 0 ? "all" : initialPersonFilter,
+      );
+    } else {
       setShowAllCategories(false);
       setExpandedPersonId(null);
       setExpandedPersonAll(null);
       setExpandedDupKey(null);
     }
-  }, [visible]);
+  }, [visible, initialPersonFilter, data.people.length]);
 
   useEffect(() => {
+    if (data.people.length === 0 && personFilter !== "all") {
+      setPersonFilter("all");
+      return;
+    }
     if (
       personFilter !== "all" &&
       personFilter !== "shared" &&
@@ -140,6 +150,7 @@ export function StatisticsModal({
               monthKey={monthKey}
               onChange={onChangeMonth}
               annual={annual}
+              inModal
             />
 
             <PersonFilterBar
@@ -459,9 +470,7 @@ export function StatisticsModal({
                                 >
                                   <View style={S.flex}>
                                     <Text style={S.statsDetailItemName}>
-                                      {item.source === "subscription"
-                                        ? item.name
-                                        : trCat(item.name)}
+                                      {trCat(item.name)}
                                     </Text>
                                     <Text style={S.statsDetailItemSub}>
                                       {trCat(item.category)}
@@ -580,7 +589,7 @@ export function StatisticsModal({
                             {dup.items.map((item) => (
                               <View key={item.id} style={S.statsDetailItemRow}>
                                 <Text style={S.statsDetailItemName}>
-                                  {item.name} ({item.ownerLabel})
+                                  {trCat(item.name)} ({item.ownerLabel})
                                 </Text>
                                 <Text style={S.statsDetailItemAmount}>
                                   {kr(Math.round(item.monthly))}/
@@ -603,9 +612,7 @@ export function StatisticsModal({
                     <View key={item.id} style={S.statsDetailItemRow}>
                       <View style={S.flex}>
                         <Text style={S.statsDetailItemName}>
-                          {item.kind === "insurance"
-                            ? trCat(item.name)
-                            : item.name}
+                          {trCat(item.name)}
                         </Text>
                         <Text style={S.statsDetailItemSub}>
                           {item.kind === "insurance"
@@ -630,7 +637,11 @@ export function StatisticsModal({
               <Pressable
                 onPress={() => {
                   close();
-                  onOpenPeople();
+                  if (Platform.OS === "ios") {
+                    setTimeout(onOpenPeople, 180);
+                  } else {
+                    onOpenPeople();
+                  }
                 }}
                 accessibilityRole="button"
                 style={({ pressed }) => [

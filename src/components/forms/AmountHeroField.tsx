@@ -48,21 +48,30 @@ export function AmountHeroField({
   subtext?: string;
   unitOverride?: string;
 }) {
-  const { currency, tr } = useI18n();
+  const { currency, locale, tr } = useI18n();
   const [focused, setFocused] = useState(false);
 
-  const symbol =
-    CURRENCY_OPTIONS.find((opt) => opt.code === currency)?.symbol || currency;
+  const currencyMeta = CURRENCY_OPTIONS.find((opt) => opt.code === currency);
+  const symbol = currencyMeta?.symbol || currency;
+  const isPrefixSymbol =
+    !unitOverride && locale === "en" && currencyMeta?.position === "prefix";
+
+  const periodSuffix =
+    period === "once"
+      ? ""
+      : period === "year"
+        ? `/ ${tr("år", "yr")}`
+        : period === "quarter"
+          ? `/ ${tr("kv.", "qtr")}`
+          : `/ ${tr("mnd", "mo")}`;
 
   const unitSuffix =
     unitOverride ??
-    (period === "once"
-      ? symbol
-      : period === "year"
-        ? `${symbol} / ${tr("år", "yr")}`
-        : period === "quarter"
-          ? `${symbol} / ${tr("kv.", "qtr")}`
-          : `${symbol} / ${tr("mnd", "mo")}`);
+    (isPrefixSymbol
+      ? periodSuffix
+      : periodSuffix
+        ? `${symbol} ${periodSuffix}`
+        : symbol);
 
   const parsed = num(value);
   const monthlyPreview =
@@ -84,6 +93,9 @@ export function AmountHeroField({
       </View>
 
       <View style={S.amountHeroInputRow}>
+        {isPrefixSymbol ? (
+          <Text style={[S.amountHeroUnit, { marginRight: 4 }]}>{symbol}</Text>
+        ) : null}
         <TextInput
           ref={inputRef}
           value={value}
@@ -100,7 +112,9 @@ export function AmountHeroField({
           autoFocus={autoFocus}
           style={S.amountHeroInput}
         />
-        <Text style={S.amountHeroUnit}>{unitSuffix}</Text>
+        {unitSuffix ? (
+          <Text style={S.amountHeroUnit}>{unitSuffix}</Text>
+        ) : null}
       </View>
 
       {subtext ? <Text style={S.amountHeroSubtext}>{subtext}</Text> : null}

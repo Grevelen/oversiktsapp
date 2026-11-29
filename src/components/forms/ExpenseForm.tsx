@@ -233,6 +233,7 @@ export function ExpenseForm({
                   );
                   autoOpenedRef.current = false;
                   setExpenseGroup(group);
+                  setField("category", group);
                 }}
                 accessibilityRole="button"
                 style={({ pressed }) => [
@@ -319,6 +320,7 @@ export function ExpenseForm({
                     autoOpenedRef.current = false;
                     setExpenseGroup(null);
                     setSubscriptionGroup(null);
+                    mergeFields({ category: "", provider: "" });
                   }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: true }}
@@ -358,7 +360,10 @@ export function ExpenseForm({
                         );
                         autoOpenedRef.current = false;
                         setSubscriptionGroup(group);
-                        mergeFields({ name: "", category: "Abonnement" });
+                        setField("category", "Abonnement");
+                        if (group === "Annet") {
+                          setTimeout(() => nameInputRef.current?.focus(), 60);
+                        }
                       }}
                       accessibilityRole="button"
                       style={({ pressed }) => [
@@ -396,7 +401,7 @@ export function ExpenseForm({
                           autoOpenedRef.current = false;
                           const placeholder = isPlaceholderCategory(t);
                           mergeFields({
-                            name: placeholder ? "" : t,
+                            name: placeholder ? "" : trCat(t),
                             category: "Abonnement",
                           });
                           if (placeholder) {
@@ -451,7 +456,7 @@ export function ExpenseForm({
                         autoOpenedRef.current = false;
                         const placeholder = isPlaceholderCategory(t);
                         mergeFields({
-                          name: placeholder ? "" : t,
+                          name: placeholder ? "" : trCat(t),
                           category: expenseGroup,
                         });
                         if (placeholder) {
@@ -518,11 +523,11 @@ export function ExpenseForm({
           if (treatAsSubscription) {
             setExpenseGroup("Abonnement");
             setSubscriptionGroup(group);
-            mergeFields({ name: label, category: "Abonnement" });
+            mergeFields({ name: trCat(label), category: "Abonnement" });
           } else {
             setExpenseGroup(group);
             setSubscriptionGroup(null);
-            mergeFields({ name: label, category: group });
+            mergeFields({ name: trCat(label), category: group });
           }
           if (!fields.monthly && label !== "Boliglån") {
             amountInputRef.current?.focus();
@@ -549,9 +554,13 @@ export function ExpenseForm({
                     setExpenseGroup("Forsikringer");
                     mergeFields({ name: label, category: "Forsikringer" });
                   } else {
-                    setExpenseGroup(CUSTOM_CATEGORY_GROUP);
+                    const keepGroup =
+                      expenseGroup && expenseGroup !== CUSTOM_CATEGORY_GROUP
+                        ? expenseGroup
+                        : CUSTOM_CATEGORY_GROUP;
+                    if (!expenseGroup) setExpenseGroup(CUSTOM_CATEGORY_GROUP);
                     setSubscriptionGroup(null);
-                    mergeFields({ name: label, category: CUSTOM_CATEGORY_GROUP });
+                    mergeFields({ name: label, category: keepGroup });
                   }
                 }
               : undefined
@@ -571,6 +580,7 @@ export function ExpenseForm({
             } else {
               setExpenseGroup(null);
               setSubscriptionGroup(null);
+              mergeFields({ category: "", provider: "" });
             }
           }}
           accessibilityRole="button"
@@ -634,8 +644,6 @@ export function ExpenseForm({
           />
         </>
       ) : null}
-
-      {isMortgage ? null : null}
 
       {personPicker}
 

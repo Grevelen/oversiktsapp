@@ -82,6 +82,10 @@ export function GestureBudgetLine({
         onPress={runEdit}
         accessibilityRole="button"
         accessibilityLabel={`${tr("Rediger", "Edit")} ${name}`}
+        accessibilityElementsHidden={openSide !== "edit"}
+        importantForAccessibility={
+          openSide === "edit" ? "yes" : "no-hide-descendants"
+        }
         style={({ pressed }) => [S.swipeEdit, pressed && S.pressedSoft]}
       >
         <Text style={S.swipeActionText}>{tr("Rediger", "Edit")}</Text>
@@ -90,6 +94,10 @@ export function GestureBudgetLine({
         onPress={runDelete}
         accessibilityRole="button"
         accessibilityLabel={`${tr("Slett", "Delete")} ${name}`}
+        accessibilityElementsHidden={openSide !== "delete"}
+        importantForAccessibility={
+          openSide === "delete" ? "yes" : "no-hide-descendants"
+        }
         style={({ pressed }) => [S.swipeDelete, pressed && S.pressedSoft]}
       >
         <Text style={S.swipeActionText}>{tr("Slett", "Delete")}</Text>

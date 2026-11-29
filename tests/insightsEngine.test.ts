@@ -73,4 +73,59 @@ describe("insightsEngine", () => {
     assert.ok(!visibleIds.includes("buffer-missing"));
     assert.ok(visibleIds.includes("largest-expense"));
   });
+
+  it("scopes insights to active personFilter and annual period", () => {
+    const data = migrateAppData({
+      onboardingComplete: true,
+      people: [
+        { id: "p1", name: "Ola", color: "#0C624E" },
+        { id: "p2", name: "Kari", color: "#2E5E8C" },
+      ],
+      incomes: [
+        {
+          id: "in1",
+          name: "Lønn",
+          category: "Lønn",
+          monthly: 50000,
+          splits: [{ personId: "p1", share: 100 }],
+        },
+        {
+          id: "in2",
+          name: "Lønn",
+          category: "Lønn",
+          monthly: 20000,
+          splits: [{ personId: "p2", share: 100 }],
+        },
+      ],
+      expenses: [
+        {
+          id: "e1",
+          name: "Husleie",
+          category: "Bolig",
+          monthly: 10000,
+          splits: [{ personId: "p1", share: 100 }],
+        },
+        {
+          id: "e2",
+          name: "Bil",
+          category: "Transport",
+          monthly: 25000,
+          splits: [{ personId: "p2", share: 100 }],
+        },
+      ],
+    });
+
+    const kariBudget = calculateBudget(data, "2026-11", "p2");
+    const kariInsights = buildInsights(
+      data,
+      kariBudget,
+      "2026-11",
+      "nb",
+      "p2",
+      true,
+    );
+    const neg = kariInsights.find((x) => x.id === "negative-budget");
+    assert.ok(neg);
+    assert.ok(neg.detail.includes("/år"));
+  });
 });

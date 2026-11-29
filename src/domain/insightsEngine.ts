@@ -1,13 +1,28 @@
-import type { AppData, AppLocale, BudgetSummary, Insight } from "./types";
+import type {
+  AppData,
+  AppLocale,
+  BudgetSummary,
+  Insight,
+  PersonFilter,
+} from "./types";
 import { getFormattingPreferences, kr } from "./formatters";
-import { findDuplicateSubscriptions } from "./statisticsEngine";
+import { translateCategory } from "../i18n/translations";
+import {
+  findDuplicateSubscriptions,
+  getBudgetShareForPerson,
+} from "./statisticsEngine";
 
-function isActiveForMonth(
+function isActiveForPeriod(
   item: { registeredPeriod?: string; monthKey?: string },
   monthKey?: string,
+  annual: boolean = false,
 ): boolean {
   if (item.registeredPeriod !== "once") return true;
   if (!monthKey) return true;
+  if (annual) {
+    const yearPrefix = `${monthKey.slice(0, 4)}-`;
+    return Boolean(item.monthKey?.startsWith(yearPrefix));
+  }
   return item.monthKey === monthKey;
 }
 
@@ -17,122 +32,165 @@ function isActiveForMonth(
  */
 export function buildInsights(
   data: AppData,
-  budget: Pick<BudgetSummary, "income" | "expense" | "saving" | "left">,
+  budget: Pick<BudgetSummary, "income" | "expense" | "saving" | "left"> & {
+    annual?: BudgetSummary["annual"];
+  },
   monthKey?: string,
   locale: AppLocale = getFormattingPreferences().locale,
+  personFilter: PersonFilter = "all",
+  annual: boolean = false,
 ): Insight[] {
   if (!data.onboardingComplete) return [];
 
   const isEn = locale === "en";
   const tr = (nb: string, en: string) => (isEn ? en : nb);
   const recs: Insight[] = [];
+  const validPersonIds = new Set(data.people.map((p) => p.id));
+  const shareRatio = (splits?: { personId: string; share: number }[]) =>
+    getBudgetShareForPerson(splits, personFilter, validPersonIds) / 100;
 
-  const activeIncomes = data.incomes.filter((x) =>
-    isActiveForMonth(x, monthKey),
+  const periodTotals = annual && budget.annual ? budget.annual : budget;
+  const periodUnit = annual ? tr("/år", "/yr") : tr("/mnd", "/mo");
+  const mult = annual ? 12 : 1;
+
+  const activeIncomes = data.incomes
+    .filter((x) => isActiveForPeriod(x, monthKey, annual) && shareRatio(x.splits) > 0);
+  const activeExpenses = data.expenses
+    .filter((x) => isActiveForPeriod(x, monthKey, annual) && shareRatio(x.splits) > 0);
+  const activeInsurance = data.insurance.filter(
+    (x) => shareRatio(x.splits) > 0,
   );
-  const activeExpenses = data.expenses.filter((x) =>
-    isActiveForMonth(x, monthKey),
+  const activeSubscriptions = data.subscriptions.filter(
+    (x) => shareRatio(x.splits) > 0,
   );
+  const activeGoals = data.goals.filter((x) => shareRatio(x.splits) > 0);
 
-  // Foundation completeness insights
-  if (data.incomes.length === 0) {
-    recs.push({
-      id: "income-missing",
-      kind: "action",
-      icon: "cash-outline",
-      title: tr("Ingen inntekter registrert", "No income recorded"),
-      detail: tr(
-        "Legg til inntekt for å få et mer komplett budsjett.",
-        "Add an income to get a more complete budget.",
-      ),
-      target: "Budsjett",
-      priority: 120,
-      reason: tr(
-        "Overs finner ingen registrerte inntekter.",
-        "Overs found no recorded income.",
-      ),
-    });
-  }
-  if (data.expenses.length === 0) {
-    recs.push({
-      id: "expense-missing",
-      kind: "action",
-      icon: "card-outline",
-      title: tr("Ingen utgifter registrert", "No expenses recorded"),
-      detail: tr(
-        "Legg til utgift for å få et mer komplett budsjett.",
-        "Add an expense to get a more complete budget.",
-      ),
-      target: "Budsjett",
-      priority: 115,
-      reason: tr(
-        "Overs finner ingen registrerte manuelle utgifter.",
-        "Overs found no recorded manual expenses.",
-      ),
-    });
-  }
-  if (data.subscriptions.length === 0) {
-    recs.push({
-      id: "subscription-missing",
-      kind: "action",
-      icon: "repeat-outline",
-      title: tr("Ingen abonnement registrert", "No subscriptions recorded"),
-      detail: tr(
-        "Legg til abonnement for å få en mer komplett oversikt.",
-        "Add a subscription for a more complete overview.",
-      ),
-      target: "Abonnement",
-      priority: 110,
-      reason: tr(
-        "Overs finner ingen registrerte abonnement.",
-        "Overs found no recorded subscriptions.",
-      ),
-    });
-  }
-  if (data.insurance.length === 0) {
-    recs.push({
-      id: "insurance-missing",
-      kind: "action",
-      icon: "shield-checkmark-outline",
-      title: tr("Ingen forsikringer registrert", "No insurance recorded"),
-      detail: tr(
-        "Legg til forsikring for å få en mer komplett oversikt.",
-        "Add an insurance policy for a more complete overview.",
-      ),
-      target: "Forsikringer",
-      priority: 105,
-      reason: tr(
-        "Overs finner ingen registrerte forsikringer.",
-        "Overs found no recorded insurance policies.",
-      ),
-    });
+  // Foundation completeness insights (only shown on full household view)
+  if (personFilter === "all") {
+    if (data.incomes.length === 0) {
+      recs.push({
+        id: "income-missing",
+        kind: "action",
+        icon: "cash-outline",
+        title: tr("Ingen inntekter registrert", "No income recorded"),
+        detail: tr(
+          "Legg til inntekt for å få et mer komplett budsjett.",
+          "Add an income to get a more complete budget.",
+        ),
+        target: "Budsjett",
+        priority: 120,
+        reason: tr(
+          "Overs finner ingen registrerte inntekter.",
+          "Overs found no recorded income.",
+        ),
+      });
+    }
+    if (
+      data.expenses.length === 0 &&
+      data.insurance.length === 0 &&
+      data.subscriptions.length === 0
+    ) {
+      recs.push({
+        id: "expense-missing",
+        kind: "action",
+        icon: "card-outline",
+        title: tr("Ingen utgifter registrert", "No expenses recorded"),
+        detail: tr(
+          "Legg til utgift for å få et mer komplett budsjett.",
+          "Add an expense to get a more complete budget.",
+        ),
+        target: "Budsjett",
+        priority: 115,
+        reason: tr(
+          "Overs finner ingen registrerte utgifter.",
+          "Overs found no recorded expenses.",
+        ),
+      });
+    }
+    if (data.subscriptions.length === 0) {
+      recs.push({
+        id: "subscription-missing",
+        kind: "action",
+        icon: "repeat-outline",
+        title: tr("Ingen abonnement registrert", "No subscriptions recorded"),
+        detail: tr(
+          "Legg til abonnement for å få en mer komplett oversikt.",
+          "Add a subscription for a more complete overview.",
+        ),
+        target: "Abonnement",
+        priority: 110,
+        reason: tr(
+          "Overs finner ingen registrerte abonnement.",
+          "Overs found no recorded subscriptions.",
+        ),
+      });
+    }
+    if (data.insurance.length === 0) {
+      recs.push({
+        id: "insurance-missing",
+        kind: "action",
+        icon: "shield-checkmark-outline",
+        title: tr("Ingen forsikringer registrert", "No insurance recorded"),
+        detail: tr(
+          "Legg til forsikring for å få en mer komplett oversikt.",
+          "Add an insurance policy for a more complete overview.",
+        ),
+        target: "Forsikringer",
+        priority: 105,
+        reason: tr(
+          "Overs finner ingen registrerte forsikringer.",
+          "Overs found no recorded insurance policies.",
+        ),
+      });
+    }
   }
 
-  const annualSubscriptions = data.subscriptions.reduce(
-    (acc, item) => acc + item.monthly * 12,
+  const annualSubscriptions = activeSubscriptions.reduce(
+    (acc, item) => acc + item.monthly * 12 * shareRatio(item.splits),
     0,
   );
-  const annualInsurance = data.insurance.reduce(
-    (acc, item) => acc + item.monthly * 12,
+  const annualInsurance = activeInsurance.reduce(
+    (acc, item) => acc + item.monthly * 12 * shareRatio(item.splits),
     0,
   );
-  const buffer = data.goals.find((g) => g.category === "Buffer");
+  const bufferGoals = activeGoals.filter((g) => g.category === "Buffer");
+  const bufferSaved = bufferGoals.reduce(
+    (acc, g) => acc + g.saved * shareRatio(g.splits),
+    0,
+  );
+  const bufferTarget = bufferGoals.reduce(
+    (acc, g) => acc + g.target * shareRatio(g.splits),
+    0,
+  );
   const debt = activeExpenses
     .filter((x) => x.category === "Gjeld")
-    .reduce((acc, item) => acc + item.monthly, 0);
-  const largest = [...activeExpenses].sort((a, b) => b.monthly - a.monthly)[0];
+    .reduce((acc, item) => {
+      const itemAmt =
+        item.registeredPeriod === "once"
+          ? item.monthly
+          : item.monthly * mult;
+      return acc + itemAmt * shareRatio(item.splits);
+    }, 0);
+  const largest = [...activeExpenses]
+    .map((x) => ({
+      item: x,
+      amount:
+        (x.registeredPeriod === "once" ? x.monthly : x.monthly * mult) *
+        shareRatio(x.splits),
+    }))
+    .sort((a, b) => b.amount - a.amount)[0];
   const duplicates = findDuplicateSubscriptions(
-    data.subscriptions,
+    activeSubscriptions,
     data.people,
   );
 
-  if (budget.left < 0) {
+  if (periodTotals.left < 0) {
     recs.push({
       id: "negative-budget",
       title: tr("Budsjettet går i minus", "Budget is negative"),
       detail: tr(
-        `Utgifter og sparing er ${kr(Math.abs(budget.left))} høyere enn inntektene.`,
-        `Expenses and savings exceed income by ${kr(Math.abs(budget.left))}.`,
+        `Utgifter og sparing er ${kr(Math.round(Math.abs(periodTotals.left)))}${periodUnit} høyere enn inntektene.`,
+        `Expenses and savings exceed income by ${kr(Math.round(Math.abs(periodTotals.left)))}${periodUnit}.`,
       ),
       icon: "warning-outline",
       target: "Budsjett",
@@ -173,8 +231,8 @@ export function buildInsights(
       id: "debt-costs",
       title: tr("Registrerte gjeldskostnader", "Recorded debt costs"),
       detail: tr(
-        `Registrerte gjeldsbetalinger er ${kr(debt)} per måned.`,
-        `Recorded debt payments are ${kr(debt)} per month.`,
+        `Registrerte gjeldsbetalinger er ${kr(Math.round(debt))}${periodUnit}.`,
+        `Recorded debt payments are ${kr(Math.round(debt))}${periodUnit}.`,
       ),
       icon: "card-outline",
       target: "Budsjett",
@@ -187,13 +245,13 @@ export function buildInsights(
     });
   }
 
-  if (buffer && buffer.target > 0 && buffer.saved < buffer.target) {
+  if (bufferGoals.length > 0 && bufferTarget > 0 && bufferSaved < bufferTarget) {
     recs.push({
       id: "buffer-progress",
       title: tr("Status for buffer", "Emergency fund status"),
       detail: tr(
-        `${kr(buffer.saved)} av ${kr(buffer.target)} er registrert på buffermålet.`,
-        `${kr(buffer.saved)} of ${kr(buffer.target)} saved toward your emergency fund.`,
+        `${kr(Math.round(bufferSaved))} av ${kr(Math.round(bufferTarget))} er registrert på buffermålet.`,
+        `${kr(Math.round(bufferSaved))} of ${kr(Math.round(bufferTarget))} saved toward your emergency fund.`,
       ),
       icon: "wallet-outline",
       target: "Sparing",
@@ -208,15 +266,20 @@ export function buildInsights(
 
   if (largest) {
     const unitText =
-      largest.registeredPeriod === "once"
-        ? tr("denne måneden", "this month")
-        : tr("per måned", "per month");
+      largest.item.registeredPeriod === "once"
+        ? annual
+          ? tr("dette året", "this year")
+          : tr("denne måneden", "this month")
+        : annual
+          ? tr("per år", "per year")
+          : tr("per måned", "per month");
+    const displayName = translateCategory(largest.item.name, locale);
     recs.push({
       id: "largest-expense",
       title: tr("Største utgiftspost", "Largest expense"),
       detail: tr(
-        `${largest.name} er registrert med ${kr(largest.monthly)} ${unitText}.`,
-        `${largest.name} is recorded at ${kr(largest.monthly)} ${unitText}.`,
+        `${displayName} er registrert med ${kr(Math.round(largest.amount))} ${unitText}.`,
+        `${displayName} is recorded at ${kr(Math.round(largest.amount))} ${unitText}.`,
       ),
       icon: "trending-down-outline",
       target: "Budsjett",
@@ -229,17 +292,17 @@ export function buildInsights(
     });
   }
 
-  if (data.insurance.length > 0) {
+  if (activeInsurance.length > 0) {
     recs.push({
       id: "insurance-overview",
       title: tr("Registrerte forsikringer", "Recorded insurance"),
       detail: isEn
-        ? data.insurance.length === 1
-          ? `1 policy totals ${kr(annualInsurance)} per year.`
-          : `${data.insurance.length} policies total ${kr(annualInsurance)} per year.`
-        : data.insurance.length === 1
-          ? `1 avtale utgjør ${kr(annualInsurance)} per år.`
-          : `${data.insurance.length} avtaler utgjør ${kr(annualInsurance)} per år.`,
+        ? activeInsurance.length === 1
+          ? `1 policy totals ${kr(Math.round(annualInsurance))} per year.`
+          : `${activeInsurance.length} policies total ${kr(Math.round(annualInsurance))} per year.`
+        : activeInsurance.length === 1
+          ? `1 avtale utgjør ${kr(Math.round(annualInsurance))} per år.`
+          : `${activeInsurance.length} avtaler utgjør ${kr(Math.round(annualInsurance))} per år.`,
       icon: "shield-checkmark-outline",
       target: "Forsikringer",
       kind: "observation",
@@ -251,17 +314,17 @@ export function buildInsights(
     });
   }
 
-  if (data.subscriptions.length > 0) {
+  if (activeSubscriptions.length > 0) {
     recs.push({
       id: "subscriptions-overview",
       title: tr("Registrerte abonnement", "Recorded subscriptions"),
       detail: isEn
-        ? data.subscriptions.length === 1
-          ? `1 active subscription totals ${kr(annualSubscriptions)} per year.`
-          : `${data.subscriptions.length} active subscriptions total ${kr(annualSubscriptions)} per year.`
-        : data.subscriptions.length === 1
-          ? `1 aktivt abonnement utgjør ${kr(annualSubscriptions)} per år.`
-          : `${data.subscriptions.length} aktive abonnement utgjør ${kr(annualSubscriptions)} per år.`,
+        ? activeSubscriptions.length === 1
+          ? `1 active subscription totals ${kr(Math.round(annualSubscriptions))} per year.`
+          : `${activeSubscriptions.length} active subscriptions total ${kr(Math.round(annualSubscriptions))} per year.`
+        : activeSubscriptions.length === 1
+          ? `1 aktivt abonnement utgjør ${kr(Math.round(annualSubscriptions))} per år.`
+          : `${activeSubscriptions.length} aktive abonnement utgjør ${kr(Math.round(annualSubscriptions))} per år.`,
       icon: "repeat-outline",
       target: "Abonnement",
       kind: "observation",
@@ -273,13 +336,13 @@ export function buildInsights(
     });
   }
 
-  if (!buffer) {
+  if (bufferGoals.length === 0) {
     recs.push({
       id: "buffer-missing",
-      title: tr("Opprett et sparemål", "Create a savings goal"),
+      title: tr("Opprett en buffer", "Create an emergency fund"),
       detail: tr(
-        "Opprett et sparemål eller en buffer for å følge utviklingen over tid.",
-        "Create a savings goal or emergency fund to track progress over time.",
+        "En buffer gjør det enklere å følge oppsparte midler til uforutsette utgifter.",
+        "An emergency fund makes it easier to track savings for unexpected expenses.",
       ),
       icon: "wallet-outline",
       target: "Sparing",
@@ -292,13 +355,13 @@ export function buildInsights(
     });
   }
 
-  if (budget.left > 0 && activeIncomes.length > 0) {
+  if (periodTotals.left > 0 && activeIncomes.length > 0) {
     recs.push({
       id: "budget-surplus",
       title: tr("Overskudd i budsjettet", "Budget surplus"),
       detail: tr(
-        `${kr(budget.left)} er til overs etter registrerte utgifter og sparing.`,
-        `${kr(budget.left)} left over after recorded expenses and savings.`,
+        `${kr(Math.round(periodTotals.left))}${periodUnit} er til overs etter registrerte utgifter og sparing.`,
+        `${kr(Math.round(periodTotals.left))}${periodUnit} left over after recorded expenses and savings.`,
       ),
       icon: "sparkles-outline",
       target: "Oversikt",
@@ -316,12 +379,21 @@ export function buildInsights(
 
 export function getVisibleInsights(
   data: AppData,
-  budget: Pick<BudgetSummary, "income" | "expense" | "saving" | "left">,
+  budget: Pick<BudgetSummary, "income" | "expense" | "saving" | "left"> & {
+    annual?: BudgetSummary["annual"];
+  },
   monthKey?: string,
   locale: AppLocale = getFormattingPreferences().locale,
+  personFilter: PersonFilter = "all",
+  annual: boolean = false,
 ): Insight[] {
   const dismissed = new Set(data.dismissedInsights || []);
-  return buildInsights(data, budget, monthKey, locale).filter(
-    (item) => !dismissed.has(item.id),
-  );
+  return buildInsights(
+    data,
+    budget,
+    monthKey,
+    locale,
+    personFilter,
+    annual,
+  ).filter((item) => !dismissed.has(item.id));
 }

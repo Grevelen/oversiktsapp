@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Modal, Pressable, Text, View } from "react-native";
+import { LayoutAnimation, Modal, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type { Icon, SortMode } from "../domain/types";
@@ -128,6 +128,12 @@ export function TextSuggestions({
 
   if (!matches.length) return null;
 
+  const labelCounts = new Map<string, number>();
+  for (const m of matches) {
+    const key = trCat(m.label).toLowerCase();
+    labelCounts.set(key, (labelCounts.get(key) || 0) + 1);
+  }
+
   return (
     <View style={S.liveSuggestionsBox}>
       <Text style={S.liveSuggestionsLabel}>
@@ -138,12 +144,18 @@ export function TextSuggestions({
       <View style={S.liveSuggestionsRow}>
         {matches.map((suggestion, index) => {
           const isTop = index === 0;
+          const baseLabel = trCat(suggestion.label);
+          const isDuplicate =
+            (labelCounts.get(baseLabel.toLowerCase()) || 0) > 1;
+          const displayLabel = isDuplicate
+            ? `${baseLabel} (${trCat(suggestion.group)})`
+            : baseLabel;
           return (
             <Pressable
               key={`${suggestion.group}-${suggestion.label}`}
               onPress={() => onSelect(suggestion)}
               accessibilityRole="button"
-              accessibilityLabel={trCat(suggestion.label)}
+              accessibilityLabel={displayLabel}
               accessibilityHint={tr(
                 "Velg foreslått kategori",
                 "Select suggested category",
@@ -169,7 +181,7 @@ export function TextSuggestions({
                   isTop && S.liveSuggestionTextTop,
                 ]}
               >
-                {trCat(suggestion.label)}
+                {displayLabel}
               </Text>
             </Pressable>
           );
@@ -182,53 +194,12 @@ export function TextSuggestions({
 export function PeriodControl({
   annual,
   toggle,
-  variant = "dark",
 }: {
   annual: boolean;
   toggle: () => void;
-  variant?: "dark" | "header";
+  variant?: "header";
 }) {
   const { tr } = useI18n();
-
-  if (variant === "header") {
-    return (
-      <Pressable
-        onPress={(e) => {
-          e.stopPropagation();
-          toggle();
-        }}
-        hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-        accessibilityRole="button"
-        accessibilityLabel={tr(
-          "Bytt mellom måned og år",
-          "Switch between month and year",
-        )}
-        accessibilityHint={tr(
-          "Bytter visning mellom måned og år på alle sider",
-          "Toggles display between monthly and annual totals across all tabs",
-        )}
-        style={({ pressed }) => [
-          S.headerPeriodToggle,
-          pressed && S.pressedSoft,
-        ]}
-      >
-        <View style={[S.headerPeriodSeg, !annual && S.headerPeriodSegOn]}>
-          <Text
-            style={[S.headerPeriodText, !annual && S.headerPeriodTextOn]}
-          >
-            {tr("mnd", "mo")}
-          </Text>
-        </View>
-        <View style={[S.headerPeriodSeg, annual && S.headerPeriodSegOn]}>
-          <Text
-            style={[S.headerPeriodText, annual && S.headerPeriodTextOn]}
-          >
-            {tr("år", "yr")}
-          </Text>
-        </View>
-      </Pressable>
-    );
-  }
 
   return (
     <Pressable
@@ -236,28 +207,28 @@ export function PeriodControl({
         e.stopPropagation();
         toggle();
       }}
-      hitSlop={{ top: 12, bottom: 12, left: 10, right: 14 }}
+      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
       accessibilityRole="button"
       accessibilityLabel={tr(
         "Bytt mellom måned og år",
         "Switch between month and year",
       )}
       accessibilityHint={tr(
-        "Bytter visning mellom måned og år",
-        "Toggles display between monthly and annual totals",
+        "Bytter visning mellom måned og år på alle sider",
+        "Toggles display between monthly and annual totals across all tabs",
       )}
-      style={({ pressed }) => [
-        S.inlinePeriod,
-        pressed && S.inlinePeriodPressed,
-      ]}
+      style={({ pressed }) => [S.headerPeriodToggle, pressed && S.pressedSoft]}
     >
-      <Text style={[S.inlinePeriodText, !annual && S.inlinePeriodActive]}>
-        {tr("mnd", "mo")}
-      </Text>
-      <Text style={S.inlinePeriodSlash}>/</Text>
-      <Text style={[S.inlinePeriodText, annual && S.inlinePeriodActive]}>
-        {tr("år", "yr")}
-      </Text>
+      <View style={[S.headerPeriodSeg, !annual && S.headerPeriodSegOn]}>
+        <Text style={[S.headerPeriodText, !annual && S.headerPeriodTextOn]}>
+          {tr("mnd", "mo")}
+        </Text>
+      </View>
+      <View style={[S.headerPeriodSeg, annual && S.headerPeriodSegOn]}>
+        <Text style={[S.headerPeriodText, annual && S.headerPeriodTextOn]}>
+          {tr("år", "yr")}
+        </Text>
+      </View>
     </Pressable>
   );
 }
@@ -563,10 +534,12 @@ export function MonthNavigator({
   monthKey,
   onChange,
   annual,
+  inModal = false,
 }: {
   monthKey: string;
   onChange: (nextMonthKey: string) => void;
   annual: boolean;
+  inModal?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const { tr, locale } = useI18n();
@@ -583,10 +556,183 @@ export function MonthNavigator({
 
   const openPicker = () => {
     setPickerYear(selectedYearNum);
-    setPickerOpen(true);
+    if (inModal) {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setPickerOpen((v) => !v);
+    } else {
+      setPickerOpen(true);
+    }
+  };
+
+  const closePicker = () => {
+    if (inModal) {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    }
+    setPickerOpen(false);
   };
 
   const shortMonths = getMonthsShort(locale);
+
+  const pickerBody = (
+    <>
+      {!annual ? (
+        <>
+          <View style={S.monthPickerYearRow}>
+            <Pressable
+              onPress={() => setPickerYear((y) => y - 1)}
+              accessibilityRole="button"
+              accessibilityLabel={tr("Forrige år", "Previous year")}
+              style={({ pressed }) => [
+                S.monthPickerYearBtn,
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <Ionicons name="chevron-back" size={18} color={C.green} />
+            </Pressable>
+            <Text style={S.monthPickerYearText}>{pickerYear}</Text>
+            <Pressable
+              onPress={() => setPickerYear((y) => y + 1)}
+              accessibilityRole="button"
+              accessibilityLabel={tr("Neste år", "Next year")}
+              style={({ pressed }) => [
+                S.monthPickerYearBtn,
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <Ionicons name="chevron-forward" size={18} color={C.green} />
+            </Pressable>
+          </View>
+
+          <View style={S.monthPickerGrid}>
+            {shortMonths.map((label, idx) => {
+              const candidateKey = `${pickerYear}-${String(idx + 1).padStart(2, "0")}`;
+              const isSelected = candidateKey === monthKey;
+              const isTodayMonth =
+                candidateKey === currentMonthKey && !isSelected;
+              return (
+                <Pressable
+                  key={candidateKey}
+                  onPress={() => {
+                    onChange(candidateKey);
+                    closePicker();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isSelected }}
+                  style={({ pressed }) => [
+                    S.monthPickerCell,
+                    isTodayMonth && S.monthPickerCellToday,
+                    isSelected && S.monthPickerCellOn,
+                    pressed && S.pressedSubtle,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      S.monthPickerCellText,
+                      isTodayMonth && S.monthPickerCellTextToday,
+                      isSelected && S.monthPickerCellTextOn,
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      ) : (
+        <>
+          <View style={S.monthPickerYearRow}>
+            <Pressable
+              onPress={() => setPickerYear((y) => y - 9)}
+              accessibilityRole="button"
+              accessibilityLabel={tr("Tidligere år", "Earlier years")}
+              style={({ pressed }) => [
+                S.monthPickerYearBtn,
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <Ionicons name="chevron-back" size={18} color={C.green} />
+            </Pressable>
+            <Text style={S.monthPickerYearText}>
+              {pickerYear - 4}–{pickerYear + 4}
+            </Text>
+            <Pressable
+              onPress={() => setPickerYear((y) => y + 9)}
+              accessibilityRole="button"
+              accessibilityLabel={tr("Senere år", "Later years")}
+              style={({ pressed }) => [
+                S.monthPickerYearBtn,
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <Ionicons name="chevron-forward" size={18} color={C.green} />
+            </Pressable>
+          </View>
+
+          <View style={S.monthPickerGrid}>
+            {Array.from({ length: 9 }, (_, i) => pickerYear - 4 + i).map(
+              (y) => {
+                const yStr = String(y);
+                const isSelected = yStr === selectedYear;
+                const isCurrentYr = yStr === currentYear && !isSelected;
+                return (
+                  <Pressable
+                    key={yStr}
+                    onPress={() => {
+                      onChange(`${yStr}-${monthKey.slice(5, 7)}`);
+                      closePicker();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                    style={({ pressed }) => [
+                      S.monthPickerCell,
+                      isCurrentYr && S.monthPickerCellToday,
+                      isSelected && S.monthPickerCellOn,
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        S.monthPickerCellText,
+                        isCurrentYr && S.monthPickerCellTextToday,
+                        isSelected && S.monthPickerCellTextOn,
+                      ]}
+                    >
+                      {yStr}
+                    </Text>
+                  </Pressable>
+                );
+              },
+            )}
+          </View>
+        </>
+      )}
+
+      {!isCurrent ? (
+        <Pressable
+          onPress={() => {
+            onChange(currentMonthKey);
+            closePicker();
+          }}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            S.monthPickerReset,
+            pressed && S.pressedSoft,
+          ]}
+        >
+          <Ionicons name="calendar-outline" size={16} color={C.green} />
+          <Text style={S.monthPickerResetText}>
+            {annual
+              ? tr("Tilbake til inneværende år", "Back to current year")
+              : tr(
+                  "Tilbake til inneværende måned",
+                  "Back to current month",
+                )}
+          </Text>
+        </Pressable>
+      ) : null}
+    </>
+  );
 
   return (
     <>
@@ -613,6 +759,7 @@ export function MonthNavigator({
             onPress={openPicker}
             hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
             accessibilityRole="button"
+            accessibilityState={{ expanded: pickerOpen }}
             accessibilityLabel={
               annual
                 ? tr("Velg år", "Choose year")
@@ -628,7 +775,7 @@ export function MonthNavigator({
               {annual ? selectedYear : formatMonthLabel(monthKey, locale)}
             </Text>
             <Ionicons
-              name="chevron-down"
+              name={inModal && pickerOpen ? "chevron-up" : "chevron-down"}
               size={14}
               color={isCurrent ? C.sub : C.green}
             />
@@ -678,209 +825,52 @@ export function MonthNavigator({
         </Pressable>
       </View>
 
-      <Modal
-        visible={pickerOpen}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={() => setPickerOpen(false)}
-      >
-        <View style={S.sortModalRoot}>
-          <Pressable
-            style={S.sortBackdrop}
-            onPress={() => setPickerOpen(false)}
-          />
-          <View
-            style={[
-              S.sortSheet,
-              { paddingBottom: Math.max(24, insets.bottom + 14) },
-            ]}
-          >
-            <SheetHandle />
-            <View style={S.sortSheetHead}>
-              <Text style={S.sortSheetTitle}>
-                {annual
-                  ? tr("Velg år", "Choose year")
-                  : tr("Velg måned", "Choose month")}
-              </Text>
-              <Pressable
-                onPress={() => setPickerOpen(false)}
-                accessibilityRole="button"
-                accessibilityLabel={tr("Lukk", "Close")}
-                style={({ pressed }) => [
-                  S.closeCircle,
-                  pressed && S.pressedSoft,
-                ]}
-              >
-                <Ionicons name="close" size={21} color={C.ink} />
-              </Pressable>
-            </View>
-
-            {!annual ? (
-              <>
-                <View style={S.monthPickerYearRow}>
-                  <Pressable
-                    onPress={() => setPickerYear((y) => y - 1)}
-                    accessibilityRole="button"
-                    accessibilityLabel={tr("Forrige år", "Previous year")}
-                    style={({ pressed }) => [
-                      S.monthPickerYearBtn,
-                      pressed && S.pressedSoft,
-                    ]}
-                  >
-                    <Ionicons name="chevron-back" size={18} color={C.green} />
-                  </Pressable>
-                  <Text style={S.monthPickerYearText}>{pickerYear}</Text>
-                  <Pressable
-                    onPress={() => setPickerYear((y) => y + 1)}
-                    accessibilityRole="button"
-                    accessibilityLabel={tr("Neste år", "Next year")}
-                    style={({ pressed }) => [
-                      S.monthPickerYearBtn,
-                      pressed && S.pressedSoft,
-                    ]}
-                  >
-                    <Ionicons
-                      name="chevron-forward"
-                      size={18}
-                      color={C.green}
-                    />
-                  </Pressable>
-                </View>
-
-                <View style={S.monthPickerGrid}>
-                  {shortMonths.map((label, idx) => {
-                    const candidateKey = `${pickerYear}-${String(idx + 1).padStart(2, "0")}`;
-                    const isSelected = candidateKey === monthKey;
-                    const isTodayMonth =
-                      candidateKey === currentMonthKey && !isSelected;
-                    return (
-                      <Pressable
-                        key={candidateKey}
-                        onPress={() => {
-                          onChange(candidateKey);
-                          setPickerOpen(false);
-                        }}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [
-                          S.monthPickerCell,
-                          isTodayMonth && S.monthPickerCellToday,
-                          isSelected && S.monthPickerCellOn,
-                          pressed && S.pressedSubtle,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            S.monthPickerCellText,
-                            isTodayMonth && S.monthPickerCellTextToday,
-                            isSelected && S.monthPickerCellTextOn,
-                          ]}
-                        >
-                          {label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </>
-            ) : (
-              <>
-                <View style={S.monthPickerYearRow}>
-                  <Pressable
-                    onPress={() => setPickerYear((y) => y - 9)}
-                    accessibilityRole="button"
-                    accessibilityLabel={tr("Tidligere år", "Earlier years")}
-                    style={({ pressed }) => [
-                      S.monthPickerYearBtn,
-                      pressed && S.pressedSoft,
-                    ]}
-                  >
-                    <Ionicons name="chevron-back" size={18} color={C.green} />
-                  </Pressable>
-                  <Text style={S.monthPickerYearText}>
-                    {pickerYear - 4}–{pickerYear + 4}
-                  </Text>
-                  <Pressable
-                    onPress={() => setPickerYear((y) => y + 9)}
-                    accessibilityRole="button"
-                    accessibilityLabel={tr("Senere år", "Later years")}
-                    style={({ pressed }) => [
-                      S.monthPickerYearBtn,
-                      pressed && S.pressedSoft,
-                    ]}
-                  >
-                    <Ionicons
-                      name="chevron-forward"
-                      size={18}
-                      color={C.green}
-                    />
-                  </Pressable>
-                </View>
-
-                <View style={S.monthPickerGrid}>
-                  {Array.from({ length: 9 }, (_, i) => pickerYear - 4 + i).map(
-                    (y) => {
-                      const yStr = String(y);
-                      const isSelected = yStr === selectedYear;
-                      const isCurrentYr = yStr === currentYear && !isSelected;
-                      return (
-                        <Pressable
-                          key={yStr}
-                          onPress={() => {
-                            onChange(`${yStr}-${monthKey.slice(5, 7)}`);
-                            setPickerOpen(false);
-                          }}
-                          accessibilityRole="button"
-                          style={({ pressed }) => [
-                            S.monthPickerCell,
-                            isCurrentYr && S.monthPickerCellToday,
-                            isSelected && S.monthPickerCellOn,
-                            pressed && S.pressedSubtle,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              S.monthPickerCellText,
-                              isCurrentYr && S.monthPickerCellTextToday,
-                              isSelected && S.monthPickerCellTextOn,
-                            ]}
-                          >
-                            {yStr}
-                          </Text>
-                        </Pressable>
-                      );
-                    },
-                  )}
-                </View>
-              </>
-            )}
-
-            {!isCurrent ? (
-              <Pressable
-                onPress={() => {
-                  onChange(currentMonthKey);
-                  setPickerOpen(false);
-                }}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  S.monthPickerReset,
-                  pressed && S.pressedSoft,
-                ]}
-              >
-                <Ionicons name="calendar-outline" size={16} color={C.green} />
-                <Text style={S.monthPickerResetText}>
-                  {annual
-                    ? tr("Tilbake til inneværende år", "Back to current year")
-                    : tr(
-                        "Tilbake til inneværende måned",
-                        "Back to current month",
-                      )}
-                </Text>
-              </Pressable>
-            ) : null}
+      {inModal ? (
+        pickerOpen ? (
+          <View style={[S.personInfoCard, { marginTop: 0, marginBottom: 12 }]}>
+            {pickerBody}
           </View>
-        </View>
-      </Modal>
+        ) : null
+      ) : (
+        <Modal
+          visible={pickerOpen}
+          transparent
+          animationType="slide"
+          statusBarTranslucent
+          onRequestClose={closePicker}
+        >
+          <View style={S.sortModalRoot}>
+            <Pressable style={S.sortBackdrop} onPress={closePicker} />
+            <View
+              style={[
+                S.sortSheet,
+                { paddingBottom: Math.max(24, insets.bottom + 14) },
+              ]}
+            >
+              <SheetHandle />
+              <View style={S.sortSheetHead}>
+                <Text style={S.sortSheetTitle}>
+                  {annual
+                    ? tr("Velg år", "Choose year")
+                    : tr("Velg måned", "Choose month")}
+                </Text>
+                <Pressable
+                  onPress={closePicker}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr("Lukk", "Close")}
+                  style={({ pressed }) => [
+                    S.closeCircle,
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <Ionicons name="close" size={21} color={C.ink} />
+                </Pressable>
+              </View>
+              {pickerBody}
+            </View>
+          </View>
+        </Modal>
+      )}
     </>
   );
 }

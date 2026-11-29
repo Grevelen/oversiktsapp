@@ -32,15 +32,16 @@ import { workspaceKey } from "../src/domain/migrations";
 import { calculateBudget } from "../src/domain/budgetEngine";
 import { getVisibleInsights } from "../src/domain/insightsEngine";
 import { removePersonFromData } from "../src/domain/peopleEngine";
+import { getBudgetShareForPerson } from "../src/domain/statisticsEngine";
 import { addCustomCategory } from "../src/domain/categoryMatcher";
 import {
-  dateText,
   kr,
   setFormattingPreferences,
   toMonthKey,
   uid,
 } from "../src/domain/formatters";
 import { I18nProvider } from "../src/i18n";
+import { translateCategory } from "../src/i18n/translations";
 import { getSession, onAuthStateChange } from "../src/services/authService";
 import { useAppStorage } from "../src/hooks/useAppStorage";
 import { useCloudSync } from "../src/hooks/useCloudSync";
@@ -73,12 +74,18 @@ export default function App() {
     toMonthKey(),
   );
   const [form, setForm] = useState<FormKind>(null);
+  const [formSessionId, setFormSessionId] = useState(0);
   const [editId, setEditId] = useState<string | null>(null);
   const [duplicateDraft, setDuplicateDraft] = useState<BudgetItem | null>(null);
   const [undo, setUndo] = useState<{
     data: AppData;
     label: string;
     workspaceKey: string;
+  } | null>(null);
+  const [notice, setNotice] = useState<{
+    label: string;
+    actionLabel?: string;
+    onAction?: () => void;
   } | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [menuInitialSection, setMenuInitialSection] =
@@ -123,13 +130,23 @@ export default function App() {
     [activeLocale],
   );
 
-  // Clear undo snackbar immediately when switching workspaces so Undo can never cross-overwrite.
+  const validPersonIds = useMemo(
+    () => new Set(data.people.map((p) => p.id)),
+    [data.people],
+  );
+
+  // Clear undo/notice snackbars immediately when switching workspaces so Undo can never cross-overwrite.
   useEffect(() => {
     setUndo(null);
+    setNotice(null);
   }, [activeWorkspaceKey]);
 
-  // Reset activePersonFilter if the selected person is deleted or missing after workspace switch.
+  // Reset activePersonFilter if no people exist or the selected person is deleted / missing after workspace switch.
   useEffect(() => {
+    if (data.people.length === 0 && activePersonFilter !== "all") {
+      setActivePersonFilter("all");
+      return;
+    }
     if (
       activePersonFilter !== "all" &&
       activePersonFilter !== "shared" &&
@@ -228,17 +245,27 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [undo]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 4500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
   const budget = useMemo(
     () => calculateBudget(data, activeMonthKey, activePersonFilter),
     [data, activeMonthKey, activePersonFilter],
   );
-  const householdBudget = useMemo(
-    () => calculateBudget(data, activeMonthKey, "all"),
-    [data, activeMonthKey],
-  );
   const insights = useMemo(
-    () => getVisibleInsights(data, householdBudget, activeMonthKey, activeLocale),
-    [data, householdBudget, activeMonthKey, activeLocale],
+    () =>
+      getVisibleInsights(
+        data,
+        budget,
+        activeMonthKey,
+        activeLocale,
+        activePersonFilter,
+        annualView,
+      ),
+    [data, budget, activeMonthKey, activeLocale, activePersonFilter, annualView],
   );
 
   const recentOneTimeExpenses = useMemo(() => {
@@ -283,7 +310,13 @@ export default function App() {
     setTab("Oversikt");
     setForm(null);
     setEditId(null);
+    setDuplicateDraft(null);
     setUndo(null);
+    setNotice(null);
+    setAboutOpen(false);
+    setStatsOpen(false);
+    setQuickAddOpen(false);
+    setCloudStatusOpen(false);
     setActivePersonFilter("all");
   }, []);
 
@@ -318,7 +351,7 @@ export default function App() {
           text: tr("Nullstill", "Reset"),
           style: "destructive",
           onPress: async () => {
-            await clearLocalStorage();
+            await clearLocalStorage({ preserveOwner: Boolean(session) });
             resetUiState();
           },
         },
@@ -328,6 +361,7 @@ export default function App() {
   const openAdd = (kind: Exclude<FormKind, null>) => {
     setEditId(null);
     setDuplicateDraft(null);
+    setFormSessionId((v) => v + 1);
     setForm(kind);
   };
 
@@ -341,14 +375,16 @@ export default function App() {
       registeredAmount: 0,
       registeredPeriod: "once",
       monthKey: activeMonthKey,
-      date: dateText(new Date()),
+      date: undefined,
     });
+    setFormSessionId((v) => v + 1);
     setForm("expense");
   };
 
   const openEdit = (kind: Exclude<FormKind, null>, id: string) => {
     setDuplicateDraft(null);
     setEditId(id);
+    setFormSessionId((v) => v + 1);
     setForm(kind);
   };
 
@@ -364,9 +400,10 @@ export default function App() {
     setEditId(null);
     setDuplicateDraft({
       ...item,
-      date: dateText(new Date()),
-      monthKey: toMonthKey(),
+      date: undefined,
+      monthKey: activeMonthKey,
     });
+    setFormSessionId((v) => v + 1);
     setForm("income");
   };
 
@@ -374,9 +411,10 @@ export default function App() {
     setEditId(null);
     setDuplicateDraft({
       ...item,
-      date: dateText(new Date()),
+      date: undefined,
       monthKey: activeMonthKey,
     });
+    setFormSessionId((v) => v + 1);
     setForm("expense");
   };
 
@@ -400,83 +438,162 @@ export default function App() {
     return undefined;
   }, [form, editId, duplicateDraft, data]);
 
-  const snapshot = (label: string) =>
+  const snapshot = (label: string, snapshotData?: AppData) =>
     setUndo({
-      data: JSON.parse(JSON.stringify(data)),
+      data: JSON.parse(JSON.stringify(snapshotData ?? data)),
       label,
       workspaceKey: activeWorkspaceKey,
     });
+
+  const notifyIfHiddenByFilter = (splits: BudgetItem["splits"]) => {
+    if (activePersonFilter === "all") return;
+    const share = getBudgetShareForPerson(
+      splits,
+      activePersonFilter,
+      validPersonIds,
+    );
+    if (share === 0) {
+      setNotice({
+        label: tr("Lagret — vises under Alle", "Saved — visible under All"),
+        actionLabel: tr("Vis alle", "Show all"),
+        onAction: () => {
+          setActivePersonFilter("all");
+          setNotice(null);
+        },
+      });
+    }
+  };
 
   const remove = (
     kind: "insurance" | "subscription" | "goal",
     id: string,
     title: string,
-  ) =>
-    Alert.alert(tr("Slett post?", "Delete item?"), title, [
-      { text: tr("Avbryt", "Cancel"), style: "cancel" },
-      {
-        text: tr("Slett", "Delete"),
-        style: "destructive",
-        onPress: () => {
-          snapshot(
-            tr(`${title} ble slettet`, `${title} was deleted`),
-          );
-          setData((d) =>
-            kind === "insurance"
-              ? { ...d, insurance: d.insurance.filter((x) => x.id !== id) }
-              : kind === "subscription"
-                ? {
-                    ...d,
-                    subscriptions: d.subscriptions.filter((x) => x.id !== id),
-                  }
-                : { ...d, goals: d.goals.filter((x) => x.id !== id) },
-          );
+    detailMessage?: string,
+  ) => {
+    const displayTitle = translateCategory(title, activeLocale);
+    Alert.alert(
+      tr("Slett post?", "Delete item?"),
+      detailMessage || displayTitle,
+      [
+        { text: tr("Avbryt", "Cancel"), style: "cancel" },
+        {
+          text: tr("Slett", "Delete"),
+          style: "destructive",
+          onPress: () => {
+            setData((d) => {
+              snapshot(
+                tr(
+                  `${displayTitle} ble slettet`,
+                  `${displayTitle} was deleted`,
+                ),
+                d,
+              );
+              return kind === "insurance"
+                ? { ...d, insurance: d.insurance.filter((x) => x.id !== id) }
+                : kind === "subscription"
+                  ? {
+                      ...d,
+                      subscriptions: d.subscriptions.filter((x) => x.id !== id),
+                    }
+                  : { ...d, goals: d.goals.filter((x) => x.id !== id) };
+            });
+          },
         },
-      },
-    ]);
+      ],
+    );
+  };
 
   const deleteIncome = (id: string) => {
     const item = data.incomes.find((x) => x.id === id);
     if (!item) return;
-    Alert.alert(tr("Slett post?", "Delete item?"), item.category, [
+    const displayTitle = translateCategory(
+      item.origin &&
+        item.origin !== "Ikke oppgitt" &&
+        item.origin !== "Not specified"
+        ? item.origin
+        : item.category,
+      activeLocale,
+    );
+    Alert.alert(tr("Slett post?", "Delete item?"), displayTitle, [
       { text: tr("Avbryt", "Cancel"), style: "cancel" },
       {
         text: tr("Slett", "Delete"),
         style: "destructive",
         onPress: () => {
-          snapshot(
-            tr(`${item.category} ble slettet`, `${item.category} was deleted`),
-          );
-          setData((d) => ({
-            ...d,
-            incomes: d.incomes.filter((x) => x.id !== id),
-          }));
+          setData((d) => {
+            snapshot(
+              tr(`${displayTitle} ble slettet`, `${displayTitle} was deleted`),
+              d,
+            );
+            return {
+              ...d,
+              incomes: d.incomes.filter((x) => x.id !== id),
+            };
+          });
         },
       },
     ]);
   };
 
   const deleteBudget = (row: BudgetRow) => {
+    const displayTitle = translateCategory(row.name, activeLocale);
     if (row.source === "insurance") {
-      return remove("insurance", row.sourceId!, row.name);
+      return remove(
+        "insurance",
+        row.sourceId!,
+        row.name,
+        tr(
+          `${displayTitle} fjernes både fra budsjettet og Forsikringer.`,
+          `${displayTitle} will be removed from both Budget and Insurance.`,
+        ),
+      );
     }
     if (row.source === "subscription") {
-      return remove("subscription", row.sourceId!, row.name);
+      return remove(
+        "subscription",
+        row.sourceId!,
+        row.name,
+        tr(
+          `${displayTitle} fjernes både fra budsjettet og Abonnement.`,
+          `${displayTitle} will be removed from both Budget and Subscriptions.`,
+        ),
+      );
     }
     if (row.source === "saving") {
-      return remove("goal", row.sourceId!, row.name);
+      const linkedGoal = data.goals.find((g) => g.id === row.sourceId);
+      const savedHint =
+        linkedGoal && linkedGoal.saved > 0
+          ? tr(
+              ` (${kr(Math.round(linkedGoal.saved))} registrert som spart)`,
+              ` (${kr(Math.round(linkedGoal.saved))} recorded as saved)`,
+            )
+          : "";
+      return remove(
+        "goal",
+        row.sourceId!,
+        row.name,
+        tr(
+          `Dette sletter hele sparemålet «${displayTitle}»${savedHint} fra Sparing og budsjettet.`,
+          `This deletes the entire savings goal “${displayTitle}”${savedHint} from Savings and Budget.`,
+        ),
+      );
     }
-    Alert.alert(tr("Slett post?", "Delete item?"), row.name, [
+    Alert.alert(tr("Slett post?", "Delete item?"), displayTitle, [
       { text: tr("Avbryt", "Cancel"), style: "cancel" },
       {
         text: tr("Slett", "Delete"),
         style: "destructive",
         onPress: () => {
-          snapshot(tr(`${row.name} ble slettet`, `${row.name} was deleted`));
-          setData((d) => ({
-            ...d,
-            expenses: d.expenses.filter((x) => x.id !== row.id),
-          }));
+          setData((d) => {
+            snapshot(
+              tr(`${displayTitle} ble slettet`, `${displayTitle} was deleted`),
+              d,
+            );
+            return {
+              ...d,
+              expenses: d.expenses.filter((x) => x.id !== row.id),
+            };
+          });
         },
       },
     ]);
@@ -500,24 +617,27 @@ export default function App() {
         ? d.incomes.map((v) => (v.id === editId ? { ...x, id: editId } : v))
         : [...d.incomes, { ...x, id: uid("in") }],
     }));
+    notifyIfHiddenByFilter(x.splits);
     if (!editId && tab === "Budsjett") {
       setBudgetOpenRequest((prev) => ({
         section: "income",
         token: (prev?.token ?? 0) + 1,
       }));
     }
-    if (!keepOpen) closeForm();
+    if (keepOpen) {
+      setEditId(null);
+      setDuplicateDraft(null);
+    } else {
+      closeForm();
+    }
   };
 
   const saveExpense = (x: Omit<BudgetItem, "id">, keepOpen?: boolean) => {
     setData((d) => {
-      if (
-        !editId &&
-        x.registeredPeriod !== "once" &&
-        x.category === "Forsikringer"
-      ) {
+      if (x.registeredPeriod !== "once" && x.category === "Forsikringer") {
         return {
           ...d,
+          expenses: editId ? d.expenses.filter((v) => v.id !== editId) : d.expenses,
           insurance: [
             ...d.insurance,
             {
@@ -535,13 +655,10 @@ export default function App() {
           ],
         };
       }
-      if (
-        !editId &&
-        x.registeredPeriod !== "once" &&
-        x.category === "Abonnement"
-      ) {
+      if (x.registeredPeriod !== "once" && x.category === "Abonnement") {
         return {
           ...d,
+          expenses: editId ? d.expenses.filter((v) => v.id !== editId) : d.expenses,
           subscriptions: [
             ...d.subscriptions,
             {
@@ -565,13 +682,19 @@ export default function App() {
           : [...d.expenses, { ...x, id: uid("ex") }],
       };
     });
+    notifyIfHiddenByFilter(x.splits);
     if (!editId && tab === "Budsjett") {
       setBudgetOpenRequest((prev) => ({
         section: "expense",
         token: (prev?.token ?? 0) + 1,
       }));
     }
-    if (!keepOpen) closeForm();
+    if (keepOpen) {
+      setEditId(null);
+      setDuplicateDraft(null);
+    } else {
+      closeForm();
+    }
   };
 
   const saveInsurance = (x: Omit<Insurance, "id">, keepOpen?: boolean) => {
@@ -581,7 +704,13 @@ export default function App() {
         ? d.insurance.map((v) => (v.id === editId ? { ...x, id: editId } : v))
         : [...d.insurance, { ...x, id: uid("i") }],
     }));
-    if (!keepOpen) closeForm();
+    notifyIfHiddenByFilter(x.splits);
+    if (keepOpen) {
+      setEditId(null);
+      setDuplicateDraft(null);
+    } else {
+      closeForm();
+    }
   };
 
   const saveSubscription = (
@@ -596,7 +725,13 @@ export default function App() {
           )
         : [...d.subscriptions, { ...x, id: uid("s") }],
     }));
-    if (!keepOpen) closeForm();
+    notifyIfHiddenByFilter(x.splits);
+    if (keepOpen) {
+      setEditId(null);
+      setDuplicateDraft(null);
+    } else {
+      closeForm();
+    }
   };
 
   const saveGoal = (x: Omit<Goal, "id">, keepOpen?: boolean) => {
@@ -606,13 +741,19 @@ export default function App() {
         ? d.goals.map((v) => (v.id === editId ? { ...x, id: editId } : v))
         : [...d.goals, { ...x, id: uid("g") }],
     }));
+    notifyIfHiddenByFilter(x.splits);
     if (!editId && tab === "Budsjett") {
       setBudgetOpenRequest((prev) => ({
         section: "saving",
         token: (prev?.token ?? 0) + 1,
       }));
     }
-    if (!keepOpen) closeForm();
+    if (keepOpen) {
+      setEditId(null);
+      setDuplicateDraft(null);
+    } else {
+      closeForm();
+    }
   };
 
   const addPerson = (person: Person) =>
@@ -762,21 +903,27 @@ export default function App() {
                 del={(id, title) => remove("goal", id, title)}
                 edit={(id) => openEdit("goal", id)}
                 update={(id, amount) => {
-                  const targetGoal = data.goals.find((g) => g.id === id);
-                  snapshot(
-                    tr(
-                      `${kr(amount)} lagt til på ${targetGoal?.name || "sparing"}`,
-                      `${kr(amount)} added to ${targetGoal?.name || "savings"}`,
-                    ),
-                  );
-                  setData((d) => ({
-                    ...d,
-                    goals: d.goals.map((g) =>
-                      g.id === id
-                        ? { ...g, saved: Math.max(0, g.saved + amount) }
-                        : g,
-                    ),
-                  }));
+                  setData((d) => {
+                    const targetGoal = d.goals.find((g) => g.id === id);
+                    const goalLabel = targetGoal
+                      ? translateCategory(targetGoal.name, activeLocale)
+                      : tr("sparing", "savings");
+                    snapshot(
+                      tr(
+                        `${kr(amount)} lagt til på ${goalLabel}`,
+                        `${kr(amount)} added to ${goalLabel}`,
+                      ),
+                      d,
+                    );
+                    return {
+                      ...d,
+                      goals: d.goals.map((g) =>
+                        g.id === id
+                          ? { ...g, saved: Math.max(0, g.saved + amount) }
+                          : g,
+                      ),
+                    };
+                  });
                 }}
               />
             )}
@@ -861,6 +1008,7 @@ export default function App() {
             onChangeMonth={setActiveMonthKey}
             annual={annualView}
             togglePeriod={togglePeriod}
+            initialPersonFilter={activePersonFilter}
             onOpenPeople={() => {
               setMenuInitialSection("family");
               setAboutOpen(true);
@@ -878,6 +1026,7 @@ export default function App() {
 
           <ItemFormModal
             kind={form}
+            formSessionId={formSessionId}
             initial={initialForm}
             editing={!!editId}
             activeMonthKey={activeMonthKey}
@@ -904,7 +1053,9 @@ export default function App() {
               <Text style={S.undoText}>{undo.label}</Text>
               <Pressable
                 onPress={() => {
-                  setDataForWorkspace(undo.workspaceKey, undo.data);
+                  if (undo.workspaceKey === activeWorkspaceKey) {
+                    setDataForWorkspace(undo.workspaceKey, undo.data);
+                  }
                   setUndo(null);
                 }}
                 accessibilityRole="button"
@@ -917,6 +1068,31 @@ export default function App() {
               </Pressable>
               <Pressable
                 onPress={() => setUndo(null)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={tr("Lukk", "Close")}
+                style={({ pressed }) => pressed && S.pressedSoft}
+              >
+                <Ionicons name="close" size={18} color={C.white} />
+              </Pressable>
+            </View>
+          ) : notice ? (
+            <View style={S.undoBar}>
+              <Text style={S.undoText}>{notice.label}</Text>
+              {notice.actionLabel && notice.onAction ? (
+                <Pressable
+                  onPress={notice.onAction}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    S.undoButton,
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <Text style={S.undoButtonText}>{notice.actionLabel}</Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                onPress={() => setNotice(null)}
                 hitSlop={8}
                 accessibilityRole="button"
                 accessibilityLabel={tr("Lukk", "Close")}

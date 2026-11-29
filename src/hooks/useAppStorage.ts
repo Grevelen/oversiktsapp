@@ -202,15 +202,26 @@ export function useAppStorage() {
     [],
   );
 
-  const clearLocalStorage = useCallback(async () => {
-    const current = stateRef.current.workspace;
-    const key = storageKeyFor(current);
-    await AsyncStorage.removeItem(key).catch(() => {});
-    if (current.kind === "personal") {
-      await AsyncStorage.removeItem(STORAGE_OWNER_KEY).catch(() => {});
-    }
-    setState((prev) => ({ ...prev, data: seed }));
-  }, []);
+  const clearLocalStorage = useCallback(
+    async (options?: { preserveOwner?: boolean }) => {
+      const current = stateRef.current.workspace;
+      const key = storageKeyFor(current);
+      await AsyncStorage.removeItem(key).catch(() => {});
+      if (current.kind === "personal" && !options?.preserveOwner) {
+        await AsyncStorage.removeItem(STORAGE_OWNER_KEY).catch(() => {});
+      }
+      setState((prev) => ({
+        ...prev,
+        data: {
+          ...seed,
+          locale: prev.data.locale ?? "nb",
+          currency: prev.data.currency ?? "NOK",
+          onboardingComplete: current.kind === "household",
+        },
+      }));
+    },
+    [],
+  );
 
   const resetToPersonalOnAccountDelete = useCallback(async () => {
     await purgeAllHouseholdCaches();

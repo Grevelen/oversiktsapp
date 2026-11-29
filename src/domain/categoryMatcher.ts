@@ -6,6 +6,7 @@ import {
   SUBSCRIPTION_TYPES,
 } from "./catalogs";
 import { normalizeSearchText } from "./formatters";
+import { translateCategory } from "../i18n/translations";
 
 export const CUSTOM_CATEGORY_GROUP = "Egne";
 
@@ -37,7 +38,13 @@ export function normalizeCategoryText(value = ""): string {
 }
 
 export function isPlaceholderCategory(label: string): boolean {
-  return /^(annen|annet)\b/i.test(label.trim());
+  return /^(annen|annet|other)\b/i.test(label.trim());
+}
+
+function labelMatchesNorm(label: string, norm: string): boolean {
+  if (normalizeCategoryText(label) === norm) return true;
+  const en = translateCategory(label, "en");
+  return en !== label && normalizeCategoryText(en) === norm;
 }
 
 export function getBuiltInLabels(kind: CustomCategoryKind): string[] {
@@ -71,7 +78,12 @@ export function sanitizeCustomCategoryList(
   builtInLabels: string[],
 ): string[] {
   if (!Array.isArray(raw)) return [];
-  const builtInSet = new Set(builtInLabels.map(normalizeCategoryText));
+  const builtInSet = new Set<string>();
+  for (const label of builtInLabels) {
+    builtInSet.add(normalizeCategoryText(label));
+    const en = translateCategory(label, "en");
+    if (en !== label) builtInSet.add(normalizeCategoryText(en));
+  }
   const seen = new Set<string>();
   const result: string[] = [];
 
@@ -208,7 +220,7 @@ export function matchCategoryInput(
       const isCustom = group === CUSTOM_CATEGORY_GROUP;
       for (const label of items) {
         if (isPlaceholderCategory(label)) continue;
-        if (normalizeCategoryText(label) === norm) {
+        if (labelMatchesNorm(label, norm)) {
           candidates.push({ group, label, isCustom });
         }
       }
@@ -219,10 +231,10 @@ export function matchCategoryInput(
     );
     for (const label of getInsuranceTypes(custom)) {
       if (isPlaceholderCategory(label)) continue;
-      if (normalizeCategoryText(label) === norm) {
+      if (labelMatchesNorm(label, norm)) {
         candidates.push({
           label,
-          isCustom: customSet.has(norm),
+          isCustom: customSet.has(normalizeCategoryText(label)),
         });
       }
     }
@@ -231,7 +243,7 @@ export function matchCategoryInput(
       const isCustom = group === CUSTOM_CATEGORY_GROUP;
       for (const label of items) {
         if (isPlaceholderCategory(label)) continue;
-        if (normalizeCategoryText(label) === norm) {
+        if (labelMatchesNorm(label, norm)) {
           candidates.push({ group, label, isCustom });
         }
       }
@@ -245,13 +257,14 @@ export function matchCategoryInput(
       if (group === "Abonnement") continue;
       for (const label of items) {
         if (isPlaceholderCategory(label)) continue;
-        if (normalizeCategoryText(label) === norm) {
+        if (labelMatchesNorm(label, norm)) {
           candidates.push({
             group,
             label,
             isCustom:
               group === CUSTOM_CATEGORY_GROUP ||
-              (group === "Forsikringer" && customInsSet.has(norm)),
+              (group === "Forsikringer" &&
+                customInsSet.has(normalizeCategoryText(label))),
           });
         }
       }
@@ -261,7 +274,7 @@ export function matchCategoryInput(
       const isCustom = subGroup === CUSTOM_CATEGORY_GROUP;
       for (const label of items) {
         if (isPlaceholderCategory(label)) continue;
-        if (normalizeCategoryText(label) === norm) {
+        if (labelMatchesNorm(label, norm)) {
           candidates.push({
             group: "Abonnement",
             subGroup,

@@ -1,4 +1,4 @@
-import { Modal, Pressable, Text, View } from "react-native";
+import { Modal, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type { BudgetItem, FormKind, Icon } from "../domain/types";
@@ -24,7 +24,16 @@ export function QuickAddModal({
   onRepeatRecent: (item: BudgetItem) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { tr } = useI18n();
+  const { tr, trCat } = useI18n();
+
+  const transitionTo = (fn: () => void) => {
+    close();
+    if (Platform.OS === "ios") {
+      setTimeout(fn, 180);
+    } else {
+      fn();
+    }
+  };
 
   const actions: {
     id: string;
@@ -38,60 +47,42 @@ export function QuickAddModal({
       icon: "flash-outline",
       title: tr("Enkeltpost", "One-time expense"),
       sub: tr("Engangsutgift denne måneden", "Single expense this month"),
-      onPress: () => {
-        close();
-        onQuickOneTime();
-      },
+      onPress: () => transitionTo(onQuickOneTime),
     },
     {
       id: "expense",
       icon: "card-outline",
       title: tr("Fast utgift", "Recurring expense"),
       sub: tr("Bolig, mat, transport m.m.", "Housing, food, transport, etc."),
-      onPress: () => {
-        close();
-        onSelectKind("expense");
-      },
+      onPress: () => transitionTo(() => onSelectKind("expense")),
     },
     {
       id: "income",
       icon: "cash-outline",
       title: tr("Inntekt", "Income"),
       sub: tr("Lønn, tillegg eller utbetaling", "Salary, bonus, or payout"),
-      onPress: () => {
-        close();
-        onSelectKind("income");
-      },
+      onPress: () => transitionTo(() => onSelectKind("income")),
     },
     {
       id: "subscription",
       icon: "repeat-outline",
       title: tr("Abonnement", "Subscription"),
       sub: tr("Strømming, mobil, trening", "Streaming, mobile, gym"),
-      onPress: () => {
-        close();
-        onSelectKind("subscription");
-      },
+      onPress: () => transitionTo(() => onSelectKind("subscription")),
     },
     {
       id: "insurance",
       icon: "shield-checkmark-outline",
       title: tr("Forsikring", "Insurance"),
       sub: tr("Bil, innbo, reise m.m.", "Car, home, travel, etc."),
-      onPress: () => {
-        close();
-        onSelectKind("insurance");
-      },
+      onPress: () => transitionTo(() => onSelectKind("insurance")),
     },
     {
       id: "goal",
       icon: "flag-outline",
       title: tr("Sparing", "Savings"),
       sub: tr("Buffer, fond eller sparemål", "Emergency fund, funds, goal"),
-      onPress: () => {
-        close();
-        onSelectKind("goal");
-      },
+      onPress: () => transitionTo(() => onSelectKind("goal")),
     },
   ];
 
@@ -135,10 +126,7 @@ export function QuickAddModal({
                 {recentOneTime.slice(0, 3).map((item) => (
                   <Pressable
                     key={item.id}
-                    onPress={() => {
-                      close();
-                      onRepeatRecent(item);
-                    }}
+                    onPress={() => transitionTo(() => onRepeatRecent(item))}
                     accessibilityRole="button"
                     style={({ pressed }) => [
                       S.quickRepeatChip,
@@ -147,7 +135,7 @@ export function QuickAddModal({
                   >
                     <Ionicons name="refresh-outline" size={14} color={C.green} />
                     <Text numberOfLines={1} style={S.quickRepeatChipText}>
-                      {item.name} • {kr(Math.round(item.monthly))}
+                      {trCat(item.name)} • {kr(Math.round(item.monthly))}
                     </Text>
                   </Pressable>
                 ))}

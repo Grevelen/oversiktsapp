@@ -159,6 +159,9 @@ export function IncomeForm({
                   );
                   autoOpenedRef.current = false;
                   setIncomeGroup(group);
+                  if (group === "Annet") {
+                    setTimeout(() => categoryInputRef.current?.focus(), 60);
+                  }
                 }}
                 accessibilityRole="button"
                 style={({ pressed }) => [
@@ -224,7 +227,7 @@ export function IncomeForm({
                     onPress={() => {
                       autoOpenedRef.current = false;
                       const placeholder = isPlaceholderCategory(t);
-                      setField("category", placeholder ? "" : t);
+                      setField("category", placeholder ? "" : trCat(t));
                       if (t === "Lønn" && incomePeriod === "quarter") {
                         setIncomePeriod("month");
                       }
@@ -287,7 +290,7 @@ export function IncomeForm({
         onSelect={({ group, label }) => {
           autoOpenedRef.current = false;
           setIncomeGroup(group);
-          setField("category", label);
+          setField("category", trCat(label));
           if (label === "Lønn" && incomePeriod === "quarter") {
             setIncomePeriod("month");
           }

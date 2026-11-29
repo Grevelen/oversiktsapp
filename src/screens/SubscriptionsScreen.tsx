@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type {
   Person,
@@ -48,8 +55,17 @@ export function SubscriptionsScreen({
   edit: (id: string) => void;
 }) {
   const { tr, trCat, locale } = useI18n();
-  const [selected, setSelected] = useState<Subscription | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sort, setSort] = useState<SortMode>("cost-desc");
+
+  const selected = useMemo(
+    () => (selectedId ? items.find((x) => x.id === selectedId) || null : null),
+    [items, selectedId],
+  );
+
+  useEffect(() => {
+    if (selectedId && !selected) setSelectedId(null);
+  }, [selectedId, selected]);
 
   useEffect(() => {
     if (people.length === 0 && sort === "person-asc") {
@@ -119,7 +135,7 @@ export function SubscriptionsScreen({
               : personFilter === "shared"
                 ? tr("Ingen felles abonnement", "No shared subscriptions")
                 : tr(
-                    "Ingen treff på valgt person",
+                    "Ingen abonnement for valgt person",
                     "No subscriptions for this person",
                   )
           }
@@ -129,10 +145,15 @@ export function SubscriptionsScreen({
                   "Legg inn strømmetjenester, mobil, trening og medlemskap for oversikt over løpende kostnader.",
                   "Add streaming, mobile, gym, and memberships to keep track of recurring costs.",
                 )
-              : tr(
-                  "Velg «Alle» i toppteksten eller knytt et abonnement til denne personen.",
-                  "Select “All” in the header or assign a subscription to this person.",
-                )
+              : personFilter === "shared"
+                ? tr(
+                    "Velg «Alle» i toppteksten eller merk et abonnement som Felles.",
+                    "Select “All” in the header or mark a subscription as Shared.",
+                  )
+                : tr(
+                    "Velg «Alle» i toppteksten eller knytt et abonnement til denne personen.",
+                    "Select “All” in the header or assign a subscription to this person.",
+                  )
           }
           actionLabel={
             items.length === 0
@@ -185,14 +206,14 @@ export function SubscriptionsScreen({
             return (
               <GestureBudgetLine
                 key={x.id}
-                icon={subIcon(`${x.name} ${x.category}`)}
-                name={x.name}
+                icon={subIcon(x.name, x.category)}
+                name={trCat(x.name)}
                 sub={sub}
                 value={x.monthly * (share / 100) * mult}
                 period={annual ? tr("år", "yr") : tr("mnd", "mo")}
-                onPress={() => setSelected(x)}
+                onPress={() => setSelectedId(x.id)}
                 onEdit={() => edit(x.id)}
-                onDelete={() => del(x.id, x.name)}
+                onDelete={() => del(x.id, trCat(x.name))}
               />
             );
           })
@@ -203,12 +224,12 @@ export function SubscriptionsScreen({
         transparent
         animationType="fade"
         statusBarTranslucent
-        onRequestClose={() => setSelected(null)}
+        onRequestClose={() => setSelectedId(null)}
       >
         <View style={S.insuranceModalRoot}>
           <Pressable
             style={S.insuranceModalBackdrop}
-            onPress={() => setSelected(null)}
+            onPress={() => setSelectedId(null)}
           />
           {selected ? (
             <View style={S.insuranceModalCard}>
@@ -221,10 +242,10 @@ export function SubscriptionsScreen({
                     <Text style={S.greenKicker}>
                       {tr("ABONNEMENT", "SUBSCRIPTION")}
                     </Text>
-                    <Text style={S.modalTitle}>{selected.name}</Text>
+                    <Text style={S.modalTitle}>{trCat(selected.name)}</Text>
                   </View>
                   <Pressable
-                    onPress={() => setSelected(null)}
+                    onPress={() => setSelectedId(null)}
                     accessibilityRole="button"
                     accessibilityLabel={tr("Lukk", "Close")}
                     style={({ pressed }) => [
@@ -238,7 +259,7 @@ export function SubscriptionsScreen({
                 <View style={S.insProviderRow}>
                   <View style={S.insProviderIcon}>
                     <Ionicons
-                      name={subIcon(`${selected.name} ${selected.category}`)}
+                      name={subIcon(selected.name, selected.category)}
                       size={22}
                       color={C.green}
                     />
@@ -253,21 +274,38 @@ export function SubscriptionsScreen({
                   </View>
                 </View>
                 <View style={S.insPricePanel}>
-                  <View>
+                  <View style={S.flex}>
                     <Text style={[S.insEyebrow, { color: C.heroMuted }]}>
                       {tr("PRIS", "PRICE")}
                     </Text>
-                    <Text style={S.insPrice}>
-                      {kr(Math.round(selected.monthly))}
-                      <Text style={S.insPriceUnit}>/{tr("mnd", "mo")}</Text>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
+                      style={S.insPrice}
+                    >
+                      {kr(
+                        Math.round(
+                          annual ? selected.monthly * 12 : selected.monthly,
+                        ),
+                      )}
+                      <Text style={S.insPriceUnit}>
+                        /{annual ? tr("år", "yr") : tr("mnd", "mo")}
+                      </Text>
                     </Text>
                   </View>
                   <View style={S.insAnnual}>
                     <Text style={S.insAnnualLabel}>
-                      {tr("Per år", "Per year")}
+                      {annual
+                        ? tr("Per måned", "Per month")
+                        : tr("Per år", "Per year")}
                     </Text>
                     <Text style={S.insAnnualValue}>
-                      {kr(Math.round(selected.monthly * 12))}
+                      {kr(
+                        Math.round(
+                          annual ? selected.monthly : selected.monthly * 12,
+                        ),
+                      )}
                     </Text>
                   </View>
                 </View>
@@ -278,12 +316,12 @@ export function SubscriptionsScreen({
                   {selectedShare > 0 && selectedShare < 100 ? (
                     <FactRow
                       label={tr("Valgt andel", "Selected share")}
-                      value={`${fmtPct(selectedShare)} (${kr(Math.round(selected.monthly * (selectedShare / 100)))}/${tr("mnd", "mo")})`}
+                      value={`${fmtPct(selectedShare)} (${kr(Math.round(selected.monthly * (selectedShare / 100) * (annual ? 12 : 1)))}/${annual ? tr("år", "yr") : tr("mnd", "mo")})`}
                     />
                   ) : null}
                   <FactRow
                     label={tr("Registrert beløp", "Recorded amount")}
-                    value={`${kr(selected.registeredAmount ?? selected.monthly)} • ${periodLabel(selected.registeredPeriod ?? "month", locale).toLowerCase()}`}
+                    value={`${kr(Math.round(selected.registeredAmount ?? selected.monthly))} • ${periodLabel(selected.registeredPeriod ?? "month", locale).toLowerCase()}`}
                   />
                   {selected.renewal ? (
                     <FactRow
@@ -321,8 +359,12 @@ export function SubscriptionsScreen({
                 <Pressable
                   onPress={() => {
                     const id = selected.id;
-                    setSelected(null);
-                    edit(id);
+                    setSelectedId(null);
+                    if (Platform.OS === "ios") {
+                      setTimeout(() => edit(id), 180);
+                    } else {
+                      edit(id);
+                    }
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={tr("Rediger", "Edit")}
@@ -339,8 +381,8 @@ export function SubscriptionsScreen({
                 <Pressable
                   onPress={() => {
                     const current = selected;
-                    setSelected(null);
-                    del(current.id, current.name);
+                    setSelectedId(null);
+                    del(current.id, trCat(current.name));
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={tr("Slett", "Delete")}

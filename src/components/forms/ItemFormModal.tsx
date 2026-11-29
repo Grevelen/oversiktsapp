@@ -29,8 +29,11 @@ import type {
   Subscription,
 } from "../../domain/types";
 import { normalizeSplits } from "../../domain/peopleEngine";
+import { goalUsesTargetDate } from "../../domain/budgetEngine";
 import {
+  getExpenseGroups,
   getIncomeGroups,
+  getSubscriptionGroups,
   matchCategoryInput,
   normalizeCategoryText,
 } from "../../domain/categoryMatcher";
@@ -67,6 +70,7 @@ export type FormInitialValue =
 export function ItemFormModal({
   kind,
   initial,
+  formSessionId,
   editing,
   activeMonthKey,
   activePersonFilter,
@@ -85,6 +89,7 @@ export function ItemFormModal({
 }: {
   kind: FormKind;
   initial?: FormInitialValue;
+  formSessionId?: number;
   editing: boolean;
   activeMonthKey: string;
   activePersonFilter?: PersonFilter;
@@ -102,10 +107,16 @@ export function ItemFormModal({
   saveExpense: (x: Omit<BudgetItem, "id">, keepOpen?: boolean) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { tr } = useI18n();
+  const { tr, trCat } = useI18n();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const customCategoriesRef = useRef(customCategories);
   customCategoriesRef.current = customCategories;
+  const initialRef = useRef(initial);
+  initialRef.current = initial;
+  const trCatRef = useRef(trCat);
+  trCatRef.current = trCat;
+  const peopleRef = useRef(people);
+  peopleRef.current = people;
 
   const { keyboardVisible } = useKeyboardVisible(Boolean(kind));
   const {
@@ -119,6 +130,7 @@ export function ItemFormModal({
   const [fields, setFields] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [savedNotice, setSavedNotice] = useState("");
+  const [pickerResetKey, setPickerResetKey] = useState(0);
   const [splits, setSplits] = useState<PersonSplit[]>([]);
   const [goalCategory, setGoalCategory] = useState<GoalCategory>("Sparemål");
   const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
@@ -163,13 +175,34 @@ export function ItemFormModal({
     recenterFocusedInput,
   ]);
 
-  // Note: customCategories is intentionally read via ref so saving a custom
-  // category while creating/editing never resets form state.
+  // Keep splits clean if a person is removed remotely while the form is open.
   useEffect(() => {
-    const i = (initial || {}) as Partial<
+    const validIds = new Set(people.map((p) => p.id));
+    setSplits((prev) => {
+      if (prev.length === 0) return prev;
+      const cleaned = normalizeSplits(prev, validIds) || [];
+      if (
+        cleaned.length === prev.length &&
+        cleaned.every(
+          (s, idx) =>
+            s.personId === prev[idx].personId && s.share === prev[idx].share,
+        )
+      ) {
+        return prev;
+      }
+      return cleaned;
+    });
+  }, [people]);
+
+  // Note: initial, customCategories, people, and trCat are read via refs so
+  // Realtime cloud updates or saving custom categories never wipe unsaved edits.
+  useEffect(() => {
+    const i = (initialRef.current || {}) as Partial<
       Insurance & Subscription & Goal & BudgetItem
     >;
     const custom = customCategoriesRef.current;
+    const toDisplayCat = trCatRef.current;
+    const currentPeople = peopleRef.current;
 
     const defaultOnceDate = (() => {
       const current = toMonthKey();
@@ -182,8 +215,8 @@ export function ItemFormModal({
 
     if (kind === "insurance") {
       setFields({
-        name: i.type || "",
-        provider: i.provider || "",
+        name: i.type ? toDisplayCat(i.type) : "",
+        provider: i.provider === "Ikke registrert" ? "" : i.provider || "",
         monthly:
           (i.registeredAmount ?? i.monthly)
             ? groupDigits(String(i.registeredAmount ?? i.monthly))
@@ -198,7 +231,7 @@ export function ItemFormModal({
       });
     } else if (kind === "subscription") {
       setFields({
-        name: i.name || "",
+        name: i.name ? toDisplayCat(i.name) : "",
         category: i.category || "",
         monthly:
           (i.registeredAmount ?? i.monthly)
@@ -209,7 +242,7 @@ export function ItemFormModal({
       });
     } else if (kind === "goal") {
       setFields({
-        name: i.name || "",
+        name: i.name ? toDisplayCat(i.name) : "",
         monthly: i.monthly ? groupDigits(String(i.monthly)) : "",
         target: i.target ? groupDigits(String(i.target)) : "",
         saved: i.saved ? groupDigits(String(i.saved)) : "",
@@ -217,7 +250,7 @@ export function ItemFormModal({
       });
     } else if (kind === "income") {
       setFields({
-        category: i.category || "",
+        category: i.category ? toDisplayCat(i.category) : "",
         origin: i.origin || "",
         monthly:
           (i.registeredAmount ?? i.monthly)
@@ -227,16 +260,22 @@ export function ItemFormModal({
         note: i.note || "",
       });
     } else if (kind === "expense") {
+      const expCat = String(i.category || "");
       setFields({
-        name: i.name || "",
-        category: i.category || "",
+        name: i.name ? toDisplayCat(i.name) : "",
+        category: expCat,
         monthly:
           (i.registeredAmount ?? i.monthly)
             ? groupDigits(String(i.registeredAmount ?? i.monthly))
             : "",
         interest: i.interest ? groupDigits(String(i.interest)) : "",
         principal: i.principal ? groupDigits(String(i.principal)) : "",
-        provider: i.origin || "",
+        provider:
+          i.origin &&
+          i.origin !== "Ikke registrert" &&
+          expCat === "Forsikringer"
+            ? i.origin
+            : "",
         date: i.date || defaultOnceDate,
         note: i.note || "",
       });
@@ -271,22 +310,40 @@ export function ItemFormModal({
                 : false,
     );
 
+    const validExpenseGroups = new Set(
+      getExpenseGroups(custom).map(([g]) => g),
+    );
+    const validSubGroups = new Set(
+      getSubscriptionGroups(custom).map(([g]) => g),
+    );
+    const validIncomeGroups = new Set(getIncomeGroups(custom).map(([g]) => g));
+
     if (kind === "expense") {
+      const expCat = String(i.category || "");
+      const preferredSub =
+        expCat === "Abonnement" && i.origin ? i.origin : null;
       const matched = i.name
         ? matchCategoryInput("expense", i.name, custom, {
-            preferredGroup: i.category || null,
+            preferredGroup: expCat || null,
+            preferredSubGroup: preferredSub,
           })
         : null;
-      setExpenseGroup(
+      const resolvedGroup =
         matched?.status === "matched" && matched.match.group
           ? matched.match.group
-          : i.category || null,
-      );
-      setSubscriptionGroup(
+          : expCat && validExpenseGroups.has(expCat)
+            ? expCat
+            : null;
+      const resolvedSub =
         matched?.status === "matched" && matched.match.subGroup
           ? matched.match.subGroup
-          : null,
-      );
+          : resolvedGroup === "Abonnement" &&
+              preferredSub &&
+              validSubGroups.has(preferredSub)
+            ? preferredSub
+            : null;
+      setExpenseGroup(resolvedGroup);
+      setSubscriptionGroup(resolvedSub);
     } else {
       setExpenseGroup(null);
       setSubscriptionGroup(
@@ -299,7 +356,9 @@ export function ItemFormModal({
                 : null;
               return matched?.status === "matched" && matched.match.group
                 ? matched.match.group
-                : i.category || null;
+                : i.category && validSubGroups.has(i.category)
+                  ? i.category
+                  : null;
             })()
           : null,
       );
@@ -307,13 +366,13 @@ export function ItemFormModal({
 
     setIncomeGroup(
       kind === "income" && i.category
-        ? getIncomeGroups(custom).find(([, items]) =>
-            items.some(
-              (item) =>
-                normalizeCategoryText(item) ===
-                normalizeCategoryText(i.category!),
-            ),
-          )?.[0] || null
+        ? (() => {
+            const matched = matchCategoryInput("income", i.category, custom);
+            if (matched.status === "matched" && matched.match.group) {
+              return matched.match.group;
+            }
+            return validIncomeGroups.has(i.category) ? i.category : null;
+          })()
         : null,
     );
 
@@ -346,17 +405,18 @@ export function ItemFormModal({
     setShowExpenseDate(false);
     setFormError("");
     setSavedNotice("");
+    setPickerResetKey((k) => k + 1);
     const preselectedPerson =
       !editing &&
       !Array.isArray(i.splits) &&
       activePersonFilter &&
       activePersonFilter !== "all" &&
       activePersonFilter !== "shared" &&
-      people.some((p) => p.id === activePersonFilter)
+      currentPeople.some((p) => p.id === activePersonFilter)
         ? [{ personId: activePersonFilter, share: 100 }]
         : [];
     setSplits(Array.isArray(i.splits) ? i.splits : preselectedPerson);
-  }, [kind, initial, activeMonthKey, editing, activePersonFilter]);
+  }, [kind, formSessionId, activeMonthKey, editing, activePersonFilter]);
 
   useEffect(() => {
     if (!savedNotice) return;
@@ -366,10 +426,11 @@ export function ItemFormModal({
 
   if (!kind) return null;
 
+  const initialId = (initial as Partial<BudgetItem> | undefined)?.id;
   const isQuickOneTime =
     kind === "expense" &&
     !editing &&
-    !(initial as Partial<BudgetItem> | undefined)?.id &&
+    (!initialId || initialId === "draft-once") &&
     (initial as Partial<BudgetItem> | undefined)?.registeredPeriod === "once";
 
   const handleClose = () => {
@@ -384,14 +445,28 @@ export function ItemFormModal({
       fields.name?.trim() ||
       fields.category?.trim() ||
       fields.provider?.trim() ||
+      fields.origin?.trim() ||
+      fields.target?.trim() ||
+      fields.saved?.trim() ||
+      fields.bonus?.trim() ||
+      fields.coverageType?.trim() ||
+      fields.insuredValue?.trim() ||
+      fields.deductible?.trim() ||
       fields.note?.trim(),
   );
 
   const navigateAway = (action: () => void) => {
-    if (!hasUnsavedContent) {
+    const runAction = () => {
       Keyboard.dismiss();
       close();
-      action();
+      if (Platform.OS === "ios") {
+        setTimeout(action, 180);
+      } else {
+        action();
+      }
+    };
+    if (!hasUnsavedContent) {
+      runAction();
       return;
     }
     Alert.alert(
@@ -404,11 +479,7 @@ export function ItemFormModal({
         { text: tr("Bli her", "Stay"), style: "cancel" },
         {
           text: tr("Gå videre", "Continue"),
-          onPress: () => {
-            Keyboard.dismiss();
-            close();
-            action();
-          },
+          onPress: runAction,
         },
       ],
     );
@@ -419,15 +490,22 @@ export function ItemFormModal({
       activeMonthKey === toMonthKey()
         ? dateText(new Date())
         : `01.${activeMonthKey.slice(5, 7)}.${activeMonthKey.slice(0, 4)}`;
-    setFields({ date: defaultOnceDate });
+    // Only income/expense use fields.date as a one-time transaction date.
+    // Subscriptions (renewal) and goals (targetDate) must start with an empty date.
+    setFields(
+      kind === "income" || kind === "expense"
+        ? { date: defaultOnceDate }
+        : {},
+    );
     setFormError("");
     setSavedNotice(
-      tr(`Lagret «${labelSaved}»`, `Saved “${labelSaved}”`),
+      tr(`Lagret «${trCat(labelSaved)}»`, `Saved “${trCat(labelSaved)}”`),
     );
     setMoreDetailsOpen(false);
     setExpenseGroup(null);
     setIncomeGroup(null);
     setSubscriptionGroup(null);
+    setInsuredValueUnit("kr");
     setCustomInsuranceSelected(false);
     setShowSubscriptionDate(false);
     setShowInsuranceStartDate(false);
@@ -435,6 +513,7 @@ export function ItemFormModal({
     setShowGoalDate(false);
     setShowIncomeDate(false);
     setShowExpenseDate(false);
+    setPickerResetKey((k) => k + 1);
     const defaultSplits =
       activePersonFilter &&
       activePersonFilter !== "all" &&
@@ -556,7 +635,9 @@ export function ItemFormModal({
           name: goalName,
           target,
           saved,
-          targetDate: fields.date || "",
+          targetDate: goalUsesTargetDate(goalCategory)
+            ? fields.date || ""
+            : "",
           category: goalCategory,
           monthly,
           imageUri: existingGoal?.imageUri,
@@ -586,7 +667,8 @@ export function ItemFormModal({
       const canonicalCategory =
         matched.status === "matched"
           ? matched.match.label
-          : fields.category?.trim() || "";
+          : fields.category?.trim() ||
+            (incomeGroup && incomeGroup !== "Annet" ? incomeGroup : "");
       const chosenDate = fields.date || dateText(new Date());
       const incomeName = canonicalCategory || "Inntekt";
 
@@ -612,20 +694,30 @@ export function ItemFormModal({
       return;
     }
 
-    const typed = fields.name?.trim() || "Utgift";
-    const matched = matchCategoryInput("expense", typed, customCategories, {
-      preferredGroup: expenseGroup,
-      preferredSubGroup: subscriptionGroup,
-    });
-    const canonicalName =
-      matched.status === "matched" ? matched.match.label : typed;
+    const rawTyped = fields.name?.trim() || "";
+    const matched = rawTyped
+      ? matchCategoryInput("expense", rawTyped, customCategories, {
+          preferredGroup: expenseGroup,
+          preferredSubGroup: subscriptionGroup,
+        })
+      : { status: "empty" as const };
     const detectedCategory =
       matched.status === "matched" && matched.match.group
         ? matched.match.group
-        : fields.category?.trim() || expenseGroup || "Annet";
+        : expenseGroup || fields.category?.trim() || "Annet";
+    const defaultFallbackName =
+      detectedCategory === "Forsikringer"
+        ? "Forsikring"
+        : detectedCategory === "Abonnement"
+          ? "Abonnement"
+          : "Utgift";
+    const canonicalName =
+      matched.status === "matched"
+        ? matched.match.label
+        : rawTyped || defaultFallbackName;
     const isDetectedMortgage =
       canonicalName === "Boliglån" ||
-      normalizeCategoryText(typed) === "boliglan";
+      normalizeCategoryText(rawTyped) === "boliglan";
     const amount = isDetectedMortgage
       ? num(fields.interest) + num(fields.principal)
       : num(fields.monthly);
@@ -763,6 +855,7 @@ export function ItemFormModal({
             {(() => {
               const personPickerNode = (
                 <PersonSplitPicker
+                  key={pickerResetKey}
                   people={people}
                   splits={splits}
                   onChange={setSplits}

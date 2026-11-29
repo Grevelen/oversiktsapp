@@ -42,6 +42,7 @@ import {
   nextPersonColor,
 } from "../domain/peopleEngine";
 import { useI18n } from "../i18n";
+import { cloudStorageInfoText } from "../i18n/cloudCopy";
 import { SheetHandle } from "./Common";
 import { InfoSectionHeader } from "./InfoTip";
 import {
@@ -200,6 +201,7 @@ export function MoreMenuModal({
   const [personColor, setPersonColor] = useState<string>(PERSON_COLORS[0]);
   const [editingPersonId, setEditingPersonId] = useState<string | null>(null);
   const [personError, setPersonError] = useState("");
+  const peopleSectionYRef = useRef(0);
 
   const appVersion = Constants.expoConfig?.version || tr("Ukjent", "Unknown");
 
@@ -213,6 +215,11 @@ export function MoreMenuModal({
   const navigateSection = (next: MoreMenuSection) => {
     Keyboard.dismiss();
     setEditingProfileName(false);
+    setAuthError("");
+    setAuthNotice("");
+    setHouseholdError("");
+    setSyncMessage("");
+    setPersonError("");
     setSection(next);
   };
 
@@ -868,7 +875,8 @@ export function MoreMenuModal({
         ),
       });
     } catch (error) {
-      setAuthError(
+      Alert.alert(
+        tr("Eksport feilet", "Export failed"),
         error instanceof Error
           ? error.message
           : tr("Dataene kunne ikke eksporteres.", "Could not export data."),
@@ -1148,7 +1156,11 @@ export function MoreMenuModal({
                   <Pressable
                     onPress={() => {
                       handleClose();
-                      onOpenStatistics();
+                      if (Platform.OS === "ios") {
+                        setTimeout(onOpenStatistics, 180);
+                      } else {
+                        onOpenStatistics();
+                      }
                     }}
                     accessibilityRole="button"
                     style={({ pressed }) => [
@@ -1219,10 +1231,7 @@ export function MoreMenuModal({
                       "Hva som lagres i skyen",
                       "What is stored in the cloud",
                     )}
-                    infoText={tr(
-                      "Innlogging synkroniserer inntekter, utgifter, forsikringer, abonnement, sparemål, personer og egne kategorier i Min sky. Ingenting deles med andre før du oppretter eller blir med i en husholdning. Overs lagrer ingen bankinnlogging eller kortinformasjon.",
-                      "Signing in syncs your income, expenses, insurance, subscriptions, savings goals, people, and custom categories in My Cloud. Nothing is shared until you create or join a household. Overs never stores bank logins or card details.",
-                    )}
+                    infoText={cloudStorageInfoText(locale, "signed-out")}
                     infoAccessibilityLabel={tr(
                       "Informasjon om konto og skylagring",
                       "Information about account and cloud storage",
@@ -1269,11 +1278,7 @@ export function MoreMenuModal({
                             />
                           )}
                           <Text style={S.profileProviderText}>
-                            {providerLabel === "E-post"
-                              ? tr("E-post", "Email")
-                              : providerLabel === "Konto"
-                                ? tr("Konto", "Account")
-                                : providerLabel}
+                            {providerLabel}
                           </Text>
                         </View>
                       </View>
@@ -1407,17 +1412,12 @@ export function MoreMenuModal({
                           "Hva som lagres i skyen",
                           "What is stored in the cloud",
                         )}
-                        infoText={
+                        infoText={cloudStorageInfoText(
+                          locale,
                           activeWorkspace.kind === "household"
-                            ? tr(
-                                "Inntekter, utgifter, forsikringer, abonnement, sparemål, personer og egne kategorier i denne husholdningen lagres i skyen og synkroniseres med medlemmene. Overs lagrer ingen bankinnlogging eller kortinformasjon.",
-                                "Income, expenses, insurance, subscriptions, savings goals, people, and custom categories in this household are stored in the cloud and synced with members. Overs never stores bank logins or card details.",
-                              )
-                            : tr(
-                                "Inntekter, utgifter, forsikringer, abonnement, sparemål, personer og egne kategorier lagres knyttet til din Overs-konto og synkroniseres på enheter du logger inn på. Overs lagrer ingen bankinnlogging eller kortinformasjon.",
-                                "Income, expenses, insurance, subscriptions, savings goals, people, and custom categories are stored with your Overs account and synced across devices you sign in to. Overs never stores bank logins or card details.",
-                              )
-                        }
+                            ? "household"
+                            : "personal",
+                        )}
                         infoAccessibilityLabel={tr(
                           "Informasjon om hva som lagres i skyen",
                           "Information about what is stored in the cloud",
@@ -1861,7 +1861,12 @@ export function MoreMenuModal({
                   </View>
                 ) : null}
 
-                <View style={S.aboutSection}>
+                <View
+                  style={S.aboutSection}
+                  onLayout={(e) => {
+                    peopleSectionYRef.current = e.nativeEvent.layout.y;
+                  }}
+                >
                   <InfoSectionHeader
                     title={
                       editingPersonId
@@ -2006,12 +2011,12 @@ export function MoreMenuModal({
                                 setPersonColor(person.color);
                                 setPersonError("");
                                 scrollRef.current?.scrollTo({
-                                  y: 0,
+                                  y: Math.max(0, peopleSectionYRef.current - 12),
                                   animated: true,
                                 });
                                 setTimeout(() => {
                                   personInputRef.current?.focus();
-                                }, 100);
+                                }, 120);
                               }}
                               accessibilityRole="button"
                               accessibilityLabel={tr(
@@ -2565,67 +2570,74 @@ export function MoreMenuModal({
                 <View style={S.aboutSection}>
                   <InfoSectionHeader
                     title={tr("Personvern og lagring", "Privacy & storage")}
+                    containerStyle={{ marginBottom: 12 }}
                     infoTitle={tr("Slik lagres dataene", "How data is stored")}
-                    infoText={tr(
-                      "Data lagres lokalt på enheten som mellomlager. Når du er innlogget synkroniseres inntekter, utgifter, forsikringer, abonnement, sparemål, personer og egne kategorier med Min sky. Data i en delt husholdning er tilgjengelige for medlemmene. Overs lagrer ingen bankinnlogging eller kortinformasjon.",
-                      "Data is cached locally on your device. When signed in, income, expenses, insurance, subscriptions, savings goals, people, and custom categories sync to My Cloud. Data in a shared household is accessible to its members. Overs never stores bank logins or card details.",
-                    )}
+                    infoText={cloudStorageInfoText(locale, "privacy")}
                     infoAccessibilityLabel={tr(
                       "Informasjon om personvern og lagring",
                       "Information about privacy and storage",
                     )}
                   />
+
+                  <Pressable
+                    onPress={exportMyData}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr(
+                      "Eksporter mine data",
+                      "Export my data",
+                    )}
+                    style={({ pressed }) => [
+                      S.aboutPrivacyNote,
+                      { marginBottom: 10 },
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Ionicons name="share-outline" size={19} color={C.green} />
+                    <View style={S.flex}>
+                      <Text style={S.aboutPrivacyNoteText}>
+                        {tr("Eksporter mine data", "Export my data")}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={17}
+                      color={C.green}
+                    />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() =>
+                      Linking.openURL(
+                        "https://grevelen.github.io/oversiktsapp/privacy-policy.html",
+                      )
+                    }
+                    accessibilityRole="link"
+                    accessibilityLabel={tr(
+                      "Les personvernerklæringen",
+                      "Read the privacy policy",
+                    )}
+                    style={({ pressed }) => [
+                      S.aboutPrivacyNote,
+                      { marginBottom: 0 },
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Ionicons
+                      name="shield-checkmark-outline"
+                      size={19}
+                      color={C.green}
+                    />
+                    <View style={S.flex}>
+                      <Text style={S.aboutPrivacyNoteText}>
+                        {tr(
+                          "Les personvernerklæringen",
+                          "Read the privacy policy",
+                        )}
+                      </Text>
+                    </View>
+                    <Ionicons name="open-outline" size={17} color={C.green} />
+                  </Pressable>
                 </View>
-
-                <Pressable
-                  onPress={exportMyData}
-                  accessibilityRole="button"
-                  accessibilityLabel={tr("Eksporter mine data", "Export my data")}
-                  style={({ pressed }) => [
-                    S.aboutPrivacyNote,
-                    pressed && S.pressedSubtle,
-                  ]}
-                >
-                  <Ionicons name="share-outline" size={19} color={C.green} />
-                  <View style={S.flex}>
-                    <Text style={S.aboutPrivacyNoteText}>
-                      {tr("Eksporter mine data", "Export my data")}
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={17} color={C.green} />
-                </Pressable>
-
-                <Pressable
-                  onPress={() =>
-                    Linking.openURL(
-                      "https://grevelen.github.io/oversiktsapp/privacy-policy.html",
-                    )
-                  }
-                  accessibilityRole="link"
-                  accessibilityLabel={tr(
-                    "Les personvernerklæringen",
-                    "Read the privacy policy",
-                  )}
-                  style={({ pressed }) => [
-                    S.aboutPrivacyNote,
-                    pressed && S.pressedSubtle,
-                  ]}
-                >
-                  <Ionicons
-                    name="shield-checkmark-outline"
-                    size={19}
-                    color={C.green}
-                  />
-                  <View style={S.flex}>
-                    <Text style={S.aboutPrivacyNoteText}>
-                      {tr(
-                        "Les personvernerklæringen",
-                        "Read the privacy policy",
-                      )}
-                    </Text>
-                  </View>
-                  <Ionicons name="open-outline" size={17} color={C.green} />
-                </Pressable>
 
                 <Pressable
                   onPress={() => {

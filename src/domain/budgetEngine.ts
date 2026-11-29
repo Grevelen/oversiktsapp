@@ -24,20 +24,37 @@ const isItemInYear = (item: BudgetItem, yearPrefix: string): boolean =>
   item.registeredPeriod === "once" &&
   Boolean(item.monthKey?.startsWith(yearPrefix));
 
+const isItemActiveInPeriod = (
+  item: BudgetItem,
+  monthKey: string,
+  annual: boolean,
+): boolean => {
+  if (item.registeredPeriod !== "once") return true;
+  if (annual) {
+    const yearPrefix = `${monthKey.slice(0, 4)}-`;
+    return Boolean(item.monthKey?.startsWith(yearPrefix));
+  }
+  return item.monthKey === monthKey;
+};
+
 export function getIncomesForMonth(
   data: AppData,
   monthKey: string = toMonthKey(),
+  annual: boolean = false,
 ): BudgetItem[] {
-  return data.incomes.filter((item) => isItemActiveInMonth(item, monthKey));
+  return data.incomes.filter((item) =>
+    isItemActiveInPeriod(item, monthKey, annual),
+  );
 }
 
 export function getIncomesForMonthFiltered(
   data: AppData,
   monthKey: string = toMonthKey(),
   personFilter: PersonFilter = "all",
+  annual: boolean = false,
 ): { item: BudgetItem; share: number }[] {
   const validPersonIds = new Set(data.people.map((p) => p.id));
-  return getIncomesForMonth(data, monthKey)
+  return getIncomesForMonth(data, monthKey, annual)
     .map((item) => ({
       item,
       share: getBudgetShareForPerson(item.splits, personFilter, validPersonIds),
@@ -60,64 +77,71 @@ export function calculateBudget(
   const activeExpenses = data.expenses.filter((item) =>
     isItemActiveInMonth(item, monthKey),
   );
-
-  const baseRows: BudgetRow[] = [
-    ...activeExpenses
-      .map((x) => {
-        const share = shareOf(x.splits);
-        return share > 0
-          ? {
-              ...x,
-              source: "manual" as const,
-              isOneTime: x.registeredPeriod === "once",
-              filterShare: share,
-            }
-          : null;
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null),
-    ...data.insurance
-      .map((x) => {
-        const share = shareOf(x.splits);
-        return share > 0
-          ? {
-              id: `bi-${x.id}`,
-              name: x.type,
-              monthly: x.monthly,
-              category: "Forsikringer",
-              source: "insurance" as const,
-              sourceId: x.id,
-              isOneTime: false,
-              splits: x.splits,
-              filterShare: share,
-            }
-          : null;
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null),
-    ...data.subscriptions
-      .map((x) => {
-        const share = shareOf(x.splits);
-        return share > 0
-          ? {
-              id: `bs-${x.id}`,
-              name: x.name,
-              monthly: x.monthly,
-              category: "Abonnement",
-              source: "subscription" as const,
-              sourceId: x.id,
-              isOneTime: false,
-              splits: x.splits,
-              filterShare: share,
-            }
-          : null;
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null),
-  ];
-
-  const rows = [...baseRows].sort(
-    (a, b) =>
-      b.monthly * ((b.filterShare ?? 100) / 100) -
-      a.monthly * ((a.filterShare ?? 100) / 100),
+  const annualExpenses = data.expenses.filter((item) =>
+    isItemActiveInPeriod(item, monthKey, true),
   );
+
+  const buildRows = (manualList: BudgetItem[]): BudgetRow[] => {
+    const list: BudgetRow[] = [
+      ...manualList
+        .map((x) => {
+          const share = shareOf(x.splits);
+          return share > 0
+            ? {
+                ...x,
+                source: "manual" as const,
+                isOneTime: x.registeredPeriod === "once",
+                filterShare: share,
+              }
+            : null;
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null),
+      ...data.insurance
+        .map((x) => {
+          const share = shareOf(x.splits);
+          return share > 0
+            ? {
+                id: `bi-${x.id}`,
+                name: x.type,
+                monthly: x.monthly,
+                category: "Forsikringer",
+                source: "insurance" as const,
+                sourceId: x.id,
+                isOneTime: false,
+                splits: x.splits,
+                filterShare: share,
+              }
+            : null;
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null),
+      ...data.subscriptions
+        .map((x) => {
+          const share = shareOf(x.splits);
+          return share > 0
+            ? {
+                id: `bs-${x.id}`,
+                name: x.name,
+                monthly: x.monthly,
+                category: "Abonnement",
+                source: "subscription" as const,
+                sourceId: x.id,
+                isOneTime: false,
+                splits: x.splits,
+                filterShare: share,
+              }
+            : null;
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null),
+    ];
+    return list.sort(
+      (a, b) =>
+        b.monthly * ((b.filterShare ?? 100) / 100) -
+        a.monthly * ((a.filterShare ?? 100) / 100),
+    );
+  };
+
+  const rows = buildRows(activeExpenses);
+  const annualRows = buildRows(annualExpenses);
 
   const savingRows: BudgetRow[] = data.goals
     .filter((x) => x.monthly > 0)
@@ -192,6 +216,7 @@ export function calculateBudget(
     monthKey,
     year,
     rows,
+    annualRows,
     savingRows,
     recurringIncome,
     oneTimeIncome,
@@ -233,6 +258,7 @@ export function calculateGoalMetrics(
   const { locale } = getFormattingPreferences();
   const isEn = locale === "en";
   const usesTarget = goalUsesTarget(goal.category);
+  const usesTargetDate = goalUsesTargetDate(goal.category);
   const hasTarget = goal.target > 0;
   const pct = hasTarget ? Math.round((goal.saved / goal.target) * 100) : 0;
   const remaining = Math.max(0, goal.target - goal.saved);
@@ -265,7 +291,7 @@ export function calculateGoalMetrics(
             ? "Add fixed monthly savings to see a forecast"
             : "Legg inn fast månedlig sparing for å se prognose";
 
-  const targetDate = parseDate(goal.targetDate);
+  const targetDate = usesTargetDate ? parseDate(goal.targetDate) : null;
   const monthsToDate = targetDate
     ? Math.max(
         0,
@@ -276,12 +302,12 @@ export function calculateGoalMetrics(
     : 0;
 
   const requiredMonthly =
-    usesTarget && hasTarget && remaining > 0 && monthsToDate > 0
+    usesTarget && usesTargetDate && hasTarget && remaining > 0 && monthsToDate > 0
       ? Math.ceil(remaining / monthsToDate)
       : null;
 
   const planText =
-    !usesTarget || !hasTarget || !targetDate
+    !usesTarget || !usesTargetDate || !hasTarget || !targetDate
       ? ""
       : remaining <= 0
         ? isEn

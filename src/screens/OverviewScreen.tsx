@@ -83,18 +83,16 @@ export function OverviewScreen({
         "Start with what comes in each month.",
       ),
       done: data.incomes.length > 0,
-      target: "Budsjett" as Tab,
     },
     {
       id: "expense",
       kind: "expense" as const,
       label: tr("Legg til en utgift", "Add an expense"),
       detail: tr(
-        "Registrer en fast eller variabel utgift.",
+        "Registrer en fast eller engangsutgift.",
         "Record a fixed or one-time expense.",
       ),
       done: data.expenses.length > 0,
-      target: "Budsjett" as Tab,
     },
     {
       id: "insurance",
@@ -105,7 +103,6 @@ export function OverviewScreen({
         "Add one policy now — the rest can wait.",
       ),
       done: data.insurance.length > 0,
-      target: "Forsikringer" as Tab,
     },
     {
       id: "subscription",
@@ -116,7 +113,6 @@ export function OverviewScreen({
         "Record a recurring service or membership.",
       ),
       done: data.subscriptions.length > 0,
-      target: "Abonnement" as Tab,
     },
     {
       id: "goal",
@@ -127,7 +123,6 @@ export function OverviewScreen({
         "Set up a savings goal or emergency fund.",
       ),
       done: data.goals.length > 0,
-      target: "Sparing" as Tab,
     },
   ].map((x) => ({ ...x, skipped: skipped.includes(x.id) }));
 
@@ -142,11 +137,7 @@ export function OverviewScreen({
   const skipIntroduction = () => setShowSkipIntroConfirm(true);
   const confirmSkipIntroduction = () => {
     setShowSkipIntroConfirm(false);
-    if (setupDone > 0) {
-      showCelebration();
-    } else {
-      finishIntroduction();
-    }
+    finishIntroduction();
   };
 
   if (!data.onboardingComplete) {
@@ -159,14 +150,8 @@ export function OverviewScreen({
           </Text>
           <Text style={S.small}>
             {tr(
-              `${setupDone} av ${setup.length} registrert.`,
-              `${setupDone} of ${setup.length} completed.`,
-            )}
-          </Text>
-          <Text style={S.small}>
-            {tr(
-              "Trykk på et punkt under for å registrere, eller hopp over introduksjonen.",
-              "Tap any step below to add an entry, or skip the introduction.",
+              `${setupDone} av ${setup.length} registrert — trykk på et punkt under eller hopp over.`,
+              `${setupDone} of ${setup.length} completed — tap any step below or skip.`,
             )}
           </Text>
         </View>
@@ -174,6 +159,7 @@ export function OverviewScreen({
           <View key={x.id} style={S.onboardingRow}>
             <Pressable
               onPress={() => openAdd(x.kind)}
+              accessibilityRole="button"
               style={({ pressed }) => [
                 S.onboardingMain,
                 pressed && S.pressedSubtle,
@@ -198,6 +184,7 @@ export function OverviewScreen({
           <View style={S.onboardingReview}>
             <Pressable
               onPress={showCelebration}
+              accessibilityRole="button"
               style={({ pressed }) => [
                 S.primary,
                 { marginTop: 0 },
@@ -248,6 +235,7 @@ export function OverviewScreen({
               </Text>
               <Pressable
                 onPress={() => setShowSkipIntroConfirm(false)}
+                accessibilityRole="button"
                 style={({ pressed }) => [
                   S.primary,
                   S.skipConfirmPrimary,
@@ -260,6 +248,7 @@ export function OverviewScreen({
               </Pressable>
               <Pressable
                 onPress={confirmSkipIntroduction}
+                accessibilityRole="button"
                 style={({ pressed }) => [
                   S.skipConfirmSecondary,
                   pressed && S.pressedSubtle,
@@ -330,6 +319,8 @@ export function OverviewScreen({
     if (insight.id === "expense-missing") return openAdd("expense");
     if (insight.id === "subscription-missing") return openAdd("subscription");
     if (insight.id === "insurance-missing") return openAdd("insurance");
+    if (insight.id === "buffer-missing") return openAdd("goal");
+    if (insight.id === "budget-surplus") return openBudget();
     go(insight.target);
   };
 
@@ -419,6 +410,7 @@ export function OverviewScreen({
                   {first.id === "budget-surplus" ? (
                     <Pressable
                       onPress={() => onDismiss(first.id)}
+                      accessibilityRole="button"
                       style={({ pressed }) => [
                         S.surplusDoneButton,
                         pressed && S.pressedSoft,
@@ -437,6 +429,7 @@ export function OverviewScreen({
                     <>
                       <Pressable
                         onPress={() => onDismiss(first.id)}
+                        accessibilityRole="button"
                         style={({ pressed }) => [
                           S.reviewedButton,
                           pressed && S.pressedSoft,
@@ -453,6 +446,7 @@ export function OverviewScreen({
                       </Pressable>
                       <Pressable
                         onPress={() => openAdd("goal")}
+                        accessibilityRole="button"
                         style={({ pressed }) => [
                           S.reviewedButton,
                           pressed && S.pressedSoft,
@@ -472,6 +466,7 @@ export function OverviewScreen({
                     <>
                       <Pressable
                         onPress={() => onDismiss(first.id)}
+                        accessibilityRole="button"
                         style={({ pressed }) => [
                           S.reviewedButton,
                           pressed && S.pressedSoft,
@@ -498,6 +493,7 @@ export function OverviewScreen({
                       </Pressable>
                       <Pressable
                         onPress={() => handleInsightAction(first)}
+                        accessibilityRole="button"
                         style={({ pressed }) => [
                           S.insightOpenAction,
                           pressed && S.pressedSubtle,
@@ -533,10 +529,12 @@ export function OverviewScreen({
                   <Text style={S.showInsightsText}>
                     {all
                       ? tr("Skjul innsikter", "Hide insights")
-                      : tr(
-                          `Se ${insights.length - 1} flere innsikter`,
-                          `Show ${insights.length - 1} more insights`,
-                        )}
+                      : insights.length === 2
+                        ? tr("Se 1 innsikt til", "Show 1 more insight")
+                        : tr(
+                            `Se ${insights.length - 1} flere innsikter`,
+                            `Show ${insights.length - 1} more insights`,
+                          )}
                   </Text>
                   <Ionicons
                     name={all ? "chevron-up" : "chevron-down"}
@@ -679,7 +677,7 @@ export function OverviewScreen({
             label={
               activeTotals.income > 0
                 ? tr("Sparekvote", "Savings rate")
-                : tr("Faste utgifter", "Fixed costs")
+                : tr("Utgifter", "Expenses")
             }
             value={
               activeTotals.income > 0

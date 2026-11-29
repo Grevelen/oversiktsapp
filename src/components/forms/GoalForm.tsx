@@ -116,10 +116,20 @@ export function GoalForm({
                   "Navn (f.eks. Globalt indeksfond)",
                   "Name (e.g. Global index fund)",
                 )
-              : tr(
-                  "Navn på sparemål (f.eks. Ferietur)",
-                  "Goal name (e.g. Vacation)",
-                )
+              : category === "Aksjer"
+                ? tr(
+                    "Navn (f.eks. Aksjesparekonto)",
+                    "Name (e.g. Stock portfolio)",
+                  )
+                : category === "Pensjon"
+                  ? tr(
+                      "Navn (f.eks. Egen pensjonskonto)",
+                      "Name (e.g. Retirement account)",
+                    )
+                  : tr(
+                      "Navn på sparemål (f.eks. Ferietur)",
+                      "Goal name (e.g. Vacation)",
+                    )
         }
         style={S.input}
       />

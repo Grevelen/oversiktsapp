@@ -1,8 +1,20 @@
 import { useEffect, useState } from "react";
-import { LayoutAnimation, Modal, Pressable, Text, View } from "react-native";
+import {
+  LayoutAnimation,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { ActiveWorkspace, CloudSyncStatus, Icon } from "../domain/types";
 import { useI18n } from "../i18n";
+import {
+  cloudStorageInfoText,
+  cloudStorageModeForWorkspace,
+} from "../i18n/cloudCopy";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import { InfoTipButton } from "./InfoTip";
@@ -117,6 +129,15 @@ export function CloudStatusModal({
             ? "cloud-offline-outline"
             : "cloud-done-outline";
 
+  const deferAfterClose = (fn: () => void) => {
+    close();
+    if (Platform.OS === "ios") {
+      setTimeout(fn, 180);
+    } else {
+      fn();
+    }
+  };
+
   return (
     <Modal
       visible={visible}
@@ -127,7 +148,7 @@ export function CloudStatusModal({
     >
       <View style={S.cloudInfoRoot}>
         <Pressable style={S.cloudInfoBackdrop} onPress={close} />
-        <View style={S.cloudInfoCard}>
+        <View style={[S.cloudInfoCard, { overflow: "hidden" }]}>
           <View style={S.cloudInfoHead}>
             <View
               style={[
@@ -152,8 +173,13 @@ export function CloudStatusModal({
                     : tr("MIN SKY · PRIVAT", "MY CLOUD · PERSONAL")
                   : tr("LAGRING", "STORAGE")}
               </Text>
-              <View style={S.personHeaderLeft}>
-                <Text style={S.cloudInfoTitle}>{title}</Text>
+              <View style={[S.personHeaderLeft, { flexShrink: 1 }]}>
+                <Text
+                  numberOfLines={2}
+                  style={[S.cloudInfoTitle, { flexShrink: 1 }]}
+                >
+                  {title}
+                </Text>
                 <InfoTipButton
                   open={infoOpen}
                   onPress={toggleInfo}
@@ -173,79 +199,75 @@ export function CloudStatusModal({
               <Ionicons name="close" size={21} color={C.ink} />
             </Pressable>
           </View>
-          {signedIn && lastSyncAt ? (
-            <Text style={S.cloudInfoLastSync}>
-              {tr("Sist oppdatert", "Last synced")}{" "}
-              {lastSyncAt.toLocaleTimeString(
-                locale === "en" ? "en-US" : "nb-NO",
-                {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                },
-              )}
-            </Text>
-          ) : null}
-          {infoOpen ? (
-            <View style={S.cloudInfoLegend}>
-              <Text style={S.personInfoTitle}>
-                {signedIn
-                  ? tr("Hva som lagres i skyen", "What is stored in the cloud")
-                  : tr("Lokal lagring", "Local storage")}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
+            {signedIn && lastSyncAt ? (
+              <Text style={S.cloudInfoLastSync}>
+                {tr("Sist oppdatert", "Last synced")}{" "}
+                {lastSyncAt.toLocaleTimeString(
+                  locale === "en" ? "en-US" : "nb-NO",
+                  {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  },
+                )}
               </Text>
-              <Text style={[S.personInfoText, { marginBottom: 10 }]}>
-                {signedIn
-                  ? activeWorkspace.kind === "household"
-                    ? tr(
-                        "Inntekter, utgifter, forsikringer, abonnement, sparemål, personer og egne kategorier i denne husholdningen synkroniseres mellom medlemmene. Overs lagrer ingen bankinnlogging eller kortinformasjon.",
-                        "Income, expenses, insurance, subscriptions, savings goals, people, and custom categories in this household sync across members. Overs never stores bank logins or card details.",
-                      )
-                    : tr(
-                        "Inntekter, utgifter, forsikringer, abonnement, sparemål, personer og egne kategorier lagres knyttet til kontoen din og synkroniseres mellom enhetene dine. Overs lagrer ingen bankinnlogging eller kortinformasjon.",
-                        "Income, expenses, insurance, subscriptions, savings goals, people, and custom categories are stored with your account and synced across your devices. Overs never stores bank logins or card details.",
-                      )
-                  : tr(
-                      "Alt du registrerer lagres kun lokalt på denne enheten. Logger du inn, lagres inntekter, utgifter, forsikringer, abonnement, sparemål og personer i Min sky som sikkerhetskopi.",
-                      "Everything you enter is stored locally on this device only. If you sign in, income, expenses, insurance, subscriptions, savings goals, and people are backed up in My Cloud.",
-                    )}
-              </Text>
-              <Text style={S.cloudInfoLegendTitle}>
-                {tr("Statusikoner", "Status icons")}
-              </Text>
-              {legendRows.map((row) => (
-                <View key={row.title} style={S.cloudInfoRow}>
-                  <View
-                    style={[
-                      S.cloudInfoRowIcon,
-                      row.error && S.cloudInfoRowIconError,
-                    ]}
-                  >
-                    <Ionicons
-                      name={row.icon}
-                      size={18}
-                      color={row.error ? C.red : C.green}
-                    />
-                  </View>
-                  <View style={S.flex}>
-                    <Text
+            ) : null}
+            {infoOpen ? (
+              <View style={S.cloudInfoLegend}>
+                <Text style={S.personInfoTitle}>
+                  {signedIn
+                    ? tr("Hva som lagres i skyen", "What is stored in the cloud")
+                    : tr("Lokal lagring", "Local storage")}
+                </Text>
+                <Text style={[S.personInfoText, { marginBottom: 10 }]}>
+                  {cloudStorageInfoText(
+                    locale,
+                    cloudStorageModeForWorkspace(signedIn, activeWorkspace),
+                  )}
+                </Text>
+                <Text style={S.cloudInfoLegendTitle}>
+                  {tr("Statusikoner", "Status icons")}
+                </Text>
+                {legendRows.map((row) => (
+                  <View key={row.title} style={S.cloudInfoRow}>
+                    <View
                       style={[
-                        S.cloudInfoRowTitle,
-                        row.error && { color: C.red },
+                        S.cloudInfoRowIcon,
+                        row.error && S.cloudInfoRowIconError,
                       ]}
                     >
-                      {row.title}
-                    </Text>
-                    <Text style={S.cloudInfoRowText}>{row.text}</Text>
+                      <Ionicons
+                        name={row.icon}
+                        size={18}
+                        color={row.error ? C.red : C.green}
+                      />
+                    </View>
+                    <View style={S.flex}>
+                      <Text
+                        style={[
+                          S.cloudInfoRowTitle,
+                          row.error && { color: C.red },
+                        ]}
+                      >
+                        {row.title}
+                      </Text>
+                      <Text style={S.cloudInfoRowText}>{row.text}</Text>
+                    </View>
                   </View>
-                </View>
-              ))}
-            </View>
-          ) : null}
+                ))}
+              </View>
+            ) : null}
+          </ScrollView>
           {enabled ? (
             <Pressable
               onPress={() => void onSync()}
               disabled={
                 syncing || status === "loading" || status === "uploading"
               }
+              accessibilityRole="button"
               style={({ pressed }) => [
                 S.primary,
                 { marginTop: 14 },
@@ -260,7 +282,8 @@ export function CloudStatusModal({
             </Pressable>
           ) : (
             <Pressable
-              onPress={openAccount}
+              onPress={() => deferAfterClose(openAccount)}
+              accessibilityRole="button"
               style={({ pressed }) => [
                 S.primary,
                 { marginTop: 14 },
@@ -276,10 +299,7 @@ export function CloudStatusModal({
           )}
           {signedIn && openFamily ? (
             <Pressable
-              onPress={() => {
-                close();
-                openFamily();
-              }}
+              onPress={() => deferAfterClose(openFamily)}
               accessibilityRole="button"
               style={({ pressed }) => [
                 S.sheetSecondaryAction,
@@ -288,10 +308,7 @@ export function CloudStatusModal({
               ]}
             >
               <Text style={S.sheetSecondaryActionText}>
-                {tr(
-                  "Administrer husholdning",
-                  "Manage household",
-                )}
+                {tr("Administrer husholdning", "Manage household")}
               </Text>
             </Pressable>
           ) : null}

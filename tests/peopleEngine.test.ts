@@ -38,6 +38,23 @@ describe("peopleEngine", () => {
       { personId: "p2", share: 25 },
     ]);
     assert.equal(normalizeSplits([], valid), undefined);
+
+    // Extreme skew must still sum strictly to 100 and keep every share >= 1
+    const validThree = new Set(["p1", "p2", "p3"]);
+    const skewed = normalizeSplits(
+      [
+        { personId: "p1", share: 99 },
+        { personId: "p2", share: 99 },
+        { personId: "p3", share: 1 },
+      ],
+      validThree,
+    );
+    assert.ok(skewed);
+    assert.equal(
+      skewed.reduce((sum, s) => sum + s.share, 0),
+      100,
+    );
+    assert.ok(skewed.every((s) => s.share >= 1));
   });
 
   it("formats single, equal, and custom splits cleanly", () => {

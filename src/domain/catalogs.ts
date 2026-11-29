@@ -53,34 +53,21 @@ export const INCOME_TYPES: [string, string[]][] = [
   ["Annet", ["Annen inntekt"]],
 ];
 
+export const INSURANCE_TYPES: string[] = [
+  "Husforsikring",
+  "Innboforsikring",
+  "Bilforsikring",
+  "Reiseforsikring",
+  "Livsforsikring",
+  "Ulykkesforsikring",
+  "Dyreforsikring",
+  "Annen forsikring",
+];
+
 export const EXPENSE_TYPES: [string, string[]][] = [
   ["Bolig", ["Boliglån", "Husleie", "Strøm", "Kommunale avgifter"]],
-  [
-    "Forsikringer",
-    [
-      "Husforsikring",
-      "Innboforsikring",
-      "Bilforsikring",
-      "Reiseforsikring",
-      "Livsforsikring",
-      "Ulykkesforsikring",
-      "Annen forsikring",
-    ],
-  ],
-  [
-    "Abonnement",
-    [
-      "Mobil",
-      "Internett",
-      "TV / streaming",
-      "Musikk",
-      "Skylagring",
-      "Programvare",
-      "Avis / nyheter",
-      "Gaming",
-      "Annet abonnement",
-    ],
-  ],
+  ["Forsikringer", INSURANCE_TYPES],
+  ["Abonnement", []],
   ["Mat og husholdning", ["Mat og dagligvarer", "Husholdningsartikler"]],
   ["Barn", ["Barnehage / SFO", "Klær og utstyr", "Fritidsaktiviteter"]],
   [
@@ -105,17 +92,6 @@ export const EXPENSE_TYPES: [string, string[]][] = [
     ],
   ],
   ["Annet", ["Gaver", "Kjæledyr", "Uforutsette utgifter", "Annen utgift"]],
-];
-
-export const INSURANCE_TYPES: string[] = [
-  "Husforsikring",
-  "Innboforsikring",
-  "Bilforsikring",
-  "Reiseforsikring",
-  "Livsforsikring",
-  "Ulykkesforsikring",
-  "Dyreforsikring",
-  "Annen forsikring",
 ];
 
 export const INSURANCE_PROVIDERS: string[] = [
@@ -179,10 +155,7 @@ export const SUBSCRIPTION_TYPES: [string, string[]][] = [
       "Annet internettabonnement",
     ],
   ],
-  [
-    "Programvare",
-    ["Microsoft 365", "Adobe", "Google One", "Dropbox", "Annen programvare"],
-  ],
+  ["Programvare", ["Microsoft 365", "Adobe", "Annen programvare"]],
   [
     "Gaming",
     [
@@ -195,7 +168,7 @@ export const SUBSCRIPTION_TYPES: [string, string[]][] = [
   ],
   [
     "Avis / nyheter",
-    ["VG+", "Aftenposten", "DN", "Tønsbergs Blad", "Annet nyhetsabonnement"],
+    ["VG+", "Aftenposten", "DN", "Lokalavis", "Annet nyhetsabonnement"],
   ],
   [
     "Skylagring",
@@ -207,41 +180,102 @@ export const SUBSCRIPTION_TYPES: [string, string[]][] = [
 
 export const insIcon = (value: string): Icon => {
   const x = value.toLowerCase();
-  if (x.includes("bil")) return "car-sport-outline";
-  if (x.includes("reise")) return "airplane-outline";
-  if (x.includes("liv")) return "heart-outline";
-  if (x.includes("helse") || x.includes("ulykke")) return "medical-outline";
-  if (x.includes("dyr")) return "paw-outline";
-  if (x.includes("hus") || x.includes("innbo")) return "home-outline";
+  if (x.includes("bil") || x.includes("car")) return "car-sport-outline";
+  if (x.includes("reise") || x.includes("travel")) return "airplane-outline";
+  if (x.includes("liv") || x.includes("life")) return "heart-outline";
+  if (
+    x.includes("helse") ||
+    x.includes("ulykke") ||
+    x.includes("health") ||
+    x.includes("accident")
+  ) {
+    return "medical-outline";
+  }
+  if (x.includes("dyr") || x.includes("pet")) return "paw-outline";
+  if (x.includes("barn") || x.includes("child")) return "people-outline";
+  if (x.includes("innbo") || x.includes("contents")) return "cube-outline";
+  if (x.includes("hus") || x.includes("home")) return "home-outline";
   return "shield-outline";
 };
 
-export const subIcon = (value: string): Icon => {
-  const x = value.toLowerCase();
-  if (x.includes("musikk")) return "headset-outline";
-  if (x.includes("telefon") || x.includes("mobil"))
+export const subIcon = (value: string, category?: string): Icon => {
+  if (category && category !== "Annet") {
+    const knownGroup = subscriptionGroupIcon(category);
+    if (knownGroup !== "ellipsis-horizontal-outline") return knownGroup;
+  }
+  const x = `${category || ""} ${value}`.toLowerCase();
+  if (x.includes("musikk") || x.includes("music") || x.includes("spotify")) {
+    return "headset-outline";
+  }
+  if (x.includes("telefon") || x.includes("mobil") || x.includes("mobile")) {
     return "phone-portrait-outline";
-  if (x.includes("film") || x.includes("tv") || x.includes("strøm"))
+  }
+  if (
+    x.includes("film") ||
+    x.includes("tv") ||
+    x.includes("strøm") ||
+    x.includes("stream") ||
+    x.includes("netflix") ||
+    x.includes("disney") ||
+    x.includes("viaplay")
+  ) {
     return "play-circle-outline";
-  if (x.includes("sky")) return "cloud-outline";
-  if (x.includes("spill") || x.includes("gaming"))
+  }
+  if (
+    x.includes("skylagring") ||
+    x.includes("icloud") ||
+    x.includes("dropbox") ||
+    x.includes("onedrive") ||
+    x.includes("google one") ||
+    x.includes("cloud")
+  ) {
+    return "cloud-outline";
+  }
+  if (x.includes("programvare") || x.includes("software") || x.includes("adobe")) {
+    return "apps-outline";
+  }
+  if (x.includes("spill") || x.includes("gaming")) {
     return "game-controller-outline";
-  if (x.includes("avis")) return "newspaper-outline";
-  if (x.includes("internett")) return "wifi-outline";
-  if (x.includes("trening")) return "fitness-outline";
-  return "globe-outline";
+  }
+  if (x.includes("avis") || x.includes("nyhet") || x.includes("news")) {
+    return "newspaper-outline";
+  }
+  if (x.includes("internett") || x.includes("internet") || x.includes("fiber")) {
+    return "wifi-outline";
+  }
+  if (x.includes("trening") || x.includes("fitness") || x.includes("gym")) {
+    return "fitness-outline";
+  }
+  if (x.includes("egne") || x.includes("custom")) return "bookmark-outline";
+  return "repeat-outline";
 };
 
 export const goalIcon = (goal: Goal): Icon =>
-  goal.category === "Fond" || goal.category === "Aksjer"
-    ? "trending-up-outline"
-    : goal.category === "Pensjon"
-      ? "hourglass-outline"
-      : goal.category === "Buffer"
-        ? "wallet-outline"
-        : goal.name.toLowerCase().includes("tur")
-          ? "airplane-outline"
-          : "flag-outline";
+  goal.category === "Fond"
+    ? "pie-chart-outline"
+    : goal.category === "Aksjer"
+      ? "trending-up-outline"
+      : goal.category === "Pensjon"
+        ? "hourglass-outline"
+        : goal.category === "Buffer"
+          ? "wallet-outline"
+          : /\b(ferie|ferietur|reise|tur|vacation|trip|travel|holiday)\b/i.test(
+                goal.name,
+              )
+            ? "airplane-outline"
+            : "flag-outline";
+
+export const incomeIcon = (category: string): Icon => {
+  for (const [group, items] of INCOME_TYPES) {
+    if (
+      group === category ||
+      items.some((item) => item.toLowerCase() === category.toLowerCase())
+    ) {
+      return incomeGroupIcon(group);
+    }
+  }
+  return "cash-outline";
+};
 
 export const incomeGroupIcon = (group: string): Icon => {
   switch (group) {
