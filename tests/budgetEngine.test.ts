@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   calculateBudget,
   calculateGoalMetrics,
+  getIncomesForMonthFiltered,
 } from "../src/domain/budgetEngine";
 import { migrateAppData } from "../src/domain/migrations";
 
@@ -166,5 +167,100 @@ describe("budgetEngine", () => {
     assert.equal(dec.income, 40000);
     assert.equal(dec.expense, 12000);
     assert.equal(dec.left, 28000);
+  });
+
+  it("shows all Felles items in every individual person budget alongside own & split items", () => {
+    const data = migrateAppData({
+      onboardingComplete: true,
+      people: [
+        { id: "p-henrik", name: "Henrik", color: "#0C624E" },
+        { id: "p-sara", name: "Sara", color: "#2E5E8C" },
+        { id: "p-marie", name: "Marie", color: "#95610F" },
+      ],
+      incomes: [
+        {
+          id: "in-h",
+          name: "Lønn",
+          category: "Lønn",
+          monthly: 50000,
+          splits: [{ personId: "p-henrik", share: 100 }],
+        },
+        {
+          id: "in-s",
+          name: "Lønn",
+          category: "Lønn",
+          monthly: 40000,
+          splits: [{ personId: "p-sara", share: 100 }],
+        },
+        {
+          id: "in-felles",
+          name: "Barnetrygd",
+          category: "Barnetrygd",
+          monthly: 3500,
+        },
+      ],
+      expenses: [
+        {
+          id: "e-felles",
+          name: "Dagligvarer",
+          category: "Mat og husholdning",
+          monthly: 8000,
+        },
+        {
+          id: "e-split",
+          name: "Boliglån",
+          category: "Bolig",
+          monthly: 20000,
+          splits: [
+            { personId: "p-henrik", share: 50 },
+            { personId: "p-sara", share: 50 },
+          ],
+        },
+        {
+          id: "e-marie",
+          name: "Fotball",
+          category: "Barn",
+          monthly: 1500,
+          splits: [{ personId: "p-marie", share: 100 }],
+        },
+      ],
+      goals: [
+        {
+          id: "g-felles",
+          name: "Buffer",
+          category: "Buffer",
+          monthly: 2000,
+          saved: 10000,
+          target: 50000,
+          targetDate: "",
+        },
+      ],
+    });
+
+    // Henrik: 50k own + 3.5k Felles income = 53.5k; 10k split + 8k Felles expense = 18k; 2k Felles saving
+    const henrik = calculateBudget(data, "2026-11", "p-henrik");
+    assert.equal(henrik.income, 53500);
+    assert.equal(henrik.expense, 18000);
+    assert.equal(henrik.saving, 2000);
+    assert.equal(henrik.left, 33500);
+    assert.equal(henrik.rows.length, 2);
+    assert.equal(
+      getIncomesForMonthFiltered(data, "2026-11", "p-henrik").length,
+      2,
+    );
+
+    // Marie: 3.5k Felles income; 1.5k own + 8k Felles expense = 9.5k; 2k Felles saving
+    const marie = calculateBudget(data, "2026-11", "p-marie");
+    assert.equal(marie.income, 3500);
+    assert.equal(marie.expense, 9500);
+    assert.equal(marie.saving, 2000);
+    assert.equal(marie.rows.length, 2);
+
+    // Shared only: 3.5k Felles income, 8k Felles expense, 2k Felles saving
+    const shared = calculateBudget(data, "2026-11", "shared");
+    assert.equal(shared.income, 3500);
+    assert.equal(shared.expense, 8000);
+    assert.equal(shared.saving, 2000);
+    assert.equal(shared.rows.length, 1);
   });
 });

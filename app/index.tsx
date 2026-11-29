@@ -24,9 +24,11 @@ import type {
   Goal,
   Insurance,
   Person,
+  PersonFilter,
   Subscription,
   Tab,
 } from "../src/domain/types";
+import { workspaceKey } from "../src/domain/migrations";
 import { calculateBudget } from "../src/domain/budgetEngine";
 import { getVisibleInsights } from "../src/domain/insightsEngine";
 import { removePersonFromData } from "../src/domain/peopleEngine";
@@ -73,20 +75,37 @@ export default function App() {
   const [form, setForm] = useState<FormKind>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [duplicateDraft, setDuplicateDraft] = useState<BudgetItem | null>(null);
-  const [undo, setUndo] = useState<{ data: AppData; label: string } | null>(
-    null,
-  );
+  const [undo, setUndo] = useState<{
+    data: AppData;
+    label: string;
+    workspaceKey: string;
+  } | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [menuInitialSection, setMenuInitialSection] =
     useState<MoreMenuSection>("menu");
   const [statsOpen, setStatsOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [annualView, setAnnualView] = useState(false);
+  const [activePersonFilter, setActivePersonFilter] =
+    useState<PersonFilter>("all");
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [cloudStatusOpen, setCloudStatusOpen] = useState(false);
 
-  const { data, setData, ready, clearLocalStorage } = useAppStorage();
+  const {
+    workspace,
+    data,
+    setData,
+    setDataForWorkspace,
+    switchWorkspaceLocal,
+    updateWorkspaceName,
+    removeHouseholdLocalCache,
+    ready,
+    clearLocalStorage,
+    resetToPersonalOnAccountDelete,
+  } = useAppStorage();
+
+  const activeWorkspaceKey = workspaceKey(workspace);
 
   const activeLocale: AppLocale = data.locale === "en" ? "en" : "nb";
   const activeCurrency: CurrencyCode = data.currency || "NOK";
@@ -96,6 +115,22 @@ export default function App() {
     (nb: string, en: string) => (activeLocale === "en" ? en : nb),
     [activeLocale],
   );
+
+  // Clear undo snackbar immediately when switching workspaces so Undo can never cross-overwrite.
+  useEffect(() => {
+    setUndo(null);
+  }, [activeWorkspaceKey]);
+
+  // Reset activePersonFilter if the selected person is deleted or missing after workspace switch.
+  useEffect(() => {
+    if (
+      activePersonFilter !== "all" &&
+      activePersonFilter !== "shared" &&
+      !data.people.some((p) => p.id === activePersonFilter)
+    ) {
+      setActivePersonFilter("all");
+    }
+  }, [data.people, activePersonFilter]);
 
   useEffect(() => {
     let mounted = true;
@@ -126,7 +161,21 @@ export default function App() {
           "Oppdatert fra skyen (lokal endring erstattet)",
           "Updated from cloud (local change replaced)",
         ),
+        workspaceKey: activeWorkspaceKey,
       });
+    },
+    [tr, activeWorkspaceKey],
+  );
+
+  const handleAccessRevoked = useCallback(
+    (householdName: string) => {
+      Alert.alert(
+        tr("Tilgang fjernet", "Access removed"),
+        tr(
+          `Du har ikke lenger tilgang til «${householdName}». Overs har byttet tilbake til ditt private budsjett.`,
+          `You no longer have access to “${householdName}”. Overs has switched back to your personal budget.`,
+        ),
+      );
     },
     [tr],
   );
@@ -136,16 +185,31 @@ export default function App() {
     cloudSyncStatus,
     lastCloudSyncAt,
     refreshing,
+    switchingWorkspace,
+    households,
+    refreshHouseholds,
+    switchWorkspace,
+    createAndActivateHousehold,
+    joinAndActivateHousehold,
+    leaveFamily,
+    deleteFamily,
+    renameFamily,
     refreshPersonalCloud,
     activatePersonalCloud,
     pullToRefresh,
     disconnectCloudState,
   } = useCloudSync({
     ready,
+    authReady,
     session,
+    workspace,
     data,
-    setData,
+    setDataForWorkspace,
+    switchWorkspaceLocal,
+    removeHouseholdLocalCache,
+    updateWorkspaceName,
     onConflictOverwrite: handleCloudConflict,
+    onAccessRevoked: handleAccessRevoked,
   });
 
   useEffect(() => {
@@ -155,12 +219,16 @@ export default function App() {
   }, [undo]);
 
   const budget = useMemo(
-    () => calculateBudget(data, activeMonthKey),
+    () => calculateBudget(data, activeMonthKey, activePersonFilter),
+    [data, activeMonthKey, activePersonFilter],
+  );
+  const householdBudget = useMemo(
+    () => calculateBudget(data, activeMonthKey, "all"),
     [data, activeMonthKey],
   );
   const insights = useMemo(
-    () => getVisibleInsights(data, budget, activeMonthKey, activeLocale),
-    [data, budget, activeMonthKey, activeLocale],
+    () => getVisibleInsights(data, householdBudget, activeMonthKey, activeLocale),
+    [data, householdBudget, activeMonthKey, activeLocale],
   );
 
   const recentOneTimeExpenses = useMemo(() => {
@@ -192,26 +260,34 @@ export default function App() {
     setForm(null);
     setEditId(null);
     setUndo(null);
+    setActivePersonFilter("all");
   }, []);
 
   const handleAccountDeleted = useCallback(async () => {
     disconnectCloudState();
-    await clearLocalStorage();
+    await resetToPersonalOnAccountDelete();
     resetUiState();
-  }, [disconnectCloudState, clearLocalStorage, resetUiState]);
+  }, [disconnectCloudState, resetToPersonalOnAccountDelete, resetUiState]);
 
   const resetAppData = () =>
     Alert.alert(
-      tr("Nullstill appdata?", "Reset app data?"),
-      personalCloudEnabled
+      workspace.kind === "household"
+        ? tr("Nullstill delt familiebudsjett?", "Reset shared family budget?")
+        : tr("Nullstill appdata?", "Reset app data?"),
+      workspace.kind === "household"
         ? tr(
-            "Dette sletter alle registrerte data i Overs (både lokalt og i Min sky) og starter førstegangsoppsettet på nytt.",
-            "This deletes all recorded data in Overs (both locally and in My Cloud) and restarts onboarding.",
+            `Dette sletter alle registrerte data i «${workspace.name}» for alle medlemmer i familien.`,
+            `This deletes all recorded data in “${workspace.name}” for everyone in the family.`,
           )
-        : tr(
-            "Dette sletter alle registrerte data i Overs på denne enheten og starter førstegangsoppsettet på nytt.",
-            "This deletes all recorded data in Overs on this device and restarts onboarding.",
-          ),
+        : personalCloudEnabled
+          ? tr(
+              "Dette sletter alle registrerte data i Overs (både lokalt og i Min sky) og starter førstegangsoppsettet på nytt.",
+              "This deletes all recorded data in Overs (both locally and in My Cloud) and restarts onboarding.",
+            )
+          : tr(
+              "Dette sletter alle registrerte data i Overs på denne enheten og starter førstegangsoppsettet på nytt.",
+              "This deletes all recorded data in Overs on this device and restarts onboarding.",
+            ),
       [
         { text: tr("Avbryt", "Cancel"), style: "cancel" },
         {
@@ -301,7 +377,11 @@ export default function App() {
   }, [form, editId, duplicateDraft, data]);
 
   const snapshot = (label: string) =>
-    setUndo({ data: JSON.parse(JSON.stringify(data)), label });
+    setUndo({
+      data: JSON.parse(JSON.stringify(data)),
+      label,
+      workspaceKey: activeWorkspaceKey,
+    });
 
   const remove = (
     kind: "insurance" | "subscription" | "goal",
@@ -531,6 +611,19 @@ export default function App() {
         <View style={S.page}>
           <Header
             title={tab}
+            annual={annualView}
+            togglePeriod={togglePeriod}
+            people={data.people}
+            personFilter={activePersonFilter}
+            onChangePersonFilter={setActivePersonFilter}
+            activeWorkspace={workspace}
+            households={households}
+            switchingWorkspace={switchingWorkspace}
+            onSelectWorkspace={switchWorkspace}
+            onManageFamily={() => {
+              setMenuInitialSection("family");
+              setAboutOpen(true);
+            }}
             onOpenAbout={() => {
               setMenuInitialSection("menu");
               setAboutOpen(true);
@@ -561,9 +654,9 @@ export default function App() {
             {tab === "Oversikt" && (
               <OverviewScreen
                 annual={annualView}
-                togglePeriod={togglePeriod}
                 monthKey={activeMonthKey}
                 onChangeMonth={setActiveMonthKey}
+                personFilter={activePersonFilter}
                 data={data}
                 setData={setData}
                 budget={budget}
@@ -584,6 +677,7 @@ export default function App() {
                 togglePeriod={togglePeriod}
                 monthKey={activeMonthKey}
                 onChangeMonth={setActiveMonthKey}
+                personFilter={activePersonFilter}
                 data={data}
                 budget={budget}
                 addIncome={() => openAdd("income")}
@@ -601,7 +695,8 @@ export default function App() {
             {tab === "Forsikringer" && (
               <InsuranceScreen
                 annual={annualView}
-                togglePeriod={togglePeriod}
+                personFilter={activePersonFilter}
+                onResetPersonFilter={() => setActivePersonFilter("all")}
                 items={data.insurance}
                 people={data.people}
                 add={() => openAdd("insurance")}
@@ -612,7 +707,8 @@ export default function App() {
             {tab === "Sparing" && (
               <SavingsScreen
                 annual={annualView}
-                togglePeriod={togglePeriod}
+                personFilter={activePersonFilter}
+                onResetPersonFilter={() => setActivePersonFilter("all")}
                 goals={data.goals}
                 people={data.people}
                 add={() => openAdd("goal")}
@@ -640,7 +736,8 @@ export default function App() {
             {tab === "Abonnement" && (
               <SubscriptionsScreen
                 annual={annualView}
-                togglePeriod={togglePeriod}
+                personFilter={activePersonFilter}
+                onResetPersonFilter={() => setActivePersonFilter("all")}
                 items={data.subscriptions}
                 people={data.people}
                 add={() => openAdd("subscription")}
@@ -658,12 +755,18 @@ export default function App() {
             status={cloudSyncStatus}
             enabled={personalCloudEnabled}
             signedIn={!!session}
+            activeWorkspace={workspace}
             lastSyncAt={lastCloudSyncAt}
             syncing={refreshing}
             onSync={pullToRefresh}
             openAccount={() => {
               setCloudStatusOpen(false);
               setMenuInitialSection("account");
+              setAboutOpen(true);
+            }}
+            openFamily={() => {
+              setCloudStatusOpen(false);
+              setMenuInitialSection("family");
               setAboutOpen(true);
             }}
           />
@@ -682,6 +785,16 @@ export default function App() {
             onSessionChange={setSession}
             authReady={authReady}
             localData={data}
+            activeWorkspace={workspace}
+            households={households}
+            switchingWorkspace={switchingWorkspace}
+            onRefreshHouseholds={refreshHouseholds}
+            onSwitchWorkspace={switchWorkspace}
+            onCreateFamily={createAndActivateHousehold}
+            onJoinFamily={joinAndActivateHousehold}
+            onRenameFamily={renameFamily}
+            onLeaveFamily={leaveFamily}
+            onDeleteFamily={deleteFamily}
             personalCloudEnabled={personalCloudEnabled}
             cloudSyncStatus={cloudSyncStatus}
             onEnablePersonalCloud={activatePersonalCloud}
@@ -702,7 +815,7 @@ export default function App() {
             annual={annualView}
             togglePeriod={togglePeriod}
             onOpenPeople={() => {
-              setMenuInitialSection("people");
+              setMenuInitialSection("family");
               setAboutOpen(true);
             }}
           />
@@ -737,7 +850,7 @@ export default function App() {
               <Text style={S.undoText}>{undo.label}</Text>
               <Pressable
                 onPress={() => {
-                  setData(undo.data);
+                  setDataForWorkspace(undo.workspaceKey, undo.data);
                   setUndo(null);
                 }}
                 style={S.undoButton}

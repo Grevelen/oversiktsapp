@@ -42,6 +42,10 @@ export type SortMode =
 
 export type PersonFilter = "all" | "shared" | string;
 
+export type ActiveWorkspace =
+  | { kind: "personal" }
+  | { kind: "household"; householdId: string; name: string };
+
 export type CloudSyncStatus =
   | "off"
   | "loading"
@@ -156,6 +160,8 @@ export type BudgetRow = BudgetItem & {
   source: "income" | "manual" | "insurance" | "subscription" | "saving";
   sourceId?: string;
   isOneTime?: boolean;
+  /** Effective percentage (0..100) applied under the active PersonFilter; defaults to 100. */
+  filterShare?: number;
 };
 
 export type BudgetPeriodTotals = {

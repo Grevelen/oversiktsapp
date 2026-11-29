@@ -21,6 +21,7 @@ import Constants from "expo-constants";
 import { Ionicons } from "@expo/vector-icons";
 import type { Session } from "@supabase/supabase-js";
 import type {
+  ActiveWorkspace,
   AppData,
   AppLocale,
   CloudSyncStatus,
@@ -28,7 +29,7 @@ import type {
   Icon,
   Person,
 } from "../domain/types";
-import { seed } from "../domain/migrations";
+import type { FamilyWorkspaceSummary } from "../hooks/useCloudSync";
 import {
   CURRENCY_OPTIONS,
   countText,
@@ -61,18 +62,10 @@ import {
   verifyEmailOtp,
 } from "../services/authService";
 import {
-  acceptGroupInviteCode,
   createGroupInviteCode,
-  createHousehold,
-  deleteGroup,
   getGroupMembers,
-  getMyHouseholds,
-  loadHouseholdData,
   removeGroupMember,
-  renameGroup,
-  saveHouseholdData,
   type GroupMember,
-  type HouseholdMembership,
 } from "../services/householdService";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
@@ -82,8 +75,7 @@ const GOOGLE_G_LOGO = require("../../assets/images/google-g.png");
 export type MoreMenuSection =
   | "menu"
   | "account"
-  | "people"
-  | "groups"
+  | "family"
   | "preferences"
   | "privacy"
   | "about";
@@ -111,6 +103,16 @@ export function MoreMenuModal({
   onSessionChange,
   authReady,
   localData,
+  activeWorkspace,
+  households,
+  switchingWorkspace,
+  onRefreshHouseholds,
+  onSwitchWorkspace,
+  onCreateFamily,
+  onJoinFamily,
+  onRenameFamily,
+  onLeaveFamily,
+  onDeleteFamily,
   personalCloudEnabled,
   cloudSyncStatus,
   onEnablePersonalCloud,
@@ -131,6 +133,19 @@ export function MoreMenuModal({
   onSessionChange: (next: Session | null) => void;
   authReady: boolean;
   localData: AppData;
+  activeWorkspace: ActiveWorkspace;
+  households: FamilyWorkspaceSummary[];
+  switchingWorkspace: boolean;
+  onRefreshHouseholds: () => Promise<FamilyWorkspaceSummary[]>;
+  onSwitchWorkspace: (next: ActiveWorkspace) => Promise<void>;
+  onCreateFamily: (
+    name: string,
+    seedMode: "current" | "empty",
+  ) => Promise<string>;
+  onJoinFamily: (code: string) => Promise<{ householdId: string; name: string }>;
+  onRenameFamily: (householdId: string, nextName: string) => Promise<void>;
+  onLeaveFamily: (householdId: string) => Promise<void>;
+  onDeleteFamily: (householdId: string) => Promise<void>;
   personalCloudEnabled: boolean;
   cloudSyncStatus: CloudSyncStatus;
   onEnablePersonalCloud: () => Promise<void>;
@@ -166,10 +181,15 @@ export function MoreMenuModal({
   const [profileNameInput, setProfileNameInput] = useState("");
   const [householdBusy, setHouseholdBusy] = useState(false);
   const [householdName, setHouseholdName] = useState("");
-  const [households, setHouseholds] = useState<HouseholdMembership[]>([]);
   const [householdError, setHouseholdError] = useState("");
   const [syncMessage, setSyncMessage] = useState("");
+  const [membersHouseholdId, setMembersHouseholdId] = useState<string | null>(
+    null,
+  );
   const [groupMembers, setGroupMembers] = useState<GroupMember[]>([]);
+  const [inviteHouseholdId, setInviteHouseholdId] = useState<string | null>(
+    null,
+  );
   const [inviteCode, setInviteCode] = useState("");
   const [promptState, setPromptState] = useState<TextPromptState>(null);
   const [promptValue, setPromptValue] = useState("");
@@ -246,37 +266,33 @@ export function MoreMenuModal({
 
   const sessionUserId = session?.user.id ?? null;
 
-  const refreshHouseholds = useCallback(async () => {
-    if (!sessionUserId) {
-      setHouseholds([]);
-      return;
-    }
-    setHouseholdBusy(true);
+  const refreshHouseholdsList = useCallback(async () => {
+    if (!sessionUserId) return;
     setHouseholdError("");
     try {
-      const result = await getMyHouseholds();
-      setHouseholds(Array.isArray(result) ? result : []);
+      await onRefreshHouseholds();
     } catch (error) {
       setHouseholdError(
-        error instanceof Error ? error.message : "Kunne ikke hente gruppen.",
+        error instanceof Error
+          ? error.message
+          : tr("Kunne ikke hente familier.", "Could not load families."),
       );
-    } finally {
-      setHouseholdBusy(false);
     }
-  }, [sessionUserId]);
+  }, [sessionUserId, onRefreshHouseholds, tr]);
 
   useEffect(() => {
     if (visible && sessionUserId) {
-      void refreshHouseholds();
+      void refreshHouseholdsList();
     }
     if (!sessionUserId) {
-      setHouseholds([]);
       setHouseholdName("");
+      setMembersHouseholdId(null);
       setGroupMembers([]);
+      setInviteHouseholdId(null);
       setInviteCode("");
       setSyncMessage("");
     }
-  }, [visible, sessionUserId, refreshHouseholds]);
+  }, [visible, sessionUserId, refreshHouseholdsList]);
 
   const logOut = async () => {
     setAuthBusy(true);
@@ -411,10 +427,14 @@ export function MoreMenuModal({
     setHouseholdBusy(true);
     setHouseholdError("");
     try {
-      setInviteCode(await createGroupInviteCode(householdId));
+      const code = await createGroupInviteCode(householdId);
+      setInviteHouseholdId(householdId);
+      setInviteCode(code);
     } catch (error) {
       setHouseholdError(
-        error instanceof Error ? error.message : "Kunne ikke lage gruppekode.",
+        error instanceof Error
+          ? error.message
+          : tr("Kunne ikke lage invitasjonskode.", "Could not create invite code."),
       );
     } finally {
       setHouseholdBusy(false);
@@ -422,14 +442,42 @@ export function MoreMenuModal({
   };
 
   const refreshGroupMembers = async (householdId: string) => {
+    setHouseholdError("");
     try {
+      setMembersHouseholdId(householdId);
       setGroupMembers(await getGroupMembers(householdId));
     } catch (error) {
       setHouseholdError(
         error instanceof Error
           ? error.message
-          : "Kunne ikke hente gruppemedlemmer.",
+          : tr("Kunne ikke hente medlemmer.", "Could not load members."),
       );
+    }
+  };
+
+  const handleSwitchWorkspace = async (next: ActiveWorkspace) => {
+    if (switchingWorkspace || householdBusy) return;
+    setHouseholdBusy(true);
+    setHouseholdError("");
+    setSyncMessage("");
+    try {
+      await onSwitchWorkspace(next);
+      setSyncMessage(
+        next.kind === "personal"
+          ? tr("Byttet til ditt private budsjett.", "Switched to your personal budget.")
+          : tr(
+              `Åpnet «${next.name}». Endringer synkroniseres automatisk.`,
+              `Opened “${next.name}”. Changes sync automatically.`,
+            ),
+      );
+    } catch (error) {
+      setHouseholdError(
+        error instanceof Error
+          ? error.message
+          : tr("Kunne ikke bytte budsjett.", "Could not switch budget."),
+      );
+    } finally {
+      setHouseholdBusy(false);
     }
   };
 
@@ -456,13 +504,12 @@ export function MoreMenuModal({
       setHouseholdBusy(true);
       setHouseholdError("");
       try {
-        await renameGroup(promptState.householdId, name);
-        await refreshHouseholds();
+        await onRenameFamily(promptState.householdId, name);
       } catch (error) {
         setHouseholdError(
           error instanceof Error
             ? error.message
-            : "Gruppenavnet kunne ikke endres.",
+            : tr("Navnet kunne ikke endres.", "Could not rename family."),
         );
       } finally {
         setHouseholdBusy(false);
@@ -472,30 +519,86 @@ export function MoreMenuModal({
 
     const code = promptValue.replace(/\D/g, "").slice(0, 8);
     if (code.length !== 8) {
-      setHouseholdError("Gruppekoden må bestå av 8 sifre.");
+      setHouseholdError(
+        tr(
+          "Invitasjonskoden må bestå av 8 sifre.",
+          "The invite code must be 8 digits.",
+        ),
+      );
       setPromptState(null);
       return;
     }
     setPromptState(null);
     Alert.alert(
-      "Bli med i gruppe?",
-      "Hvis koden er gyldig får du tilgang til gruppens delte økonomidata og kan redigere dem.",
+      tr("Bli med i økonomisk familie?", "Join financial family?"),
+      tr(
+        "Hvis koden er gyldig får du tilgang til familiens budsjetter per person. Ditt eget private budsjett beholdes trygt separat.",
+        "If the code is valid, you will get access to the family's budgets per person. Your personal budget stays safely separate.",
+      ),
       [
-        { text: "Avbryt", style: "cancel" },
+        { text: tr("Avbryt", "Cancel"), style: "cancel" },
         {
-          text: "Bli med",
+          text: tr("Bli med", "Join"),
           onPress: async () => {
             setHouseholdBusy(true);
             setHouseholdError("");
+            setSyncMessage("");
             try {
-              await acceptGroupInviteCode(code);
-              await refreshHouseholds();
-              Alert.alert("Du er med", "Du har nå tilgang til gruppen.");
+              const joined = await onJoinFamily(code);
+              setSyncMessage(
+                tr(
+                  `Du er nå med i «${joined.name}» og ser familiens budsjetter.`,
+                  `You joined “${joined.name}” and are now viewing the family's budgets.`,
+                ),
+              );
             } catch (error) {
               setHouseholdError(
                 error instanceof Error
                   ? error.message
-                  : "Gruppekoden er ugyldig eller utløpt.",
+                  : tr(
+                      "Invitasjonskoden er ugyldig eller utløpt.",
+                      "The invite code is invalid or expired.",
+                    ),
+              );
+            } finally {
+              setHouseholdBusy(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const confirmLeaveFamily = (householdId: string, name: string) => {
+    Alert.alert(
+      tr("Forlat økonomisk familie?", "Leave financial family?"),
+      tr(
+        `Du mister tilgangen til «${name}» og byttes tilbake til ditt private budsjett.`,
+        `You will lose access to “${name}” and return to your personal budget.`,
+      ),
+      [
+        { text: tr("Avbryt", "Cancel"), style: "cancel" },
+        {
+          text: tr("Forlat", "Leave"),
+          style: "destructive",
+          onPress: async () => {
+            setHouseholdBusy(true);
+            setHouseholdError("");
+            try {
+              await onLeaveFamily(householdId);
+              if (membersHouseholdId === householdId) {
+                setMembersHouseholdId(null);
+                setGroupMembers([]);
+              }
+              if (inviteHouseholdId === householdId) {
+                setInviteHouseholdId(null);
+                setInviteCode("");
+              }
+            } catch (error) {
+              setHouseholdError(
+                error instanceof Error
+                  ? error.message
+                  : tr("Kunne ikke forlate familien.", "Could not leave family."),
               );
             } finally {
               setHouseholdBusy(false);
@@ -508,25 +611,34 @@ export function MoreMenuModal({
 
   const confirmDeleteGroup = (householdId: string, name: string) => {
     Alert.alert(
-      "Slett gruppe?",
-      `Gruppen «${name}» og alle skylagrede gruppedata blir permanent slettet. Lokale appdata slettes ikke.`,
+      tr("Slett økonomisk familie?", "Delete financial family?"),
+      tr(
+        `«${name}» og alle delte skydata for denne familien blir permanent slettet. Ditt private budsjett slettes ikke.`,
+        `“${name}” and all shared cloud data for this family will be permanently deleted. Your personal budget is not affected.`,
+      ),
       [
-        { text: "Avbryt", style: "cancel" },
+        { text: tr("Avbryt", "Cancel"), style: "cancel" },
         {
-          text: "Slett gruppe",
+          text: tr("Slett", "Delete"),
           style: "destructive",
           onPress: async () => {
             setHouseholdBusy(true);
+            setHouseholdError("");
             try {
-              await deleteGroup(householdId);
-              setGroupMembers([]);
-              setInviteCode("");
-              await refreshHouseholds();
+              await onDeleteFamily(householdId);
+              if (membersHouseholdId === householdId) {
+                setMembersHouseholdId(null);
+                setGroupMembers([]);
+              }
+              if (inviteHouseholdId === householdId) {
+                setInviteHouseholdId(null);
+                setInviteCode("");
+              }
             } catch (error) {
               setHouseholdError(
                 error instanceof Error
                   ? error.message
-                  : "Gruppen kunne ikke slettes.",
+                  : tr("Kunne ikke slette familien.", "Could not delete family."),
               );
             } finally {
               setHouseholdBusy(false);
@@ -537,74 +649,83 @@ export function MoreMenuModal({
     );
   };
 
-  const syncGroupData = async (householdId: string) => {
-    setHouseholdBusy(true);
-    setHouseholdError("");
-    setSyncMessage("");
-    try {
-      const current = await loadHouseholdData(householdId);
-      await saveHouseholdData(householdId, localData, current.revision);
-      setSyncMessage("Lokale data er lastet opp til gruppen.");
-    } catch (error) {
-      setHouseholdError(
-        error instanceof Error
-          ? error.message
-          : "Dataene kunne ikke synkroniseres.",
-      );
-    } finally {
-      setHouseholdBusy(false);
-    }
-  };
-
   const createNewHousehold = () => {
     const name = householdName.trim();
     if (!name) {
-      setHouseholdError("Skriv inn et navn på gruppen.");
+      setHouseholdError(
+        tr(
+          "Skriv inn et navn på den økonomiske familien.",
+          "Enter a name for the financial family.",
+        ),
+      );
       return;
     }
     Alert.alert(
-      "Opprett gruppe",
-      "Vil du laste opp dataene som ligger lokalt i denne appen til den nye gruppen nå?",
+      tr("Opprett økonomisk familie", "Create financial family"),
+      tr(
+        "Vil du ta med personene og postene du har nå inn i den delte familien, eller starte med tomt budsjett? Ditt private budsjett beholdes uansett separat.",
+        "Would you like to include your current people and entries in the shared family, or start with an empty budget? Your personal budget stays separate either way.",
+      ),
       [
         {
-          text: "Ikke nå",
+          text: tr("Start tomt", "Start empty"),
           onPress: async () => {
             setHouseholdBusy(true);
             setHouseholdError("");
+            setSyncMessage("");
             try {
-              await createHousehold(name, seed);
+              await onCreateFamily(name, "empty");
               setHouseholdName("");
-              await refreshHouseholds();
+              setSyncMessage(
+                tr(
+                  `«${name}» er opprettet og aktiv. Inviter medlemmer med kode.`,
+                  `“${name}” is created and active. Invite members with a code.`,
+                ),
+              );
             } catch (error) {
               setHouseholdError(
                 error instanceof Error
                   ? error.message
-                  : "Gruppen kunne ikke opprettes.",
+                  : tr(
+                      "Kunne ikke opprette familien.",
+                      "Could not create family.",
+                    ),
               );
+            } finally {
               setHouseholdBusy(false);
             }
           },
         },
         {
-          text: "Last opp nå",
+          text: tr("Ta med nåværende budsjett", "Include current budget"),
           onPress: async () => {
             setHouseholdBusy(true);
             setHouseholdError("");
+            setSyncMessage("");
             try {
-              await createHousehold(name, localData);
+              await onCreateFamily(name, "current");
               setHouseholdName("");
-              await refreshHouseholds();
+              setSyncMessage(
+                tr(
+                  `«${name}» er opprettet med budsjettet ditt. Inviter medlemmer for felles tilgang.`,
+                  `“${name}” is created with your budget. Invite members for shared access.`,
+                ),
+              );
             } catch (error) {
               setHouseholdError(
                 error instanceof Error
                   ? error.message
-                  : "Gruppen kunne ikke opprettes.",
+                  : tr(
+                      "Kunne ikke opprette familien.",
+                      "Could not create family.",
+                    ),
               );
+            } finally {
               setHouseholdBusy(false);
             }
           },
         },
-        { text: "Avbryt", style: "cancel" },
+        { text: tr("Avbryt", "Cancel"), style: "cancel" },
       ],
     );
   };
@@ -774,24 +895,46 @@ export function MoreMenuModal({
     ]);
   };
 
-  const firstGroupName = (() => {
-    if (!households.length) return "";
-    const first = households[0];
-    const h = Array.isArray(first.households)
-      ? first.households[0]
-      : first.households;
-    return h?.name || "";
-  })();
+  const firstGroupName = households[0]?.name || "";
 
   const sectionTitle: Record<MoreMenuSection, string> = {
     menu: "Overs",
     account: tr("Konto og sky", "Account & cloud"),
-    people: tr("Personer", "People"),
-    groups: tr("Grupper og deling", "Groups & sharing"),
+    family: tr("Økonomisk familie", "Financial family"),
     preferences: tr("Språk og valuta", "Language & currency"),
     privacy: tr("Data og personvern", "Data & privacy"),
     about: tr("Om Overs", "About Overs"),
   };
+
+  const familySubtitle = (() => {
+    const peopleCountText = localData.people.length
+      ? countText(
+          localData.people.length,
+          tr("person", "person"),
+          tr("personer", "people"),
+        )
+      : "";
+    if (activeWorkspace.kind === "household") {
+      return peopleCountText
+        ? `${activeWorkspace.name} • ${peopleCountText}`
+        : `${activeWorkspace.name} • ${tr("Delt budsjett aktivt", "Shared budget active")}`;
+    }
+    if (peopleCountText && firstGroupName) {
+      return `${peopleCountText} • ${firstGroupName}`;
+    }
+    if (peopleCountText) {
+      return countText(
+        localData.people.length,
+        tr("person i budsjettet", "person in budget"),
+        tr("personer i budsjettet", "people in budget"),
+      );
+    }
+    if (firstGroupName) return firstGroupName;
+    return tr(
+      "Personer, egne budsjetter og deling med familie",
+      "People, individual budgets, and family sharing",
+    );
+  })();
 
   const currencyMeta = getCurrencyMeta(currency);
   const menuRows: {
@@ -805,37 +948,23 @@ export function MoreMenuModal({
       icon: "person-circle-outline",
       title: tr("Konto og sky", "Account & cloud"),
       subtitle: session
-        ? `${userDisplayName} • ${personalCloudEnabled ? tr("Min sky aktiv", "My Cloud active") : tr("Kobler til", "Connecting")}`
+        ? `${userDisplayName} • ${
+            activeWorkspace.kind === "household"
+              ? activeWorkspace.name
+              : personalCloudEnabled
+                ? tr("Min sky aktiv", "My Cloud active")
+                : tr("Kobler til", "Connecting")
+          }`
         : tr(
             "Logg inn med Apple, Google eller e-post",
             "Sign in with Apple, Google, or email",
           ),
     },
     {
-      id: "people",
+      id: "family",
       icon: "people-outline",
-      title: tr("Personer", "People"),
-      subtitle: localData.people.length
-        ? countText(
-            localData.people.length,
-            tr("person for budsjettfordeling", "person for budget splits"),
-            tr("personer for budsjettfordeling", "people for budget splits"),
-          )
-        : tr(
-            "Fordel poster mellom personer i budsjettet",
-            "Split budget items across people",
-          ),
-    },
-    {
-      id: "groups",
-      icon: "share-social-outline",
-      title: tr("Grupper og deling", "Groups & sharing"),
-      subtitle:
-        firstGroupName ||
-        tr(
-          "Del sikkerhetskopi med partner eller familie",
-          "Share backup with partner or family",
-        ),
+      title: tr("Økonomisk familie", "Financial family"),
+      subtitle: familySubtitle,
     },
     {
       id: "preferences",
@@ -1162,10 +1291,21 @@ export function MoreMenuModal({
 
                     <View style={S.cloudCard}>
                       <View style={S.cloudCardCopy}>
-                        <Text style={S.aboutTitle}>Min sky</Text>
+                        <Text style={S.aboutTitle}>
+                          {activeWorkspace.kind === "household"
+                            ? activeWorkspace.name
+                            : tr("Min sky", "My Cloud")}
+                        </Text>
                         <Text style={S.aboutText}>
-                          Private data synkroniseres automatisk på enheter der
-                          du er logget inn med samme Overs-konto.
+                          {activeWorkspace.kind === "household"
+                            ? tr(
+                                "Du er aktiv i en delt økonomisk familie. Endringer synkroniseres automatisk med alle medlemmer i familien.",
+                                "You are active in a shared financial family. Changes sync automatically with all family members.",
+                              )
+                            : tr(
+                                "Private data synkroniseres automatisk på enheter der du er logget inn med samme Overs-konto.",
+                                "Personal data syncs automatically across devices where you are signed in with the same Overs account.",
+                              )}
                         </Text>
                       </View>
                       {personalCloudEnabled ? (
@@ -1512,15 +1652,98 @@ export function MoreMenuModal({
               </View>
             ) : null}
 
-            {section === "people" ? (
+            {section === "family" ? (
               <>
+                {session && households.length > 0 ? (
+                  <View style={S.aboutSection}>
+                    <Text style={S.aboutTitle}>
+                      {tr("Aktivt budsjett", "Active budget")}
+                    </Text>
+                    <Text style={S.aboutText}>
+                      {tr(
+                        "Bytt mellom ditt private budsjett og delt økonomisk familie. Alle i en delt familie ser og redigerer budsjettene per person i sanntid.",
+                        "Switch between your personal budget and a shared financial family. Everyone in a shared family views and edits all per-person budgets in real time.",
+                      )}
+                    </Text>
+                    <View style={S.settingsChipRow}>
+                      <Pressable
+                        onPress={() =>
+                          void handleSwitchWorkspace({ kind: "personal" })
+                        }
+                        disabled={switchingWorkspace || householdBusy}
+                        accessibilityRole="button"
+                        accessibilityState={{
+                          selected: activeWorkspace.kind === "personal",
+                        }}
+                        style={({ pressed }) => [
+                          S.settingsChip,
+                          activeWorkspace.kind === "personal" &&
+                            S.settingsChipOn,
+                          pressed && S.pressedSubtle,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            S.settingsChipText,
+                            activeWorkspace.kind === "personal" &&
+                              S.settingsChipTextOn,
+                          ]}
+                        >
+                          {tr("Privat", "Personal")}
+                        </Text>
+                      </Pressable>
+                      {households.map((h) => {
+                        const active =
+                          activeWorkspace.kind === "household" &&
+                          activeWorkspace.householdId === h.id;
+                        return (
+                          <Pressable
+                            key={h.id}
+                            onPress={() =>
+                              void handleSwitchWorkspace({
+                                kind: "household",
+                                householdId: h.id,
+                                name: h.name,
+                              })
+                            }
+                            disabled={switchingWorkspace || householdBusy}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            style={({ pressed }) => [
+                              S.settingsChip,
+                              active && S.settingsChipOn,
+                              pressed && S.pressedSubtle,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                S.settingsChipText,
+                                active && S.settingsChipTextOn,
+                              ]}
+                            >
+                              {h.name}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ) : null}
+
                 <View style={S.aboutSection}>
                   <Text style={S.aboutTitle}>
-                    {editingPersonId ? "Rediger person" : "Legg til person"}
+                    {editingPersonId
+                      ? tr("Rediger person", "Edit person")
+                      : tr(
+                          "Personer i økonomisk familie",
+                          "People in financial family",
+                        )}
                   </Text>
                   <Text style={S.aboutText}>
-                    Legg til personer i husholdningen (f.eks. deg selv, partner
-                    eller barn) for å knytte og fordele poster per person.
+                    {tr(
+                      "Legg til samboer, barn eller andre du har en økonomisk forbindelse med. Alle poster markert som Felles vises i hvert enkelt budsjett.",
+                      "Add a partner, children, or anyone you share finances with. All items marked as Shared appear in every individual budget.",
+                    )}
                   </Text>
                   <TextInput
                     ref={personInputRef}
@@ -1532,7 +1755,10 @@ export function MoreMenuModal({
                     onFocus={onInputFocus}
                     returnKeyType="done"
                     onSubmitEditing={savePerson}
-                    placeholder="Navn (f.eks. Ola eller Kari)"
+                    placeholder={tr(
+                      "Navn (f.eks. Henrik, Sara eller Marie)",
+                      "Name (e.g. Alex, Sara, or Emma)",
+                    )}
                     autoCapitalize="words"
                     style={[S.input, { marginTop: 10, marginBottom: 4 }]}
                   />
@@ -1542,7 +1768,10 @@ export function MoreMenuModal({
                         key={color}
                         onPress={() => setPersonColor(color)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Velg farge ${color}`}
+                        accessibilityLabel={tr(
+                          `Velg farge ${color}`,
+                          `Choose color ${color}`,
+                        )}
                         style={[
                           S.personColorSwatch,
                           { backgroundColor: color },
@@ -1572,7 +1801,9 @@ export function MoreMenuModal({
                         }}
                         style={[S.skipConfirmSecondary, { flex: 1 }]}
                       >
-                        <Text style={S.skipConfirmSecondaryText}>Avbryt</Text>
+                        <Text style={S.skipConfirmSecondaryText}>
+                          {tr("Avbryt", "Cancel")}
+                        </Text>
                       </Pressable>
                     ) : null}
                     <Pressable
@@ -1581,386 +1812,576 @@ export function MoreMenuModal({
                       style={[S.primary, { flex: 1, marginTop: 0 }]}
                     >
                       <Text style={S.primaryText}>
-                        {editingPersonId ? "Lagre endring" : "Legg til person"}
+                        {editingPersonId
+                          ? tr("Lagre endring", "Save change")
+                          : tr("Legg til person", "Add person")}
                       </Text>
                     </Pressable>
                   </View>
+
+                  {localData.people.length === 0 ? (
+                    <Text style={[S.aboutText, { marginTop: 12 }]}>
+                      {tr(
+                        "Ingen personer er lagt til ennå. Alle poster regnes som Felles frem til du knytter dem til én eller flere personer.",
+                        "No people added yet. All items count as Shared until you assign them to one or more people.",
+                      )}
+                    </Text>
+                  ) : (
+                    <View style={{ marginTop: 12 }}>
+                      {localData.people.map((person) => {
+                        const itemCount = countItemsForPerson(
+                          localData,
+                          person.id,
+                        );
+                        return (
+                          <View key={person.id} style={S.personListCard}>
+                            <View
+                              style={[
+                                S.personAvatarDot,
+                                { backgroundColor: person.color },
+                              ]}
+                            >
+                              <Text style={S.personAvatarInitial}>
+                                {person.name
+                                  .slice(0, 1)
+                                  .toLocaleUpperCase("nb-NO")}
+                              </Text>
+                            </View>
+                            <View style={S.flex}>
+                              <Text style={S.cardTitle}>{person.name}</Text>
+                              <Text style={S.cardSub}>
+                                {countText(
+                                  itemCount,
+                                  tr("tilknyttet post", "assigned item"),
+                                  tr("tilknyttede poster", "assigned items"),
+                                )}
+                              </Text>
+                            </View>
+                            <Pressable
+                              onPress={() => {
+                                setEditingPersonId(person.id);
+                                setPersonName(person.name);
+                                setPersonColor(person.color);
+                                setPersonError("");
+                                scrollRef.current?.scrollTo({
+                                  y: 0,
+                                  animated: true,
+                                });
+                                setTimeout(() => {
+                                  personInputRef.current?.focus();
+                                }, 100);
+                              }}
+                              accessibilityRole="button"
+                              accessibilityLabel={tr(
+                                `Rediger ${person.name}`,
+                                `Edit ${person.name}`,
+                              )}
+                              style={S.editMini}
+                            >
+                              <Ionicons
+                                name="pencil-outline"
+                                size={17}
+                                color={C.green}
+                              />
+                            </Pressable>
+                            <Pressable
+                              onPress={() => confirmDeletePerson(person)}
+                              accessibilityRole="button"
+                              accessibilityLabel={tr(
+                                `Fjern ${person.name}`,
+                                `Remove ${person.name}`,
+                              )}
+                              style={S.insDeleteAction}
+                            >
+                              <Ionicons
+                                name="trash-outline"
+                                size={17}
+                                color={C.red}
+                              />
+                            </Pressable>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
                 </View>
 
                 <View style={S.aboutSection}>
-                  <Text style={S.aboutTitle}>Personer i husholdningen</Text>
-                  {localData.people.length === 0 ? (
-                    <Text style={S.aboutText}>
-                      Ingen personer er lagt til ennå. Alle poster regnes som
-                      Felles frem til du knytter dem til én eller flere
-                      personer.
-                    </Text>
+                  <Text style={S.aboutTitle}>
+                    {tr("Deling og synkronisering", "Sharing & live sync")}
+                  </Text>
+                  {!session ? (
+                    <>
+                      <Text style={S.aboutText}>
+                        {tr(
+                          "Logg inn under «Konto og sky» for å invitere partner eller familie. Da får alle tilgang til alle budsjettene per person på sine egne enheter.",
+                          "Sign in under “Account & cloud” to invite your partner or family so everyone gets live access to all budgets per person.",
+                        )}
+                      </Text>
+                      <Pressable
+                        onPress={() => navigateSection("account")}
+                        style={[S.primary, { marginTop: 12 }]}
+                      >
+                        <Text style={S.primaryText}>
+                          {tr("Gå til Konto og sky", "Go to Account & cloud")}
+                        </Text>
+                      </Pressable>
+                    </>
                   ) : (
-                    localData.people.map((person) => {
-                      const itemCount = countItemsForPerson(
-                        localData,
-                        person.id,
-                      );
-                      return (
-                        <View key={person.id} style={S.personListCard}>
-                          <View
-                            style={[
-                              S.personAvatarDot,
-                              { backgroundColor: person.color },
-                            ]}
-                          >
-                            <Text style={S.personAvatarInitial}>
-                              {person.name.slice(0, 1).toLocaleUpperCase("nb-NO")}
-                            </Text>
-                          </View>
-                          <View style={S.flex}>
-                            <Text style={S.cardTitle}>{person.name}</Text>
-                            <Text style={S.cardSub}>
-                              {countText(itemCount, "tilknyttet post", "tilknyttede poster")}
-                            </Text>
-                          </View>
-                          <Pressable
-                            onPress={() => {
-                              setEditingPersonId(person.id);
-                              setPersonName(person.name);
-                              setPersonColor(person.color);
-                              setPersonError("");
-                              scrollRef.current?.scrollTo({
-                                y: 0,
-                                animated: true,
-                              });
-                              setTimeout(() => {
-                                personInputRef.current?.focus();
-                              }, 100);
-                            }}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Rediger ${person.name}`}
-                            style={S.editMini}
-                          >
-                            <Ionicons
-                              name="pencil-outline"
-                              size={17}
-                              color={C.green}
-                            />
-                          </Pressable>
-                          <Pressable
-                            onPress={() => confirmDeletePerson(person)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Fjern ${person.name}`}
-                            style={S.insDeleteAction}
-                          >
-                            <Ionicons
-                              name="trash-outline"
-                              size={17}
-                              color={C.red}
-                            />
-                          </Pressable>
-                        </View>
-                      );
-                    })
-                  )}
-                </View>
-              </>
-            ) : null}
-
-            {section === "groups" ? (
-              <View style={S.aboutSection}>
-                <Text style={S.aboutTitle}>Grupper og deling</Text>
-                {!session ? (
-                  <>
-                    <Text style={S.aboutText}>
-                      Logg inn under «Konto og sky» for å opprette eller bli med
-                      i en delt gruppe.
-                    </Text>
-                    <Pressable
-                      onPress={() => setSection("account")}
-                      style={[S.primary, { marginTop: 12 }]}
-                    >
-                      <Text style={S.primaryText}>Gå til Konto og sky</Text>
-                    </Pressable>
-                  </>
-                ) : (
-                  <>
-                    {households.length ? (
-                      <View style={{ marginTop: 8, gap: 6 }}>
-                        {households.map((membership, index) => {
-                          const household = Array.isArray(membership.households)
-                            ? membership.households[0]
-                            : membership.households;
-                          if (!household) return null;
-                          return (
-                            <View
-                              key={household.id || index}
-                              style={{
-                                borderWidth: 1,
-                                borderColor: C.line,
-                                borderRadius: 12,
-                                padding: 12,
-                              }}
-                            >
-                              <Text style={S.groupCardKicker}>GRUPPE</Text>
-                              <Text style={S.cardTitle}>
-                                {household.name || "Gruppe"}
-                              </Text>
-                              <Text style={S.cardSub}>
-                                {membership.role === "owner" ? "Eier" : "Medlem"}
-                              </Text>
-                              {membership.role === "owner" ? (
-                                <View style={{ marginTop: 10, gap: 8 }}>
-                                  <ScrollView
-                                    horizontal
-                                    showsHorizontalScrollIndicator={false}
-                                    contentContainerStyle={S.groupActionRow}
-                                  >
+                    <>
+                      {households.length > 0 ? (
+                        <View style={{ marginTop: 8, gap: 10 }}>
+                          {households.map((household) => {
+                            const isActive =
+                              activeWorkspace.kind === "household" &&
+                              activeWorkspace.householdId === household.id;
+                            const showInvite =
+                              inviteHouseholdId === household.id &&
+                              Boolean(inviteCode);
+                            const showMembers =
+                              membersHouseholdId === household.id &&
+                              groupMembers.length > 0;
+                            return (
+                              <View
+                                key={household.id}
+                                style={{
+                                  borderWidth: 1,
+                                  borderColor: isActive ? C.green : C.line,
+                                  backgroundColor: isActive
+                                    ? C.pale
+                                    : C.surface,
+                                  borderRadius: 14,
+                                  padding: 12,
+                                }}
+                              >
+                                <View
+                                  style={{
+                                    flexDirection: "row",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                    gap: 8,
+                                  }}
+                                >
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={S.groupCardKicker}>
+                                      {isActive
+                                        ? tr(
+                                            "AKTIV ØKONOMISK FAMILIE",
+                                            "ACTIVE FINANCIAL FAMILY",
+                                          )
+                                        : tr(
+                                            "ØKONOMISK FAMILIE",
+                                            "FINANCIAL FAMILY",
+                                          )}
+                                    </Text>
+                                    <Text style={S.cardTitle}>
+                                      {household.name}
+                                    </Text>
+                                    <Text style={S.cardSub}>
+                                      {household.role === "owner"
+                                        ? tr("Eier", "Owner")
+                                        : tr("Medlem", "Member")}
+                                    </Text>
+                                  </View>
+                                  {!isActive ? (
                                     <Pressable
                                       onPress={() =>
-                                        openRenamePrompt(
-                                          household.id,
-                                          household.name,
-                                        )
+                                        void handleSwitchWorkspace({
+                                          kind: "household",
+                                          householdId: household.id,
+                                          name: household.name,
+                                        })
                                       }
+                                      disabled={
+                                        switchingWorkspace || householdBusy
+                                      }
+                                      accessibilityRole="button"
                                       style={[
                                         S.groupActionButton,
                                         S.editButtonBorder,
                                       ]}
                                     >
                                       <Ionicons
-                                        name="pencil-outline"
+                                        name="enter-outline"
                                         size={15}
                                         color={C.green}
                                       />
                                       <Text style={S.groupActionText}>
-                                        Rediger
+                                        {tr("Åpne", "Open")}
                                       </Text>
                                     </Pressable>
-                                    <Pressable
-                                      onPress={() =>
-                                        generateGroupCode(household.id)
-                                      }
-                                      style={S.groupActionButton}
-                                    >
-                                      <Ionicons
-                                        name="person-add-outline"
-                                        size={15}
-                                        color={C.green}
-                                      />
-                                      <Text style={S.groupActionText}>
-                                        Inviter
-                                      </Text>
-                                    </Pressable>
-                                    <Pressable
-                                      onPress={() =>
-                                        refreshGroupMembers(household.id)
-                                      }
-                                      style={S.groupActionButton}
-                                    >
-                                      <Ionicons
-                                        name="people-outline"
-                                        size={15}
-                                        color={C.green}
-                                      />
-                                      <Text style={S.groupActionText}>
-                                        Medlemmer
-                                      </Text>
-                                    </Pressable>
-                                    <Pressable
-                                      onPress={() =>
-                                        confirmDeleteGroup(
-                                          household.id,
-                                          household.name,
-                                        )
-                                      }
-                                      style={[
-                                        S.groupActionButton,
-                                        S.groupActionDelete,
-                                      ]}
-                                    >
-                                      <Ionicons
-                                        name="trash-outline"
-                                        size={15}
-                                        color={C.red}
-                                      />
-                                      <Text
-                                        style={[
-                                          S.groupActionText,
-                                          S.groupActionDeleteText,
-                                        ]}
-                                      >
-                                        Slett
-                                      </Text>
-                                    </Pressable>
-                                  </ScrollView>
-                                  {inviteCode ? (
-                                    <View style={S.inviteCodeCard}>
-                                      <Text style={S.inviteCodeLabel}>
-                                        GRUPPEKODE
-                                      </Text>
-                                      <Text selectable style={S.inviteCodeValue}>
-                                        {`${inviteCode.slice(0, 4)} ${inviteCode.slice(4)}`}
-                                      </Text>
-                                      <Text style={S.aboutText}>
-                                        Engangskoden utløper etter 24 timer.
-                                      </Text>
-                                    </View>
                                   ) : null}
-                                  {groupMembers.map((member) => (
-                                    <View
-                                      key={member.user_id}
-                                      style={{
-                                        flexDirection: "row",
-                                        alignItems: "center",
-                                        justifyContent: "space-between",
-                                        paddingVertical: 5,
-                                      }}
-                                    >
-                                      <View style={{ flex: 1 }}>
-                                        <Text style={S.cardTitle}>
-                                          {member.display_name ||
-                                            member.email ||
-                                            "Medlem"}
-                                        </Text>
-                                        <Text style={S.cardSub}>
-                                          {member.role === "owner"
-                                            ? "Eier"
-                                            : "Medlem"}
-                                        </Text>
-                                      </View>
-                                      {member.role !== "owner" ? (
+                                </View>
+
+                                <View style={{ marginTop: 10, gap: 8 }}>
+                                  <ScrollView
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={S.groupActionRow}
+                                  >
+                                    {household.role === "owner" ? (
+                                      <>
                                         <Pressable
                                           onPress={() =>
-                                            Alert.alert(
-                                              "Fjern medlem?",
-                                              "Medlemmet mister tilgang til gruppens data.",
-                                              [
-                                                {
-                                                  text: "Avbryt",
-                                                  style: "cancel",
-                                                },
-                                                {
-                                                  text: "Fjern",
-                                                  style: "destructive",
-                                                  onPress: async () => {
-                                                    await removeGroupMember(
-                                                      household.id,
-                                                      member.user_id,
-                                                    );
-                                                    await refreshGroupMembers(
-                                                      household.id,
-                                                    );
-                                                  },
-                                                },
-                                              ],
+                                            void generateGroupCode(household.id)
+                                          }
+                                          disabled={householdBusy}
+                                          style={[
+                                            S.groupActionButton,
+                                            S.editButtonBorder,
+                                          ]}
+                                        >
+                                          <Ionicons
+                                            name="person-add-outline"
+                                            size={15}
+                                            color={C.green}
+                                          />
+                                          <Text style={S.groupActionText}>
+                                            {tr("Inviter", "Invite")}
+                                          </Text>
+                                        </Pressable>
+                                        <Pressable
+                                          onPress={() =>
+                                            void refreshGroupMembers(
+                                              household.id,
                                             )
                                           }
-                                          accessibilityLabel="Fjern medlem"
-                                          style={S.insDeleteAction}
+                                          style={S.groupActionButton}
+                                        >
+                                          <Ionicons
+                                            name="people-outline"
+                                            size={15}
+                                            color={C.green}
+                                          />
+                                          <Text style={S.groupActionText}>
+                                            {tr("Kontoer", "Accounts")}
+                                          </Text>
+                                        </Pressable>
+                                        <Pressable
+                                          onPress={() =>
+                                            openRenamePrompt(
+                                              household.id,
+                                              household.name,
+                                            )
+                                          }
+                                          style={S.groupActionButton}
+                                        >
+                                          <Ionicons
+                                            name="pencil-outline"
+                                            size={15}
+                                            color={C.green}
+                                          />
+                                          <Text style={S.groupActionText}>
+                                            {tr("Endre navn", "Rename")}
+                                          </Text>
+                                        </Pressable>
+                                        <Pressable
+                                          onPress={() =>
+                                            confirmDeleteGroup(
+                                              household.id,
+                                              household.name,
+                                            )
+                                          }
+                                          style={[
+                                            S.groupActionButton,
+                                            S.groupActionDelete,
+                                          ]}
                                         >
                                           <Ionicons
                                             name="trash-outline"
-                                            size={18}
+                                            size={15}
                                             color={C.red}
                                           />
+                                          <Text
+                                            style={[
+                                              S.groupActionText,
+                                              S.groupActionDeleteText,
+                                            ]}
+                                          >
+                                            {tr("Slett", "Delete")}
+                                          </Text>
                                         </Pressable>
-                                      ) : null}
-                                    </View>
-                                  ))}
-                                </View>
-                              ) : null}
-                              <Pressable
-                                onPress={() =>
-                                  Alert.alert(
-                                    "Last opp til gruppe?",
-                                    "Dette erstatter gruppens lagrede data med dataene som ligger i appen din nå.",
-                                    [
-                                      { text: "Avbryt", style: "cancel" },
-                                      {
-                                        text: "Last opp",
-                                        onPress: () =>
-                                          void syncGroupData(household.id),
-                                      },
-                                    ],
-                                  )
-                                }
-                                disabled={householdBusy}
-                                style={[S.groupSyncButton, { marginTop: 9 }]}
-                              >
-                                <Ionicons
-                                  name="cloud-upload-outline"
-                                  size={15}
-                                  color={C.green}
-                                />
-                                <Text style={S.groupActionText}>
-                                  Last opp til gruppe
-                                </Text>
-                              </Pressable>
-                            </View>
-                          );
-                        })}
-                      </View>
-                    ) : (
-                      <View style={{ marginTop: 8 }}>
-                        <Text style={S.aboutText}>
-                          Gruppen blir grunnlaget for sikker deling med personer
-                          du inviterer.
-                        </Text>
-                        <TextInput
-                          value={householdName}
-                          onChangeText={setHouseholdName}
-                          onFocus={onInputFocus}
-                          returnKeyType="done"
-                          onSubmitEditing={createNewHousehold}
-                          placeholder="F.eks. Familien Olsen"
-                          style={[S.input, { marginTop: 10 }]}
-                          autoCapitalize="words"
-                        />
-                        <Pressable
-                          onPress={createNewHousehold}
-                          disabled={householdBusy}
-                          accessibilityRole="button"
-                          style={[S.primary, { marginTop: 4 }]}
-                        >
-                          <Text style={S.primaryText}>
-                            {householdBusy ? "Oppretter …" : "Opprett gruppe"}
-                          </Text>
-                        </Pressable>
-                      </View>
-                    )}
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Pressable
+                                          onPress={() =>
+                                            void refreshGroupMembers(
+                                              household.id,
+                                            )
+                                          }
+                                          style={S.groupActionButton}
+                                        >
+                                          <Ionicons
+                                            name="people-outline"
+                                            size={15}
+                                            color={C.green}
+                                          />
+                                          <Text style={S.groupActionText}>
+                                            {tr("Kontoer", "Accounts")}
+                                          </Text>
+                                        </Pressable>
+                                        <Pressable
+                                          onPress={() =>
+                                            confirmLeaveFamily(
+                                              household.id,
+                                              household.name,
+                                            )
+                                          }
+                                          style={[
+                                            S.groupActionButton,
+                                            S.groupActionDelete,
+                                          ]}
+                                        >
+                                          <Ionicons
+                                            name="exit-outline"
+                                            size={15}
+                                            color={C.red}
+                                          />
+                                          <Text
+                                            style={[
+                                              S.groupActionText,
+                                              S.groupActionDeleteText,
+                                            ]}
+                                          >
+                                            {tr("Forlat", "Leave")}
+                                          </Text>
+                                        </Pressable>
+                                      </>
+                                    )}
+                                  </ScrollView>
 
-                    <Pressable
-                      onPress={openJoinPrompt}
-                      style={S.joinGroupCompactButton}
-                    >
-                      <Ionicons
-                        name="keypad-outline"
-                        size={17}
-                        color={C.green}
-                      />
-                      <Text style={S.reviewedButtonText}>
-                        Bli med i en gruppe
-                      </Text>
-                      <Ionicons
-                        name="chevron-forward"
-                        size={16}
-                        color={C.green}
-                      />
-                    </Pressable>
-                    {syncMessage ? (
-                      <Text
-                        style={{ color: C.green, fontSize: 12, marginTop: 8 }}
+                                  {showInvite ? (
+                                    <View style={S.inviteCodeCard}>
+                                      <Text style={S.inviteCodeLabel}>
+                                        {tr(
+                                          "INVITASJONSKODE",
+                                          "INVITE CODE",
+                                        )}
+                                      </Text>
+                                      <Text
+                                        selectable
+                                        style={S.inviteCodeValue}
+                                      >
+                                        {`${inviteCode.slice(0, 4)} ${inviteCode.slice(4)}`}
+                                      </Text>
+                                      <Text style={S.aboutText}>
+                                        {tr(
+                                          "Engangskoden utløper etter 24 timer. Den som blir med får tilgang til alle budsjettene i familien.",
+                                          "One-time code expires after 24 hours. Anyone who joins gets access to all budgets in the family.",
+                                        )}
+                                      </Text>
+                                      <Pressable
+                                        onPress={() =>
+                                          void Share.share({
+                                            message: tr(
+                                              `Bli med i vår økonomiske familie «${household.name}» i Overs! Bruk koden: ${inviteCode.slice(0, 4)} ${inviteCode.slice(4)}`,
+                                              `Join our financial family “${household.name}” in Overs! Use code: ${inviteCode.slice(0, 4)} ${inviteCode.slice(4)}`,
+                                            ),
+                                          })
+                                        }
+                                        style={[
+                                          S.groupSyncButton,
+                                          { marginTop: 6 },
+                                        ]}
+                                      >
+                                        <Ionicons
+                                          name="share-outline"
+                                          size={15}
+                                          color={C.green}
+                                        />
+                                        <Text style={S.groupActionText}>
+                                          {tr("Del kode", "Share code")}
+                                        </Text>
+                                      </Pressable>
+                                    </View>
+                                  ) : null}
+
+                                  {showMembers
+                                    ? groupMembers.map((member) => (
+                                        <View
+                                          key={member.user_id}
+                                          style={{
+                                            flexDirection: "row",
+                                            alignItems: "center",
+                                            justifyContent: "space-between",
+                                            paddingVertical: 5,
+                                          }}
+                                        >
+                                          <View style={{ flex: 1 }}>
+                                            <Text style={S.cardTitle}>
+                                              {member.display_name ||
+                                                member.email ||
+                                                tr("Medlem", "Member")}
+                                            </Text>
+                                            <Text style={S.cardSub}>
+                                              {member.role === "owner"
+                                                ? tr("Eier", "Owner")
+                                                : tr("Medlem", "Member")}
+                                            </Text>
+                                          </View>
+                                          {household.role === "owner" &&
+                                          member.role !== "owner" ? (
+                                            <Pressable
+                                              onPress={() =>
+                                                Alert.alert(
+                                                  tr(
+                                                    "Fjern medlem?",
+                                                    "Remove member?",
+                                                  ),
+                                                  tr(
+                                                    "Medlemmet mister tilgang til familiens budsjetter.",
+                                                    "This member will lose access to the family's budgets.",
+                                                  ),
+                                                  [
+                                                    {
+                                                      text: tr(
+                                                        "Avbryt",
+                                                        "Cancel",
+                                                      ),
+                                                      style: "cancel",
+                                                    },
+                                                    {
+                                                      text: tr(
+                                                        "Fjern",
+                                                        "Remove",
+                                                      ),
+                                                      style: "destructive",
+                                                      onPress: async () => {
+                                                        setHouseholdBusy(true);
+                                                        setHouseholdError("");
+                                                        try {
+                                                          await removeGroupMember(
+                                                            household.id,
+                                                            member.user_id,
+                                                          );
+                                                          await refreshGroupMembers(
+                                                            household.id,
+                                                          );
+                                                        } catch (error) {
+                                                          setHouseholdError(
+                                                            error instanceof Error
+                                                              ? error.message
+                                                              : tr(
+                                                                  "Kunne ikke fjerne medlemmet.",
+                                                                  "Could not remove member.",
+                                                                ),
+                                                          );
+                                                        } finally {
+                                                          setHouseholdBusy(
+                                                            false,
+                                                          );
+                                                        }
+                                                      },
+                                                    },
+                                                  ],
+                                                )
+                                              }
+                                              accessibilityLabel={tr(
+                                                "Fjern medlem",
+                                                "Remove member",
+                                              )}
+                                              style={S.insDeleteAction}
+                                            >
+                                              <Ionicons
+                                                name="trash-outline"
+                                                size={18}
+                                                color={C.red}
+                                              />
+                                            </Pressable>
+                                          ) : null}
+                                        </View>
+                                      ))
+                                    : null}
+                                </View>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      ) : (
+                        <View style={{ marginTop: 8 }}>
+                          <Text style={S.aboutText}>
+                            {tr(
+                              "Opprett en delt økonomisk familie for å gi samboer eller familiemedlemmer sanntidstilgang til alle budsjettene per person.",
+                              "Create a shared financial family to give your partner or family real-time access to all budgets per person.",
+                            )}
+                          </Text>
+                          <TextInput
+                            value={householdName}
+                            onChangeText={setHouseholdName}
+                            onFocus={onInputFocus}
+                            returnKeyType="done"
+                            onSubmitEditing={createNewHousehold}
+                            placeholder={tr(
+                              "F.eks. Familien Kjærvik",
+                              "e.g. The Smith Family",
+                            )}
+                            style={[S.input, { marginTop: 10 }]}
+                            autoCapitalize="words"
+                          />
+                          <Pressable
+                            onPress={createNewHousehold}
+                            disabled={householdBusy || switchingWorkspace}
+                            accessibilityRole="button"
+                            style={[S.primary, { marginTop: 4 }]}
+                          >
+                            <Text style={S.primaryText}>
+                              {householdBusy
+                                ? tr("Oppretter …", "Creating …")
+                                : tr(
+                                    "Opprett delt familie",
+                                    "Create shared family",
+                                  )}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      )}
+
+                      <Pressable
+                        onPress={openJoinPrompt}
+                        disabled={householdBusy || switchingWorkspace}
+                        style={S.joinGroupCompactButton}
                       >
-                        {syncMessage}
-                      </Text>
-                    ) : null}
-                    {householdError ? (
-                      <Text
-                        style={{ color: C.red, fontSize: 12, marginTop: 10 }}
-                      >
-                        {householdError}
-                      </Text>
-                    ) : null}
-                  </>
-                )}
-              </View>
+                        <Ionicons
+                          name="keypad-outline"
+                          size={17}
+                          color={C.green}
+                        />
+                        <Text style={S.reviewedButtonText}>
+                          {tr(
+                            "Bli med med invitasjonskode",
+                            "Join with invite code",
+                          )}
+                        </Text>
+                        <Ionicons
+                          name="chevron-forward"
+                          size={16}
+                          color={C.green}
+                        />
+                      </Pressable>
+                      {syncMessage ? (
+                        <Text
+                          style={{
+                            color: C.green,
+                            fontSize: 12,
+                            fontWeight: "600",
+                            marginTop: 8,
+                          }}
+                        >
+                          {syncMessage}
+                        </Text>
+                      ) : null}
+                      {householdError ? (
+                        <Text
+                          style={{ color: C.red, fontSize: 12, marginTop: 10 }}
+                        >
+                          {householdError}
+                        </Text>
+                      ) : null}
+                    </>
+                  )}
+                </View>
+              </>
             ) : null}
 
             {section === "privacy" ? (
@@ -2154,13 +2575,19 @@ export function MoreMenuModal({
             <View style={S.moneyInfoCard}>
               <Text style={S.moneyInfoTitle}>
                 {promptState.kind === "rename-group"
-                  ? "Endre gruppenavn"
-                  : "Bli med i en gruppe"}
+                  ? tr("Endre navn på familie", "Rename family")
+                  : tr("Bli med i økonomisk familie", "Join financial family")}
               </Text>
               <Text style={S.moneyInfoText}>
                 {promptState.kind === "rename-group"
-                  ? "Skriv inn nytt navn på gruppen."
-                  : "Skriv inn den 8-sifrede gruppekoden."}
+                  ? tr(
+                      "Skriv inn nytt navn på den økonomiske familien.",
+                      "Enter a new name for the financial family.",
+                    )
+                  : tr(
+                      "Skriv inn den 8-sifrede invitasjonskoden.",
+                      "Enter the 8-digit invite code.",
+                    )}
               </Text>
               <TextInput
                 value={promptValue}
@@ -2172,7 +2599,9 @@ export function MoreMenuModal({
                   )
                 }
                 placeholder={
-                  promptState.kind === "rename-group" ? "Gruppenavn" : "8 sifre"
+                  promptState.kind === "rename-group"
+                    ? tr("Familienavn", "Family name")
+                    : tr("8 sifre", "8 digits")
                 }
                 keyboardType={
                   promptState.kind === "join-group" ? "number-pad" : "default"

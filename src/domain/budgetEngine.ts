@@ -5,8 +5,11 @@ import type {
   BudgetSummary,
   Goal,
   GoalCategory,
+  PersonFilter,
+  PersonSplit,
 } from "./types";
 import { durationText, kr, parseDate, toMonthKey } from "./formatters";
+import { getBudgetShareForPerson } from "./statisticsEngine";
 
 const isItemActiveInMonth = (item: BudgetItem, monthKey: string): boolean =>
   item.registeredPeriod !== "once" || item.monthKey === monthKey;
@@ -22,12 +25,30 @@ export function getIncomesForMonth(
   return data.incomes.filter((item) => isItemActiveInMonth(item, monthKey));
 }
 
+export function getIncomesForMonthFiltered(
+  data: AppData,
+  monthKey: string = toMonthKey(),
+  personFilter: PersonFilter = "all",
+): { item: BudgetItem; share: number }[] {
+  const validPersonIds = new Set(data.people.map((p) => p.id));
+  return getIncomesForMonth(data, monthKey)
+    .map((item) => ({
+      item,
+      share: getBudgetShareForPerson(item.splits, personFilter, validPersonIds),
+    }))
+    .filter((entry) => entry.share > 0);
+}
+
 export function calculateBudget(
   data: AppData,
   monthKey: string = toMonthKey(),
+  personFilter: PersonFilter = "all",
 ): BudgetSummary {
   const year = Number(monthKey.slice(0, 4)) || new Date().getFullYear();
   const yearPrefix = `${year}-`;
+  const validPersonIds = new Set(data.people.map((p) => p.id));
+  const shareOf = (splits?: PersonSplit[]) =>
+    getBudgetShareForPerson(splits, personFilter, validPersonIds);
 
   const activeIncomes = getIncomesForMonth(data, monthKey);
   const activeExpenses = data.expenses.filter((item) =>
@@ -35,76 +56,127 @@ export function calculateBudget(
   );
 
   const baseRows: BudgetRow[] = [
-    ...activeExpenses.map((x) => ({
-      ...x,
-      source: "manual" as const,
-      isOneTime: x.registeredPeriod === "once",
-    })),
-    ...data.insurance.map((x) => ({
-      id: `bi-${x.id}`,
-      name: x.type,
-      monthly: x.monthly,
-      category: "Forsikringer",
-      source: "insurance" as const,
-      sourceId: x.id,
-      isOneTime: false,
-      splits: x.splits,
-    })),
-    ...data.subscriptions.map((x) => ({
-      id: `bs-${x.id}`,
-      name: x.name,
-      monthly: x.monthly,
-      category: "Abonnement",
-      source: "subscription" as const,
-      sourceId: x.id,
-      isOneTime: false,
-      splits: x.splits,
-    })),
+    ...activeExpenses
+      .map((x) => {
+        const share = shareOf(x.splits);
+        return share > 0
+          ? {
+              ...x,
+              source: "manual" as const,
+              isOneTime: x.registeredPeriod === "once",
+              filterShare: share,
+            }
+          : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null),
+    ...data.insurance
+      .map((x) => {
+        const share = shareOf(x.splits);
+        return share > 0
+          ? {
+              id: `bi-${x.id}`,
+              name: x.type,
+              monthly: x.monthly,
+              category: "Forsikringer",
+              source: "insurance" as const,
+              sourceId: x.id,
+              isOneTime: false,
+              splits: x.splits,
+              filterShare: share,
+            }
+          : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null),
+    ...data.subscriptions
+      .map((x) => {
+        const share = shareOf(x.splits);
+        return share > 0
+          ? {
+              id: `bs-${x.id}`,
+              name: x.name,
+              monthly: x.monthly,
+              category: "Abonnement",
+              source: "subscription" as const,
+              sourceId: x.id,
+              isOneTime: false,
+              splits: x.splits,
+              filterShare: share,
+            }
+          : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null),
   ];
 
-  const rows = [...baseRows].sort((a, b) => b.monthly - a.monthly);
+  const rows = [...baseRows].sort(
+    (a, b) =>
+      b.monthly * ((b.filterShare ?? 100) / 100) -
+      a.monthly * ((a.filterShare ?? 100) / 100),
+  );
 
   const savingRows: BudgetRow[] = data.goals
     .filter((x) => x.monthly > 0)
-    .map((x) => ({
-      id: `bg-${x.id}`,
-      name: x.name,
-      monthly: x.monthly,
-      category: x.category,
-      source: "saving" as const,
-      sourceId: x.id,
-      isOneTime: false,
-      splits: x.splits,
-    }))
-    .sort((a, b) => b.monthly - a.monthly);
+    .map((x) => {
+      const share = shareOf(x.splits);
+      return share > 0
+        ? {
+            id: `bg-${x.id}`,
+            name: x.name,
+            monthly: x.monthly,
+            category: x.category,
+            source: "saving" as const,
+            sourceId: x.id,
+            isOneTime: false,
+            splits: x.splits,
+            filterShare: share,
+          }
+        : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null)
+    .sort(
+      (a, b) =>
+        b.monthly * ((b.filterShare ?? 100) / 100) -
+        a.monthly * ((a.filterShare ?? 100) / 100),
+    );
 
   const recurringIncome = data.incomes
     .filter((x) => x.registeredPeriod !== "once")
-    .reduce((acc, item) => acc + item.monthly, 0);
+    .reduce((acc, item) => acc + item.monthly * (shareOf(item.splits) / 100), 0);
   const oneTimeIncome = activeIncomes
     .filter((x) => x.registeredPeriod === "once")
-    .reduce((acc, item) => acc + item.monthly, 0);
+    .reduce((acc, item) => acc + item.monthly * (shareOf(item.splits) / 100), 0);
   const income = recurringIncome + oneTimeIncome;
 
   const recurringExpense =
     data.expenses
       .filter((x) => x.registeredPeriod !== "once")
-      .reduce((acc, item) => acc + item.monthly, 0) +
-    data.insurance.reduce((acc, item) => acc + item.monthly, 0) +
-    data.subscriptions.reduce((acc, item) => acc + item.monthly, 0);
+      .reduce(
+        (acc, item) => acc + item.monthly * (shareOf(item.splits) / 100),
+        0,
+      ) +
+    data.insurance.reduce(
+      (acc, item) => acc + item.monthly * (shareOf(item.splits) / 100),
+      0,
+    ) +
+    data.subscriptions.reduce(
+      (acc, item) => acc + item.monthly * (shareOf(item.splits) / 100),
+      0,
+    );
   const oneTimeExpense = activeExpenses
     .filter((x) => x.registeredPeriod === "once")
-    .reduce((acc, item) => acc + item.monthly, 0);
+    .reduce((acc, item) => acc + item.monthly * (shareOf(item.splits) / 100), 0);
   const expense = recurringExpense + oneTimeExpense;
 
-  const saving = savingRows.reduce((acc, item) => acc + item.monthly, 0);
+  const saving = savingRows.reduce(
+    (acc, item) => acc + item.monthly * ((item.filterShare ?? 100) / 100),
+    0,
+  );
 
   const annualOneTimeIncome = data.incomes
     .filter((x) => isItemInYear(x, yearPrefix))
-    .reduce((acc, item) => acc + item.monthly, 0);
+    .reduce((acc, item) => acc + item.monthly * (shareOf(item.splits) / 100), 0);
   const annualOneTimeExpense = data.expenses
     .filter((x) => isItemInYear(x, yearPrefix))
-    .reduce((acc, item) => acc + item.monthly, 0);
+    .reduce((acc, item) => acc + item.monthly * (shareOf(item.splits) / 100), 0);
 
   const annualIncome = recurringIncome * 12 + annualOneTimeIncome;
   const annualExpense = recurringExpense * 12 + annualOneTimeExpense;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { LayoutAnimation, Modal, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type {
@@ -9,19 +9,17 @@ import type {
   PersonFilter,
   Tab,
 } from "../domain/types";
-import { getIncomesForMonth } from "../domain/budgetEngine";
+import { getIncomesForMonthFiltered } from "../domain/budgetEngine";
 import { countText, formatShortMonth, kr } from "../domain/formatters";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
-  computeStatistics,
   formatFilteredShareHint,
-  getShareForFilter,
+  isSharedItem,
 } from "../domain/statisticsEngine";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
-import { EmptyState, MonthNavigator, PeriodControl } from "../components/Common";
-import { PersonFilterBar } from "../components/PersonFilterBar";
+import { EmptyState, MonthNavigator } from "../components/Common";
 import { GestureBudgetLine } from "../components/GestureBudgetLine";
 import {
   BudgetDetailModal,
@@ -33,6 +31,7 @@ export function BudgetScreen({
   togglePeriod,
   monthKey,
   onChangeMonth,
+  personFilter,
   data,
   budget,
   addIncome,
@@ -50,6 +49,7 @@ export function BudgetScreen({
   togglePeriod: () => void;
   monthKey: string;
   onChangeMonth: (next: string) => void;
+  personFilter: PersonFilter;
   data: AppData;
   budget: BudgetSummary;
   addIncome: () => void;
@@ -64,7 +64,6 @@ export function BudgetScreen({
   duplicateExpense: (row: BudgetRow) => void;
 }) {
   const { tr, trCat, locale } = useI18n();
-  const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
   const [showLeftInfo, setShowLeftInfo] = useState(false);
   const [openSections, setOpenSections] = useState({
     income: false,
@@ -72,16 +71,6 @@ export function BudgetScreen({
     saving: false,
   });
   const [selected, setSelected] = useState<SelectedBudgetDetail | null>(null);
-
-  useEffect(() => {
-    if (
-      personFilter !== "all" &&
-      personFilter !== "shared" &&
-      !data.people.some((p) => p.id === personFilter)
-    ) {
-      setPersonFilter("all");
-    }
-  }, [data.people, personFilter]);
 
   const toggleSection = (section: "income" | "expense" | "saving") => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -96,70 +85,40 @@ export function BudgetScreen({
     [data.people],
   );
 
-  const filteredStats = useMemo(
-    () => computeStatistics(data, monthKey, annual, personFilter),
-    [data, monthKey, annual, personFilter],
-  );
-
-  const annualFilteredStats = useMemo(
-    () => computeStatistics(data, monthKey, true, personFilter),
-    [data, monthKey, personFilter],
-  );
-
   const activeIncomes = useMemo(
-    () =>
-      getIncomesForMonth(data, monthKey)
-        .map((item) => ({
-          item,
-          share: getShareForFilter(item.splits, personFilter, validPersonIds),
-        }))
-        .filter((x) => x.share > 0),
-    [data, monthKey, personFilter, validPersonIds],
+    () => getIncomesForMonthFiltered(data, monthKey, personFilter),
+    [data, monthKey, personFilter],
   );
 
   const filteredExpenseRows = useMemo(
     () =>
-      budget.rows
-        .map((row) => ({
-          row,
-          share: getShareForFilter(row.splits, personFilter, validPersonIds),
-        }))
-        .filter((x) => x.share > 0),
-    [budget.rows, personFilter, validPersonIds],
+      budget.rows.map((row) => ({
+        row,
+        share: row.filterShare ?? 100,
+      })),
+    [budget.rows],
   );
 
   const filteredSavingRows = useMemo(
     () =>
-      budget.savingRows
-        .map((row) => ({
-          row,
-          share: getShareForFilter(row.splits, personFilter, validPersonIds),
-        }))
-        .filter((x) => x.share > 0),
-    [budget.savingRows, personFilter, validPersonIds],
+      budget.savingRows.map((row) => ({
+        row,
+        share: row.filterShare ?? 100,
+      })),
+    [budget.savingRows],
   );
 
-  const totals =
-    personFilter === "all"
-      ? annual
-        ? budget.annual
-        : budget
-      : {
-          income: filteredStats.income,
-          expense: filteredStats.expense,
-          saving: filteredStats.saving,
-          left: filteredStats.left,
-        };
+  const totals = annual ? budget.annual : budget;
+  const annualTotals = budget.annual;
 
-  const annualTotals =
-    personFilter === "all"
-      ? budget.annual
-      : {
-          income: annualFilteredStats.income,
-          expense: annualFilteredStats.expense,
-          saving: annualFilteredStats.saving,
-          left: annualFilteredStats.left,
-        };
+  const peopleBadgeFor = (splits: BudgetRow["splits"]): string => {
+    const summary = formatSplitsSummary(splits, data.people);
+    if (summary) return summary;
+    if (data.people.length > 0 && isSharedItem(splits, validPersonIds)) {
+      return tr("Felles", "Shared");
+    }
+    return "";
+  };
 
   return (
     <>
@@ -168,16 +127,9 @@ export function BudgetScreen({
         onChange={onChangeMonth}
         annual={annual}
       />
-      <PersonFilterBar
-        people={data.people}
-        value={personFilter}
-        onChange={setPersonFilter}
-      />
       <BudgetHero
         label={tr("INNTEKTER", "INCOME")}
         value={totals.income}
-        annual={annual}
-        togglePeriod={togglePeriod}
         detail={countText(
           activeIncomes.length,
           tr("registrert inntekt", "recorded income"),
@@ -206,7 +158,7 @@ export function BudgetScreen({
               annual={annual}
               rows={activeIncomes.map(({ item: x, share }) => {
                 const isOneTime = x.registeredPeriod === "once";
-                const peopleTag = formatSplitsSummary(x.splits, data.people);
+                const peopleTag = peopleBadgeFor(x.splits);
                 const shareHint = formatFilteredShareHint(
                   share,
                   kr(Math.round(x.monthly * (!isOneTime && annual ? 12 : 1))),
@@ -285,7 +237,6 @@ export function BudgetScreen({
       <BudgetHero
         label={tr("UTGIFTER", "EXPENSES")}
         value={totals.expense}
-        annual={annual}
         detail={countText(
           filteredExpenseRows.length,
           tr("registrert utgift", "recorded expense"),
@@ -318,7 +269,7 @@ export function BudgetScreen({
                     ? data.expenses.find((e) => e.id === x.id)
                     : undefined;
                 const isOneTime = Boolean(x.isOneTime);
-                const peopleTag = formatSplitsSummary(x.splits, data.people);
+                const peopleTag = peopleBadgeFor(x.splits);
                 const shareHint = formatFilteredShareHint(
                   share,
                   kr(Math.round(x.monthly * (!isOneTime && annual ? 12 : 1))),
@@ -436,7 +387,6 @@ export function BudgetScreen({
       <BudgetHero
         label={tr("SPARING", "SAVINGS")}
         value={totals.saving}
-        annual={annual}
         detail={countText(
           filteredSavingRows.length,
           tr("fast sparepost", "fixed saving"),
@@ -464,7 +414,7 @@ export function BudgetScreen({
             <BudgetGroups
               annual={annual}
               rows={filteredSavingRows.map(({ row: x, share }) => {
-                const peopleTag = formatSplitsSummary(x.splits, data.people);
+                const peopleTag = peopleBadgeFor(x.splits);
                 const shareHint = formatFilteredShareHint(
                   share,
                   kr(Math.round(x.monthly * (annual ? 12 : 1))),
@@ -523,7 +473,6 @@ export function BudgetScreen({
       <BudgetHero
         label={tr("TIL OVERS", "LEFT OVER")}
         value={totals.left}
-        annual={annual}
         detail=""
         color={totals.left >= 0 ? C.dark : C.red}
         open={false}
@@ -672,8 +621,6 @@ function BudgetHero({
   onPress,
   onAdd,
   onInfo,
-  annual,
-  togglePeriod,
 }: {
   label: string;
   value: number;
@@ -683,8 +630,6 @@ function BudgetHero({
   onPress?: () => void;
   onAdd?: () => void;
   onInfo?: () => void;
-  annual: boolean;
-  togglePeriod?: () => void;
 }) {
   const { tr } = useI18n();
   return (
@@ -696,17 +641,8 @@ function BudgetHero({
         onPress && pressed && S.pressedSoft,
       ]}
     >
-      <View style={S.flex}>
-        <View style={S.inlinePeriodRow}>
-          <Text style={S.budgetHeroLabel}>{label}</Text>
-          {togglePeriod ? (
-            <PeriodControl annual={annual} toggle={togglePeriod} />
-          ) : (
-            <Text style={S.inlinePeriodStatic}>
-              /{annual ? tr("år", "yr") : tr("mnd", "mo")}
-            </Text>
-          )}
-        </View>
+      <View style={[S.flex, { minWidth: 0, paddingRight: 10 }]}>
+        <Text style={S.budgetHeroLabel}>{label}</Text>
         <Text
           numberOfLines={1}
           adjustsFontSizeToFit

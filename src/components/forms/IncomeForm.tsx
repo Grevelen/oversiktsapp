@@ -31,7 +31,7 @@ import {
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
-import { TextSuggestions } from "../Common";
+import { getTextSuggestions, TextSuggestions } from "../Common";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
 
 export function IncomeForm({
@@ -68,6 +68,7 @@ export function IncomeForm({
   );
 
   const groups = getIncomeGroups(customCategories);
+  const suggestions = getTextSuggestions(fields.category || "", groups, trCat);
   const inputState = matchCategoryInput(
     "income",
     fields.category || "",
@@ -229,6 +230,7 @@ export function IncomeForm({
       <TextSuggestions
         query={fields.category || ""}
         groups={groups}
+        suggestions={suggestions}
         onSelect={({ group, label }) => {
           autoOpenedRef.current = false;
           setIncomeGroup(group);
@@ -245,6 +247,7 @@ export function IncomeForm({
           kind="income"
           label={inputState.label}
           canSave={inputState.canSave}
+          hasSuggestions={suggestions.length > 0}
           onSave={
             onSaveCustomCategory
               ? (label) => {

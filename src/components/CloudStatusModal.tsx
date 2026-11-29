@@ -1,6 +1,6 @@
 import { Modal, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import type { CloudSyncStatus, Icon } from "../domain/types";
+import type { ActiveWorkspace, CloudSyncStatus, Icon } from "../domain/types";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
@@ -11,20 +11,24 @@ export function CloudStatusModal({
   status,
   enabled,
   signedIn,
+  activeWorkspace,
   lastSyncAt,
   syncing,
   onSync,
   openAccount,
+  openFamily,
 }: {
   visible: boolean;
   close: () => void;
   status: CloudSyncStatus;
   enabled: boolean;
   signedIn: boolean;
+  activeWorkspace: ActiveWorkspace;
   lastSyncAt: Date | null;
   syncing: boolean;
   onSync: () => Promise<void>;
   openAccount: () => void;
+  openFamily?: () => void;
 }) {
   const { tr, locale } = useI18n();
 
@@ -128,7 +132,12 @@ export function CloudStatusModal({
             <View style={S.flex}>
               <Text style={S.greenKicker}>
                 {signedIn
-                  ? tr("SKYSTATUS", "CLOUD STATUS")
+                  ? activeWorkspace.kind === "household"
+                    ? tr(
+                        `ØKONOMISK FAMILIE · ${activeWorkspace.name.toUpperCase()}`,
+                        `FINANCIAL FAMILY · ${activeWorkspace.name.toUpperCase()}`,
+                      )
+                    : tr("MIN SKY · PRIVAT", "MY CLOUD · PERSONAL")
                   : tr("LAGRING", "STORAGE")}
               </Text>
               <Text style={S.cloudInfoTitle}>{title}</Text>
@@ -227,6 +236,27 @@ export function CloudStatusModal({
               </Text>
             </Pressable>
           )}
+          {signedIn && openFamily ? (
+            <Pressable
+              onPress={() => {
+                close();
+                openFamily();
+              }}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.monthPickerReset,
+                { marginTop: 8 },
+                pressed && S.pressedSubtle,
+              ]}
+            >
+              <Text style={S.monthPickerResetText}>
+                {tr(
+                  "Administrer økonomisk familie",
+                  "Manage financial family",
+                )}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
     </Modal>

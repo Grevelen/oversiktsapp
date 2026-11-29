@@ -297,15 +297,26 @@ export function matchCategoryInput(
   };
 }
 
-export function customCategorySaveLabel(kind: CustomCategoryKind): string {
+export function customCategorySaveLabel(
+  kind: CustomCategoryKind,
+  locale: "nb" | "en" = "nb",
+): string {
   switch (kind) {
     case "income":
-      return "Lagre som egen inntekt";
+      return locale === "en"
+        ? "Save as custom income"
+        : "Lagre som egen inntekt";
     case "expense":
-      return "Lagre som egen utgift";
+      return locale === "en"
+        ? "Save as custom expense"
+        : "Lagre som egen utgift";
     case "insurance":
-      return "Lagre som egen forsikring";
+      return locale === "en"
+        ? "Save as custom insurance"
+        : "Lagre som egen forsikring";
     case "subscription":
-      return "Lagre som eget abonnement";
+      return locale === "en"
+        ? "Save as custom subscription"
+        : "Lagre som eget abonnement";
   }
 }

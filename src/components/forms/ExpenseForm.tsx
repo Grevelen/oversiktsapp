@@ -40,7 +40,7 @@ import {
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
-import { TextSuggestions } from "../Common";
+import { getTextSuggestions, TextSuggestions } from "../Common";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
 
 export function ExpenseForm({
@@ -74,6 +74,7 @@ export function ExpenseForm({
   onSaveCustomCategory?: (kind: CustomCategoryKind, label: string) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
 }) {
+  const { trCat } = useI18n();
   const autoOpenedRef = useRef(false);
   const expenseGroups = getExpenseGroups(customCategories);
   const subscriptionGroups = getSubscriptionGroups(customCategories);
@@ -81,6 +82,20 @@ export function ExpenseForm({
     expenseGroup === "Abonnement"
       ? subscriptionGroups
       : getExpenseSuggestionGroups(customCategories);
+  const suggestions = getTextSuggestions(
+    fields.name || "",
+    suggestionGroups,
+    trCat,
+  );
+
+  const isExpenseGroupLabel = (group: string, label: string): boolean =>
+    expenseGroups.some(
+      ([g, labels]) => g === group && labels.includes(label),
+    );
+  const isSubscriptionGroupLabel = (group: string, label: string): boolean =>
+    subscriptionGroups.some(
+      ([g, labels]) => g === group && labels.includes(label),
+    );
 
   const inputState = matchCategoryInput(
     "expense",
@@ -150,7 +165,7 @@ export function ExpenseForm({
                     color={C.green}
                   />
                 </View>
-                <Text style={S.categoryChoiceText}>{group}</Text>
+                <Text style={S.categoryChoiceText}>{trCat(group)}</Text>
               </Pressable>
             ))}
           </View>
@@ -167,7 +182,7 @@ export function ExpenseForm({
               <Ionicons name="chevron-back" size={18} color={C.green} />
               <Text style={S.categoryBackText}>Alle kategorier</Text>
             </Pressable>
-            <Text style={S.expenseSelectedTitle}>{expenseGroup}</Text>
+            <Text style={S.expenseSelectedTitle}>{trCat(expenseGroup)}</Text>
 
             {expenseGroup === "Abonnement" ? (
               !subscriptionGroup ? (
@@ -189,7 +204,7 @@ export function ExpenseForm({
                           color={C.green}
                         />
                       </View>
-                      <Text style={S.categoryChoiceText}>{group}</Text>
+                      <Text style={S.categoryChoiceText}>{trCat(group)}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -209,7 +224,7 @@ export function ExpenseForm({
                     </Text>
                   </Pressable>
                   <Text style={S.expenseSelectedTitle}>
-                    {subscriptionGroup}
+                    {trCat(subscriptionGroup)}
                   </Text>
                   <View style={S.expenseOptionList}>
                     {(
@@ -243,7 +258,7 @@ export function ExpenseForm({
                               isSelected && S.expenseOptionTextOn,
                             ]}
                           >
-                            {t}
+                            {trCat(t)}
                           </Text>
                           {isSelected ? (
                             <Ionicons
@@ -285,7 +300,7 @@ export function ExpenseForm({
                           isSelected && S.expenseOptionTextOn,
                         ]}
                       >
-                        {t}
+                        {trCat(t)}
                       </Text>
                       {isSelected ? (
                         <Ionicons name="checkmark" size={20} color={C.white} />
@@ -312,12 +327,14 @@ export function ExpenseForm({
       <TextSuggestions
         query={fields.name || ""}
         groups={suggestionGroups}
+        suggestions={suggestions}
         onSelect={({ group, label }) => {
           autoOpenedRef.current = false;
-          if (
+          const treatAsSubscription =
             expenseGroup === "Abonnement" ||
-            subscriptionGroups.some(([g]) => g === group)
-          ) {
+            (isSubscriptionGroupLabel(group, label) &&
+              !isExpenseGroupLabel(group, label));
+          if (treatAsSubscription) {
             setExpenseGroup("Abonnement");
             setSubscriptionGroup(group);
             mergeFields({ name: label, category: "Abonnement" });
@@ -334,6 +351,7 @@ export function ExpenseForm({
           kind={customSaveKind}
           label={inputState.label}
           canSave={inputState.canSave}
+          hasSuggestions={suggestions.length > 0}
           onSave={
             onSaveCustomCategory
               ? (label) => {

@@ -122,7 +122,8 @@ export function resolveItemShares(
 }
 
 /**
- * Returns the percentage (0..100) of an item that applies to a given PersonFilter.
+ * Returns the percentage (0..100) of an item that applies to a given PersonFilter
+ * (exclusive buckets — used in Statistics so Σ people + Felles === 100%).
  */
 export function getShareForFilter(
   splits: PersonSplit[] | undefined,
@@ -133,6 +134,45 @@ export function getShareForFilter(
   const shares = resolveItemShares(splits, validPersonIds);
   const match = shares.find((s) => s.bucketId === filter);
   return match ? match.share : 0;
+}
+
+/**
+ * Returns true if an item is marked as Felles (no valid person splits).
+ */
+export function isSharedItem(
+  splits: PersonSplit[] | undefined,
+  validPersonIds: Set<string>,
+): boolean {
+  const normalized = normalizeSplits(splits, validPersonIds);
+  return !normalized || normalized.length === 0;
+}
+
+/**
+ * Budget-view share (0..100) where all Felles items appear at 100% in EVERY
+ * person's budget:
+ * - "all"      -> 100 for all items
+ * - "shared"   -> 100 for Felles items only, 0 otherwise
+ * - <personId> -> 100 for Felles items, person's split share (1..100) if included, else 0
+ */
+export function getBudgetShareForPerson(
+  splits: PersonSplit[] | undefined,
+  personFilter: PersonFilter,
+  validPersonIds: Set<string>,
+): number {
+  if (personFilter === "all") return 100;
+  const normalized = normalizeSplits(splits, validPersonIds);
+  if (!normalized || normalized.length === 0) return 100;
+  if (personFilter === "shared") return 0;
+  const match = normalized.find((s) => s.personId === personFilter);
+  return match ? match.share : 0;
+}
+
+export function isItemInPersonBudget(
+  splits: PersonSplit[] | undefined,
+  personFilter: PersonFilter,
+  validPersonIds: Set<string>,
+): boolean {
+  return getBudgetShareForPerson(splits, personFilter, validPersonIds) > 0;
 }
 
 /**

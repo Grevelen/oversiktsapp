@@ -12,8 +12,9 @@ import { subIcon } from "../domain/catalogs";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
   formatFilteredShareHint,
+  getBudgetShareForPerson,
   getPersonSortKey,
-  getShareForFilter,
+  isSharedItem,
 } from "../domain/statisticsEngine";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
@@ -25,12 +26,12 @@ import {
   SortControl,
   Summary,
 } from "../components/Common";
-import { PersonFilterBar } from "../components/PersonFilterBar";
 import { GestureBudgetLine } from "../components/GestureBudgetLine";
 
 export function SubscriptionsScreen({
   annual,
-  togglePeriod,
+  personFilter,
+  onResetPersonFilter,
   items,
   people,
   add,
@@ -38,7 +39,8 @@ export function SubscriptionsScreen({
   edit,
 }: {
   annual: boolean;
-  togglePeriod: () => void;
+  personFilter: PersonFilter;
+  onResetPersonFilter: () => void;
   items: Subscription[];
   people: Person[];
   add: () => void;
@@ -48,17 +50,6 @@ export function SubscriptionsScreen({
   const { tr, trCat, locale } = useI18n();
   const [selected, setSelected] = useState<Subscription | null>(null);
   const [sort, setSort] = useState<SortMode>("cost-desc");
-  const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
-
-  useEffect(() => {
-    if (
-      personFilter !== "all" &&
-      personFilter !== "shared" &&
-      !people.some((p) => p.id === personFilter)
-    ) {
-      setPersonFilter("all");
-    }
-  }, [people, personFilter]);
 
   useEffect(() => {
     if (people.length === 0 && sort === "person-asc") {
@@ -76,7 +67,11 @@ export function SubscriptionsScreen({
       items
         .map((item) => ({
           item,
-          share: getShareForFilter(item.splits, personFilter, validPersonIds),
+          share: getBudgetShareForPerson(
+            item.splits,
+            personFilter,
+            validPersonIds,
+          ),
         }))
         .filter((x) => x.share > 0),
     [items, personFilter, validPersonIds],
@@ -92,14 +87,8 @@ export function SubscriptionsScreen({
 
   return (
     <>
-      <PersonFilterBar
-        people={people}
-        value={personFilter}
-        onChange={setPersonFilter}
-      />
       <Summary
         annual={annual}
-        togglePeriod={togglePeriod}
         kicker={tr("LØPENDE ABONNEMENT", "ACTIVE SUBSCRIPTIONS")}
         monthlyAmount={monthlyTotal}
         detail={secondarySummary}
@@ -135,16 +124,16 @@ export function SubscriptionsScreen({
                   "Add streaming, mobile, gym, and memberships — Overs automatically flags potential duplicates.",
                 )
               : tr(
-                  "Velg «Alle» over eller knytt et abonnement til denne personen.",
-                  "Select “All” above or assign a subscription to this person.",
+                  "Velg «Alle» i toppteksten eller knytt et abonnement til denne personen.",
+                  "Select “All” in the header or assign a subscription to this person.",
                 )
           }
           actionLabel={
             items.length === 0
               ? tr("Legg til abonnement", "Add subscription")
-              : undefined
+              : tr("Vis alle", "Show all")
           }
-          onAction={items.length === 0 ? add : undefined}
+          onAction={items.length === 0 ? add : onResetPersonFilter}
         />
       ) : (
         [...filteredItems]
@@ -169,7 +158,11 @@ export function SubscriptionsScreen({
                     : b.item.monthly * b.share - a.item.monthly * a.share,
           )
           .map(({ item: x, share }) => {
-            const peopleTag = formatSplitsSummary(x.splits, people);
+            const peopleTag =
+              formatSplitsSummary(x.splits, people) ||
+              (people.length > 0 && isSharedItem(x.splits, validPersonIds)
+                ? tr("Felles", "Shared")
+                : "");
             const mult = annual ? 12 : 1;
             const shareHint = formatFilteredShareHint(
               share,
@@ -288,10 +281,13 @@ export function SubscriptionsScreen({
                       selected.renewal || tr("Ikke registrert", "Not recorded")
                     }
                   />
-                  {formatSplitsSummary(selected.splits, people) ? (
+                  {people.length > 0 ? (
                     <FactRow
                       label={tr("Tilknyttet", "Assigned to")}
-                      value={formatSplitsSummary(selected.splits, people)}
+                      value={
+                        formatSplitsSummary(selected.splits, people) ||
+                        tr("Felles", "Shared")
+                      }
                     />
                   ) : null}
                 </View>

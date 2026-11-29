@@ -59,53 +59,119 @@ export function EmptyState({
   );
 }
 
+export function getTextSuggestions(
+  query: string,
+  groups: [string, string[]][],
+  trCat: (value: string) => string = (v) => v,
+  limit = 6,
+): TextSuggestion[] {
+  const normalizedQuery = normalizeSearchText(query);
+  if (normalizedQuery.length < 1) return [];
+
+  const seen = new Set<string>();
+  const scored: { suggestion: TextSuggestion; rank: number; len: number }[] =
+    [];
+
+  for (const [group, labels] of groups) {
+    const normGroup = `${normalizeSearchText(group)} ${normalizeSearchText(trCat(group))}`;
+    for (const label of labels) {
+      if (isPlaceholderCategory(label)) continue;
+      const normLabel = normalizeSearchText(label);
+      const normTranslated = normalizeSearchText(trCat(label));
+      if (normLabel === normalizedQuery || normTranslated === normalizedQuery)
+        continue;
+
+      const key = `${group}-${normLabel}`;
+      if (seen.has(key)) continue;
+
+      let rank = -1;
+      if (
+        normLabel.startsWith(normalizedQuery) ||
+        normTranslated.startsWith(normalizedQuery)
+      ) {
+        rank = 0;
+      } else if (
+        normLabel.includes(normalizedQuery) ||
+        normTranslated.includes(normalizedQuery)
+      ) {
+        rank = 1;
+      } else if (normGroup.includes(normalizedQuery)) {
+        rank = 2;
+      }
+
+      if (rank === -1) continue;
+      seen.add(key);
+      scored.push({ suggestion: { group, label }, rank, len: normLabel.length });
+    }
+  }
+
+  scored.sort((a, b) => a.rank - b.rank || a.len - b.len);
+  return scored.slice(0, limit).map((x) => x.suggestion);
+}
+
 export function TextSuggestions({
   query,
   groups,
+  suggestions,
   onSelect,
 }: {
   query: string;
   groups: [string, string[]][];
+  suggestions?: TextSuggestion[];
   onSelect: (suggestion: TextSuggestion) => void;
 }) {
-  const { trCat } = useI18n();
-  const normalizedQuery = normalizeSearchText(query);
-  if (normalizedQuery.length < 1) return null;
-
-  const seen = new Set<string>();
-  const matches = groups
-    .flatMap(([group, labels]) => labels.map((label) => ({ group, label })))
-    .filter(({ group, label }) => {
-      if (isPlaceholderCategory(label)) return false;
-      const normLabel = normalizeSearchText(label);
-      const normTranslated = normalizeSearchText(trCat(label));
-      if (normLabel === normalizedQuery || normTranslated === normalizedQuery)
-        return false;
-      const haystack = `${normalizeSearchText(group)} ${normalizeSearchText(trCat(group))} ${normLabel} ${normTranslated}`;
-      if (!haystack.includes(normalizedQuery)) return false;
-      const key = `${group}-${normLabel}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .slice(0, 8);
+  const { tr, trCat } = useI18n();
+  const matches = suggestions ?? getTextSuggestions(query, groups, trCat);
 
   if (!matches.length) return null;
 
   return (
-    <View style={S.suggestionWrap}>
-      {matches.map((suggestion) => (
-        <Pressable
-          key={`${suggestion.group}-${suggestion.label}`}
-          onPress={() => onSelect(suggestion)}
-          style={({ pressed }) => [
-            S.suggestionChip,
-            pressed && S.pressedSubtle,
-          ]}
-        >
-          <Text style={S.suggestionText}>{trCat(suggestion.label)}</Text>
-        </Pressable>
-      ))}
+    <View style={S.liveSuggestionsBox}>
+      <Text style={S.liveSuggestionsLabel}>
+        {matches.length <= 2
+          ? tr("Mente du", "Did you mean")
+          : tr("Forslag", "Suggestions")}
+      </Text>
+      <View style={S.liveSuggestionsRow}>
+        {matches.map((suggestion, index) => {
+          const isTop = index === 0;
+          return (
+            <Pressable
+              key={`${suggestion.group}-${suggestion.label}`}
+              onPress={() => onSelect(suggestion)}
+              accessibilityRole="button"
+              accessibilityLabel={trCat(suggestion.label)}
+              accessibilityHint={tr(
+                "Velg foreslått kategori",
+                "Select suggested category",
+              )}
+              style={({ pressed }) => [
+                S.liveSuggestionChip,
+                isTop && S.liveSuggestionChipTop,
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <Ionicons
+                name={
+                  isTop
+                    ? "checkmark-circle-outline"
+                    : "return-down-forward-outline"
+                }
+                size={isTop ? 16 : 14}
+                color={C.green}
+              />
+              <Text
+                style={[
+                  S.liveSuggestionText,
+                  isTop && S.liveSuggestionTextTop,
+                ]}
+              >
+                {trCat(suggestion.label)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -113,11 +179,53 @@ export function TextSuggestions({
 export function PeriodControl({
   annual,
   toggle,
+  variant = "dark",
 }: {
   annual: boolean;
   toggle: () => void;
+  variant?: "dark" | "header";
 }) {
   const { tr } = useI18n();
+
+  if (variant === "header") {
+    return (
+      <Pressable
+        onPress={(e) => {
+          e.stopPropagation();
+          toggle();
+        }}
+        hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+        accessibilityRole="button"
+        accessibilityLabel={tr(
+          "Bytt mellom måned og år",
+          "Switch between month and year",
+        )}
+        accessibilityHint={tr(
+          "Bytter visning mellom måned og år på alle sider",
+          "Toggles display between monthly and annual totals across all tabs",
+        )}
+        style={({ pressed }) => [
+          S.headerPeriodToggle,
+          pressed && S.pressedSoft,
+        ]}
+      >
+        <View style={[S.headerPeriodSeg, !annual && S.headerPeriodSegOn]}>
+          <Text
+            style={[S.headerPeriodText, !annual && S.headerPeriodTextOn]}
+          >
+            {tr("mnd", "mo")}
+          </Text>
+        </View>
+        <View style={[S.headerPeriodSeg, annual && S.headerPeriodSegOn]}>
+          <Text
+            style={[S.headerPeriodText, annual && S.headerPeriodTextOn]}
+          >
+            {tr("år", "yr")}
+          </Text>
+        </View>
+      </Pressable>
+    );
+  }
 
   return (
     <Pressable
@@ -318,13 +426,11 @@ export function Section({
 
 export function Summary({
   annual,
-  togglePeriod,
   kicker,
   monthlyAmount,
   detail,
 }: {
   annual: boolean;
-  togglePeriod: () => void;
   kicker: string;
   monthlyAmount: number;
   detail: string;
@@ -332,10 +438,7 @@ export function Summary({
   const displayAmount = kr(Math.round(monthlyAmount * (annual ? 12 : 1)));
   return (
     <View style={S.summary}>
-      <View style={S.inlinePeriodRow}>
-        <Text style={S.kicker}>{kicker}</Text>
-        <PeriodControl annual={annual} toggle={togglePeriod} />
-      </View>
+      <Text style={S.kicker}>{kicker}</Text>
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
@@ -391,7 +494,7 @@ export function Stat({ label, value }: { label: string; value: string }) {
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
-        minimumFontScale={0.72}
+        minimumFontScale={0.65}
         style={S.statValue}
       >
         {value}

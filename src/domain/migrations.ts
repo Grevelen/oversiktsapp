@@ -1,4 +1,5 @@
 import type {
+  ActiveWorkspace,
   AppData,
   AppLocale,
   BudgetItem,
@@ -22,6 +23,38 @@ import {
 
 export const DATA_VERSION = 8;
 export const STORAGE_KEY = "@oversiktsapp/v061";
+export const WORKSPACE_STORAGE_KEY = "@oversiktsapp/activeWorkspace";
+
+export function householdStorageKey(householdId: string): string {
+  return `@oversiktsapp/household/${householdId}`;
+}
+
+export function workspaceKey(ws: ActiveWorkspace): string {
+  return ws.kind === "personal" ? "personal" : `household:${ws.householdId}`;
+}
+
+export function parseStoredWorkspace(raw: string | null): ActiveWorkspace {
+  if (!raw) return { kind: "personal" };
+  try {
+    const parsed = JSON.parse(raw) as Partial<ActiveWorkspace>;
+    if (
+      parsed &&
+      parsed.kind === "household" &&
+      typeof parsed.householdId === "string" &&
+      parsed.householdId.length > 0
+    ) {
+      return {
+        kind: "household",
+        householdId: parsed.householdId,
+        name:
+          typeof parsed.name === "string" && parsed.name.trim()
+            ? parsed.name.trim()
+            : "Familie",
+      };
+    }
+  } catch {}
+  return { kind: "personal" };
+}
 
 export const seed: AppData = {
   dataVersion: DATA_VERSION,

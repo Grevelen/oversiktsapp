@@ -31,7 +31,7 @@ import {
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
-import { TextSuggestions } from "../Common";
+import { getTextSuggestions, TextSuggestions } from "../Common";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
 
 export function SubscriptionForm({
@@ -63,7 +63,7 @@ export function SubscriptionForm({
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
   onTargetFocus?: (target: unknown) => void;
 }) {
-  const { tr } = useI18n();
+  const { tr, trCat } = useI18n();
   const autoOpenedRef = useRef(false);
   const noteInputRef = useRef<TextInputInstance>(null);
   const [moreOpen, setMoreOpen] = useState(
@@ -71,6 +71,7 @@ export function SubscriptionForm({
   );
 
   const groups = getSubscriptionGroups(customCategories);
+  const suggestions = getTextSuggestions(fields.name || "", groups, trCat);
   const inputState = matchCategoryInput(
     "subscription",
     fields.name || "",
@@ -125,7 +126,7 @@ export function SubscriptionForm({
                     color={C.green}
                   />
                 </View>
-                <Text style={S.categoryChoiceText}>{group}</Text>
+                <Text style={S.categoryChoiceText}>{trCat(group)}</Text>
               </Pressable>
             ))}
           </View>
@@ -140,9 +141,13 @@ export function SubscriptionForm({
               style={S.categoryBack}
             >
               <Ionicons name="chevron-back" size={18} color={C.green} />
-              <Text style={S.categoryBackText}>Alle kategorier</Text>
+              <Text style={S.categoryBackText}>
+                {tr("Alle kategorier", "All categories")}
+              </Text>
             </Pressable>
-            <Text style={S.expenseSelectedTitle}>{subscriptionGroup}</Text>
+            <Text style={S.expenseSelectedTitle}>
+              {trCat(subscriptionGroup)}
+            </Text>
             <View style={S.expenseOptionList}>
               {(groups.find(([g]) => g === subscriptionGroup)?.[1] || []).map(
                 (t) => {
@@ -165,7 +170,7 @@ export function SubscriptionForm({
                           isSelected && S.expenseOptionTextOn,
                         ]}
                       >
-                        {t}
+                        {trCat(t)}
                       </Text>
                       {isSelected ? (
                         <Ionicons name="checkmark" size={20} color={C.white} />
@@ -192,6 +197,7 @@ export function SubscriptionForm({
       <TextSuggestions
         query={fields.name || ""}
         groups={groups}
+        suggestions={suggestions}
         onSelect={({ group, label }) => {
           autoOpenedRef.current = false;
           setSubscriptionGroup(group);
@@ -204,6 +210,7 @@ export function SubscriptionForm({
           kind="subscription"
           label={inputState.label}
           canSave={inputState.canSave}
+          hasSuggestions={suggestions.length > 0}
           onSave={
             onSaveCustomCategory
               ? (label) => {

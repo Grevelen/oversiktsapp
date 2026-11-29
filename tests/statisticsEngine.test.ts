@@ -4,8 +4,10 @@ import {
   computeStatistics,
   findDuplicateSubscriptions,
   formatFilteredShareHint,
+  getBudgetShareForPerson,
   getPersonSortKey,
   getShareForFilter,
+  isSharedItem,
   resolveItemShares,
 } from "../src/domain/statisticsEngine";
 import type { AppData, Person, Subscription } from "../src/domain/types";
@@ -348,5 +350,46 @@ describe("computeStatistics", () => {
     const yearHenrik = computeStatistics(data, "2026-11", true, "p-henrik");
     // 1000 * 12 (half of recurring Strøm) + 1500 (Nov once) + 3000 (Dec once)
     assert.equal(yearHenrik.expense, 12000 + 1500 + 3000);
+  });
+});
+
+describe("getBudgetShareForPerson & isSharedItem", () => {
+  it("includes Felles items at 100% in every individual person budget", () => {
+    assert.equal(isSharedItem(undefined, VALID_IDS), true);
+    assert.equal(
+      isSharedItem([{ personId: "removed-id", share: 100 }], VALID_IDS),
+      true,
+    );
+    assert.equal(
+      isSharedItem([{ personId: "p-henrik", share: 100 }], VALID_IDS),
+      false,
+    );
+
+    assert.equal(getBudgetShareForPerson(undefined, "all", VALID_IDS), 100);
+    assert.equal(getBudgetShareForPerson(undefined, "shared", VALID_IDS), 100);
+    assert.equal(
+      getBudgetShareForPerson(undefined, "p-henrik", VALID_IDS),
+      100,
+    );
+    assert.equal(getBudgetShareForPerson(undefined, "p-sara", VALID_IDS), 100);
+    assert.equal(getBudgetShareForPerson(undefined, "p-marie", VALID_IDS), 100);
+    assert.equal(getBudgetShareForPerson(undefined, "p-sonja", VALID_IDS), 100);
+  });
+
+  it("allocates split and solo items only to their assigned people", () => {
+    const split = [
+      { personId: "p-henrik", share: 60 },
+      { personId: "p-sara", share: 40 },
+    ];
+    assert.equal(getBudgetShareForPerson(split, "all", VALID_IDS), 100);
+    assert.equal(getBudgetShareForPerson(split, "shared", VALID_IDS), 0);
+    assert.equal(getBudgetShareForPerson(split, "p-henrik", VALID_IDS), 60);
+    assert.equal(getBudgetShareForPerson(split, "p-sara", VALID_IDS), 40);
+    assert.equal(getBudgetShareForPerson(split, "p-marie", VALID_IDS), 0);
+
+    const soloMarie = [{ personId: "p-marie", share: 100 }];
+    assert.equal(getBudgetShareForPerson(soloMarie, "p-marie", VALID_IDS), 100);
+    assert.equal(getBudgetShareForPerson(soloMarie, "p-henrik", VALID_IDS), 0);
+    assert.equal(getBudgetShareForPerson(soloMarie, "shared", VALID_IDS), 0);
   });
 });

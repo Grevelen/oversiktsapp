@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import {
   DATA_VERSION,
   countAppDataItems,
+  householdStorageKey,
   migrateAppData,
   parseStoredAppData,
+  parseStoredWorkspace,
+  workspaceKey,
 } from "../src/domain/migrations";
 
 describe("migrations", () => {
@@ -113,5 +116,30 @@ describe("migrations", () => {
     });
     assert.equal(countAppDataItems(data), 0);
     assert.equal(data.onboardingComplete, false);
+  });
+
+  it("parses and keys personal and household workspaces safely", () => {
+    assert.deepEqual(parseStoredWorkspace(null), { kind: "personal" });
+    assert.deepEqual(parseStoredWorkspace("{bad json"), { kind: "personal" });
+    assert.deepEqual(
+      parseStoredWorkspace(JSON.stringify({ kind: "household", householdId: "" })),
+      { kind: "personal" },
+    );
+    assert.deepEqual(
+      parseStoredWorkspace(
+        JSON.stringify({
+          kind: "household",
+          householdId: "hh-123",
+          name: " Familien Kjærvik ",
+        }),
+      ),
+      { kind: "household", householdId: "hh-123", name: "Familien Kjærvik" },
+    );
+    assert.equal(householdStorageKey("hh-123"), "@oversiktsapp/household/hh-123");
+    assert.equal(workspaceKey({ kind: "personal" }), "personal");
+    assert.equal(
+      workspaceKey({ kind: "household", householdId: "hh-123", name: "Test" }),
+      "household:hh-123",
+    );
   });
 });

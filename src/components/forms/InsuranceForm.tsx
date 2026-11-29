@@ -31,7 +31,7 @@ import {
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
-import { TextSuggestions } from "../Common";
+import { getTextSuggestions, TextSuggestions } from "../Common";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
 
 export function InsuranceForm({
@@ -71,7 +71,16 @@ export function InsuranceForm({
   onSaveCustomCategory?: (label: string) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
 }) {
+  const { currency, trCat } = useI18n();
   const insuranceTypes = getInsuranceTypes(customCategories);
+  const suggestionGroups: [string, string[]][] = [
+    ["Forsikringer", insuranceTypes],
+  ];
+  const suggestions = getTextSuggestions(
+    fields.name || "",
+    suggestionGroups,
+    trCat,
+  );
   const inputState = matchCategoryInput(
     "insurance",
     fields.name || "",
@@ -105,7 +114,7 @@ export function InsuranceForm({
               <Text
                 style={[S.suggestionText, isSelected && S.suggestionTextOn]}
               >
-                {t}
+                {trCat(t)}
               </Text>
               {isMatched ? (
                 <Ionicons name="checkmark" size={16} color={C.white} />
@@ -135,7 +144,8 @@ export function InsuranceForm({
 
       <TextSuggestions
         query={fields.name || ""}
-        groups={[["Forsikringer", insuranceTypes]]}
+        groups={suggestionGroups}
+        suggestions={suggestions}
         onSelect={({ label }) => {
           setCustomInsuranceSelected(false);
           setField("name", label);
@@ -147,6 +157,7 @@ export function InsuranceForm({
           kind="insurance"
           label={inputState.label}
           canSave={inputState.canSave}
+          hasSuggestions={suggestions.length > 0}
           onSave={
             onSaveCustomCategory
               ? (label) => {
@@ -270,7 +281,7 @@ export function InsuranceForm({
             style={S.input}
           />
           <Text style={S.formLabel}>Forsikringssum</Text>
-          {useI18n().currency === "NOK" ? (
+          {currency === "NOK" ? (
             <View style={S.chips}>
               {(["kr", "G"] as InsuredValueUnit[]).map((v) => (
                 <Pressable

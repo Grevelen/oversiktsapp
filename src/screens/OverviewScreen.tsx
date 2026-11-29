@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { LayoutAnimation, Modal, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type {
@@ -6,16 +6,17 @@ import type {
   BudgetSummary,
   FormKind,
   Insight,
+  PersonFilter,
   Tab,
 } from "../domain/types";
 import { fmtPct, kr } from "../domain/formatters";
+import { getBudgetShareForPerson } from "../domain/statisticsEngine";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import {
   MonthMetric,
   MonthNavigator,
-  PeriodControl,
   Section,
   Stat,
 } from "../components/Common";
@@ -23,9 +24,9 @@ import { IntroCelebrationModal } from "../components/IntroCelebrationModal";
 
 export function OverviewScreen({
   annual,
-  togglePeriod,
   monthKey,
   onChangeMonth,
+  personFilter,
   data,
   setData,
   budget,
@@ -40,9 +41,9 @@ export function OverviewScreen({
   go,
 }: {
   annual: boolean;
-  togglePeriod: () => void;
   monthKey: string;
   onChangeMonth: (next: string) => void;
+  personFilter: PersonFilter;
   data: AppData;
   setData: Dispatch<SetStateAction<AppData>>;
   budget: BudgetSummary;
@@ -61,6 +62,10 @@ export function OverviewScreen({
   const [insightsOpen, setInsightsOpen] = useState(false);
   const [showIntroCelebration, setShowIntroCelebration] = useState(false);
   const [showSkipIntroConfirm, setShowSkipIntroConfirm] = useState(false);
+  const validPersonIds = useMemo(
+    () => new Set(data.people.map((p) => p.id)),
+    [data.people],
+  );
 
   const first = insights.length ? insights[0] : null;
   const shown = all ? insights.slice(1) : [];
@@ -280,9 +285,18 @@ export function OverviewScreen({
 
   const mult = annual ? 12 : 1;
   const activeTotals = annual ? budget.annual : budget;
-  const totalInsurance = data.insurance.reduce((a, b) => a + b.monthly, 0);
+  const totalInsurance = data.insurance.reduce(
+    (a, b) =>
+      a +
+      b.monthly *
+        (getBudgetShareForPerson(b.splits, personFilter, validPersonIds) / 100),
+    0,
+  );
   const totalSubscriptions = data.subscriptions.reduce(
-    (a, b) => a + b.monthly,
+    (a, b) =>
+      a +
+      b.monthly *
+        (getBudgetShareForPerson(b.splits, personFilter, validPersonIds) / 100),
     0,
   );
   const savingsRatePct =
@@ -334,7 +348,6 @@ export function OverviewScreen({
         openBudget={openBudget}
         openQuickAdd={openQuickAdd}
         annual={annual}
-        togglePeriod={togglePeriod}
       />
       <Pressable
         onPress={() => {
@@ -684,35 +697,61 @@ function OverviewHero({
   openBudget,
   openQuickAdd,
   annual,
-  togglePeriod,
 }: {
   budget: BudgetSummary;
   openBudget: () => void;
   openQuickAdd: () => void;
   annual: boolean;
-  togglePeriod: () => void;
 }) {
   const { tr } = useI18n();
   const totals = annual ? budget.annual : budget;
   return (
     <View style={[S.hero, totals.left < 0 && S.heroNegative]}>
-      <View style={S.inlinePeriodRow}>
-        <Text style={S.heroLabel}>
-          {totals.left < 0
-            ? tr("Minus", "Deficit")
-            : tr("Til overs", "Left over")}
-        </Text>
-        <PeriodControl annual={annual} toggle={togglePeriod} />
+      <View style={S.heroTop}>
+        <View style={S.heroTopLeft}>
+          <Text style={S.heroLabel}>
+            {totals.left < 0
+              ? tr("Minus", "Deficit")
+              : tr("Til overs", "Left over")}
+          </Text>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.58}
+            style={S.heroAmount}
+          >
+            {kr(Math.round(totals.left))}
+          </Text>
+        </View>
+        <View style={S.heroTopActions}>
+          <Pressable
+            onPress={openBudget}
+            hitSlop={{ top: 6, bottom: 4, left: 8, right: 6 }}
+            accessibilityRole="button"
+            accessibilityLabel={tr("Åpne budsjett", "Open budget")}
+            style={({ pressed }) => [S.heroLink, pressed && S.heroLinkPressed]}
+          >
+            <Text style={S.heroLinkText} numberOfLines={1}>
+              {tr("Åpne budsjett", "Open budget")}
+            </Text>
+            <Ionicons name="chevron-forward" size={13} color={C.white} />
+          </Pressable>
+          <Pressable
+            onPress={openQuickAdd}
+            hitSlop={{ top: 4, bottom: 6, left: 8, right: 6 }}
+            accessibilityRole="button"
+            accessibilityLabel={tr("Legg til post raskt", "Quick add item")}
+            style={({ pressed }) => [S.heroQuickAdd, pressed && S.pressedSoft]}
+          >
+            <Ionicons name="add" size={15} color={C.dark} />
+            <Text style={S.heroQuickAddText} numberOfLines={1}>
+              {tr("Legg til", "Add")}
+            </Text>
+          </Pressable>
+        </View>
       </View>
-      <Text
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.7}
-        style={S.heroAmount}
-      >
-        {kr(Math.round(totals.left))}
-      </Text>
-      <View style={S.row}>
+
+      <View style={S.heroStatsRow}>
         <Stat
           label={tr("Inntekter", "Income")}
           value={kr(Math.round(totals.income))}
@@ -725,30 +764,6 @@ function OverviewHero({
           label={tr("Sparing", "Savings")}
           value={kr(Math.round(totals.saving))}
         />
-      </View>
-      <View style={S.heroLinkRow}>
-        <Pressable
-          onPress={openQuickAdd}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          accessibilityRole="button"
-          accessibilityLabel={tr("Legg til post raskt", "Quick add item")}
-          style={({ pressed }) => [S.heroQuickAdd, pressed && S.pressedSoft]}
-        >
-          <Ionicons name="add" size={16} color={C.dark} />
-          <Text style={S.heroQuickAddText}>{tr("Legg til", "Quick add")}</Text>
-        </Pressable>
-        <Pressable
-          onPress={openBudget}
-          hitSlop={{ top: 8, bottom: 8, left: 10, right: 8 }}
-          accessibilityRole="button"
-          accessibilityLabel={tr("Åpne budsjett", "Open budget")}
-          style={({ pressed }) => [S.heroLink, pressed && S.heroLinkPressed]}
-        >
-          <Text style={S.heroLinkText}>
-            {tr("Åpne budsjett", "Open budget")}
-          </Text>
-          <Ionicons name="chevron-forward" size={14} color={C.white} />
-        </Pressable>
       </View>
     </View>
   );

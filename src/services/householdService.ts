@@ -226,6 +226,13 @@ export async function deleteGroup(householdId: string): Promise<void> {
   if (error) throw error;
 }
 
+export async function leaveHousehold(householdId: string): Promise<void> {
+  const { error } = await supabase.rpc("leave_household", {
+    target_household: householdId,
+  });
+  if (error) throw error;
+}
+
 export function subscribeToHousehold(
   householdId: string,
   onChange: (record: HouseholdDataRecord) => void,

@@ -15,8 +15,9 @@ import { GOAL_CATEGORIES, goalIcon } from "../domain/catalogs";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
   formatFilteredShareHint,
+  getBudgetShareForPerson,
   getPersonSortKey,
-  getShareForFilter,
+  isSharedItem,
 } from "../domain/statisticsEngine";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
@@ -29,13 +30,13 @@ import {
   Summary,
   Trash,
 } from "../components/Common";
-import { PersonFilterBar } from "../components/PersonFilterBar";
 
 const QUICK_DEPOSIT_PRESETS = [500, 1000, 2500, 5000];
 
 export function SavingsScreen({
   annual,
-  togglePeriod,
+  personFilter,
+  onResetPersonFilter,
   goals,
   people,
   add,
@@ -44,7 +45,8 @@ export function SavingsScreen({
   update,
 }: {
   annual: boolean;
-  togglePeriod: () => void;
+  personFilter: PersonFilter;
+  onResetPersonFilter: () => void;
   goals: Goal[];
   people: Person[];
   add: () => void;
@@ -54,17 +56,6 @@ export function SavingsScreen({
 }) {
   const { tr, trGoalCat, locale } = useI18n();
   const [sort, setSort] = useState<SortMode>("cost-desc");
-  const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
-
-  useEffect(() => {
-    if (
-      personFilter !== "all" &&
-      personFilter !== "shared" &&
-      !people.some((p) => p.id === personFilter)
-    ) {
-      setPersonFilter("all");
-    }
-  }, [people, personFilter]);
 
   useEffect(() => {
     if (people.length === 0 && sort === "person-asc") {
@@ -82,7 +73,11 @@ export function SavingsScreen({
       goals
         .map((goal) => ({
           goal,
-          share: getShareForFilter(goal.splits, personFilter, validPersonIds),
+          share: getBudgetShareForPerson(
+            goal.splits,
+            personFilter,
+            validPersonIds,
+          ),
         }))
         .filter((x) => x.share > 0),
     [goals, personFilter, validPersonIds],
@@ -105,14 +100,8 @@ export function SavingsScreen({
 
   return (
     <>
-      <PersonFilterBar
-        people={people}
-        value={personFilter}
-        onChange={setPersonFilter}
-      />
       <Summary
         annual={annual}
-        togglePeriod={togglePeriod}
         kicker={tr("FAST SPARING", "FIXED SAVINGS")}
         monthlyAmount={monthlyTotal}
         detail={tr(
@@ -149,16 +138,16 @@ export function SavingsScreen({
                   "Create an emergency fund, savings goal, or recurring investment to track your progress.",
                 )
               : tr(
-                  "Velg «Alle» over eller knytt et sparemål til denne personen.",
-                  "Select “All” above or assign a savings goal to this person.",
+                  "Velg «Alle» i toppteksten eller knytt et sparemål til denne personen.",
+                  "Select “All” in the header or assign a savings goal to this person.",
                 )
           }
           actionLabel={
             goals.length === 0
               ? tr("Opprett sparemål", "Create savings goal")
-              : undefined
+              : tr("Vis alle", "Show all")
           }
-          onAction={goals.length === 0 ? add : undefined}
+          onAction={goals.length === 0 ? add : onResetPersonFilter}
         />
       ) : (
         groups.map((category) => {
@@ -191,7 +180,12 @@ export function SavingsScreen({
                   annual={annual}
                   goal={g}
                   share={share}
-                  peopleTag={formatSplitsSummary(g.splits, people)}
+                  peopleTag={
+                    formatSplitsSummary(g.splits, people) ||
+                    (people.length > 0 && isSharedItem(g.splits, validPersonIds)
+                      ? tr("Felles", "Shared")
+                      : "")
+                  }
                   del={() => del(g.id, g.name)}
                   edit={() => edit(g.id)}
                   update={(n) => update(g.id, n)}
@@ -232,10 +226,15 @@ function GoalCard({
   const scaledMonthly = goal.monthly * ratio;
   const scaledSaved = Math.round(goal.saved * ratio);
   const scaledTarget = Math.round(goal.target * ratio);
-  const shareHint = formatFilteredShareHint(
-    share,
-    kr(Math.round(goal.monthly * (annual ? 12 : 1))),
-  );
+  const shareHint =
+    goal.monthly > 0
+      ? formatFilteredShareHint(
+          share,
+          kr(Math.round(goal.monthly * (annual ? 12 : 1))),
+        )
+      : share < 100
+        ? peopleTag
+        : "";
 
   const {
     usesTarget,
@@ -245,7 +244,16 @@ function GoalCard({
     forecast,
     requiredMonthly,
     planText,
-  } = calculateGoalMetrics(goal);
+  } = calculateGoalMetrics(
+    share < 100
+      ? {
+          ...goal,
+          monthly: scaledMonthly,
+          saved: goal.saved * ratio,
+          target: goal.target * ratio,
+        }
+      : goal,
+  );
 
   const parsedDeposit = num(depositInput);
   const metaParts = [
