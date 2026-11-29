@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Keyboard,
   LayoutAnimation,
   Pressable,
   Text,
@@ -9,16 +10,23 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { Person, PersonSplit } from "../../domain/types";
-import { fmtPct } from "../../domain/formatters";
-import { equalSplits, formatSplitsSummary } from "../../domain/peopleEngine";
+import { fmtPct, uid } from "../../domain/formatters";
+import {
+  PERSON_COLORS,
+  equalSplits,
+  formatSplitsSummary,
+  nextPersonColor,
+} from "../../domain/peopleEngine";
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
+import { InfoTipButton } from "../InfoTip";
 
 export function PersonSplitPicker({
   people,
   splits,
   onChange,
+  onAddPerson,
   onInputFocus,
   onExpandSplit,
   onOpenFamilySetup,
@@ -27,6 +35,7 @@ export function PersonSplitPicker({
   people: Person[];
   splits: PersonSplit[];
   onChange: (next: PersonSplit[]) => void;
+  onAddPerson?: (person: Person) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
   onExpandSplit?: () => void;
   onOpenFamilySetup?: () => void;
@@ -35,6 +44,10 @@ export function PersonSplitPicker({
   const { tr } = useI18n();
   const [customOpen, setCustomOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [addingPerson, setAddingPerson] = useState(false);
+  const [newPersonName, setNewPersonName] = useState("");
+  const [newPersonColor, setNewPersonColor] = useState(PERSON_COLORS[0]);
+  const [newPersonError, setNewPersonError] = useState("");
 
   const hasPeople = people.length > 0;
   const selectedIds = splits.map((s) => s.personId);
@@ -52,7 +65,61 @@ export function PersonSplitPicker({
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     const next = !infoOpen;
     setInfoOpen(next);
-    if (next) onExpandSplit?.();
+    if (next) {
+      setAddingPerson(false);
+      onExpandSplit?.();
+    }
+  };
+
+  const openInlineAddPerson = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setInfoOpen(false);
+    setNewPersonName("");
+    setNewPersonColor(nextPersonColor(people));
+    setNewPersonError("");
+    setAddingPerson(true);
+    onExpandSplit?.();
+  };
+
+  const cancelInlineAddPerson = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    Keyboard.dismiss();
+    setAddingPerson(false);
+    setNewPersonName("");
+    setNewPersonError("");
+  };
+
+  const handleCreatePerson = () => {
+    const trimmed = newPersonName.trim();
+    if (!trimmed) {
+      setNewPersonError(tr("Skriv inn et navn.", "Enter a name."));
+      return;
+    }
+    const duplicate = people.some(
+      (p) => p.name.trim().toLowerCase() === trimmed.toLowerCase(),
+    );
+    if (duplicate) {
+      setNewPersonError(
+        tr(
+          "Det finnes allerede en person med dette navnet.",
+          "A person with this name already exists.",
+        ),
+      );
+      return;
+    }
+    if (!onAddPerson) return;
+    const created: Person = {
+      id: uid("p"),
+      name: trimmed,
+      color: newPersonColor,
+    };
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    onAddPerson(created);
+    onChange(equalSplits([...selectedIds, created.id]));
+    setAddingPerson(false);
+    setNewPersonName("");
+    setNewPersonError("");
+    Keyboard.dismiss();
   };
 
   const togglePerson = (personId: string) => {
@@ -93,27 +160,14 @@ export function PersonSplitPicker({
           <Text style={[S.formLabel, { marginTop: 0, marginBottom: 0 }]}>
             {tr("Tilknyttet", "Assigned to")}
           </Text>
-          <Pressable
+          <InfoTipButton
+            open={infoOpen}
             onPress={toggleInfo}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: infoOpen }}
             accessibilityLabel={tr(
               "Informasjon om tilknytning per person",
               "Information about assigning per person",
             )}
-            style={({ pressed }) => [
-              S.personHelpBtn,
-              infoOpen && S.personHelpBtnOn,
-              pressed && S.pressedSubtle,
-            ]}
-          >
-            <Ionicons
-              name="help-circle-outline"
-              size={18}
-              color={infoOpen ? C.green : C.muted}
-            />
-          </Pressable>
+          />
         </View>
         {hasPeople ? (
           <Text numberOfLines={1} style={S.personStatusLabel}>
@@ -130,16 +184,22 @@ export function PersonSplitPicker({
               {tr("Kun meg", "Just me")}
             </Text>
           </View>
-          {onOpenFamilySetup ? (
+          {onAddPerson ? (
             <Pressable
-              onPress={onOpenFamilySetup}
+              onPress={addingPerson ? cancelInlineAddPerson : openInlineAddPerson}
               accessibilityRole="button"
+              accessibilityState={{ expanded: addingPerson }}
               style={({ pressed }) => [
                 S.personAddChip,
+                addingPerson && { borderColor: C.green, backgroundColor: C.pale },
                 pressed && S.pressedSubtle,
               ]}
             >
-              <Ionicons name="add" size={14} color={C.green} />
+              <Ionicons
+                name={addingPerson ? "close" : "add"}
+                size={14}
+                color={C.green}
+              />
               <Text style={S.personAddChipText}>
                 {tr("Legg til person", "Add person")}
               </Text>
@@ -197,24 +257,102 @@ export function PersonSplitPicker({
               </Pressable>
             );
           })}
-          {onOpenFamilySetup ? (
+          {onAddPerson ? (
             <Pressable
-              onPress={onOpenFamilySetup}
+              onPress={addingPerson ? cancelInlineAddPerson : openInlineAddPerson}
               accessibilityRole="button"
+              accessibilityState={{ expanded: addingPerson }}
               accessibilityLabel={tr(
-                "Legg til person i husholdning",
-                "Add person to household",
+                "Legg til ny person",
+                "Add new person",
               )}
               style={({ pressed }) => [
                 S.personAddChip,
+                addingPerson && { borderColor: C.green, backgroundColor: C.pale },
                 pressed && S.pressedSubtle,
               ]}
             >
-              <Ionicons name="add" size={14} color={C.green} />
+              <Ionicons
+                name={addingPerson ? "close" : "add"}
+                size={14}
+                color={C.green}
+              />
             </Pressable>
           ) : null}
         </View>
       )}
+
+      {addingPerson ? (
+        <View style={S.inlinePersonComposer}>
+          <Text style={S.inlinePersonComposerTitle}>
+            {tr("Ny person i budsjettet", "New person in budget")}
+          </Text>
+          <TextInput
+            value={newPersonName}
+            onChangeText={(v) => {
+              setNewPersonName(v);
+              if (newPersonError) setNewPersonError("");
+            }}
+            onFocus={onInputFocus}
+            autoFocus
+            autoCapitalize="words"
+            returnKeyType="done"
+            onSubmitEditing={handleCreatePerson}
+            placeholder={tr("Navn (f.eks. Ola eller Kari)", "Name (e.g. Alex or Sara)")}
+            style={[S.input, { marginBottom: 0 }]}
+          />
+          <View style={[S.personColorRow, { marginVertical: 2 }]}>
+            {PERSON_COLORS.map((color) => (
+              <Pressable
+                key={color}
+                onPress={() => setNewPersonColor(color)}
+                accessibilityRole="button"
+                accessibilityLabel={tr(`Velg farge ${color}`, `Choose color ${color}`)}
+                style={[
+                  S.personColorSwatch,
+                  { backgroundColor: color },
+                  newPersonColor === color && S.personColorSwatchOn,
+                ]}
+              >
+                {newPersonColor === color ? (
+                  <Ionicons name="checkmark" size={14} color={C.white} />
+                ) : null}
+              </Pressable>
+            ))}
+          </View>
+          {newPersonError ? (
+            <Text style={S.inlineErrorText}>{newPersonError}</Text>
+          ) : null}
+          <View style={S.inlinePersonActions}>
+            <Pressable
+              onPress={cancelInlineAddPerson}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.secondaryButton,
+                { flex: 1 },
+                pressed && S.pressedSubtle,
+              ]}
+            >
+              <Text style={S.secondaryButtonText}>
+                {tr("Avbryt", "Cancel")}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={handleCreatePerson}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.primarySmall,
+                { flex: 1, marginTop: 0 },
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <Text style={S.primaryText}>
+                {tr("Legg til og velg", "Add & select")}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
 
       {infoOpen ? (
         <View style={S.personInfoCard}>

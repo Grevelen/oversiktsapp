@@ -154,6 +154,9 @@ export function IncomeForm({
               <Pressable
                 key={group}
                 onPress={() => {
+                  LayoutAnimation.configureNext(
+                    LayoutAnimation.Presets.easeInEaseOut,
+                  );
                   autoOpenedRef.current = false;
                   setIncomeGroup(group);
                 }}
@@ -176,23 +179,39 @@ export function IncomeForm({
           </View>
         ) : (
           <>
-            <Pressable
-              onPress={() => {
-                autoOpenedRef.current = false;
-                setIncomeGroup(null);
-              }}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                S.categoryBack,
-                pressed && S.pressedSubtle,
-              ]}
-            >
-              <Ionicons name="chevron-back" size={18} color={C.green} />
-              <Text style={S.categoryBackText}>
-                {tr("Alle kategorier", "All categories")}
-              </Text>
-            </Pressable>
-            <Text style={S.expenseSelectedTitle}>{trCat(incomeGroup)}</Text>
+            <View style={S.categorySelectedRow}>
+              <Pressable
+                onPress={() => {
+                  LayoutAnimation.configureNext(
+                    LayoutAnimation.Presets.easeInEaseOut,
+                  );
+                  autoOpenedRef.current = false;
+                  setIncomeGroup(null);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: true }}
+                accessibilityHint={tr(
+                  "Trykk for å vise alle kategorier",
+                  "Tap to show all categories",
+                )}
+                style={({ pressed }) => [
+                  S.categoryChoice,
+                  S.categoryChoiceOn,
+                  pressed && S.pressedSoft,
+                ]}
+              >
+                <View style={[S.categoryIcon, S.categoryIconOn]}>
+                  <Ionicons
+                    name={incomeGroupIcon(incomeGroup)}
+                    size={18}
+                    color={C.white}
+                  />
+                </View>
+                <Text style={[S.categoryChoiceText, S.categoryChoiceTextOn]}>
+                  {trCat(incomeGroup)}
+                </Text>
+              </Pressable>
+            </View>
             <View style={S.expenseOptionList}>
               {(groups.find(([g]) => g === incomeGroup)?.[1] || []).map((t) => {
                 const isSelected =
@@ -296,6 +315,28 @@ export function IncomeForm({
               : undefined
           }
         />
+      ) : null}
+
+      {incomeGroup ? (
+        <Pressable
+          onPress={() => {
+            LayoutAnimation.configureNext(
+              LayoutAnimation.Presets.easeInEaseOut,
+            );
+            autoOpenedRef.current = false;
+            setIncomeGroup(null);
+          }}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            S.categoryBackBottom,
+            pressed && S.pressedSubtle,
+          ]}
+        >
+          <Ionicons name="chevron-back" size={16} color={C.green} />
+          <Text style={S.categoryBackText}>
+            {tr("Alle kategorier", "All categories")}
+          </Text>
+        </Pressable>
       ) : null}
 
       {personPicker}

@@ -71,6 +71,7 @@ export function ItemFormModal({
   activeMonthKey,
   activePersonFilter,
   people,
+  onAddPerson,
   onOpenFamilySetup,
   onOpenStatistics,
   customCategories,
@@ -88,6 +89,7 @@ export function ItemFormModal({
   activeMonthKey: string;
   activePersonFilter?: PersonFilter;
   people: Person[];
+  onAddPerson?: (person: Person) => void;
   onOpenFamilySetup?: () => void;
   onOpenStatistics?: () => void;
   customCategories?: CustomCategories;
@@ -764,6 +766,7 @@ export function ItemFormModal({
                   people={people}
                   splits={splits}
                   onChange={setSplits}
+                  onAddPerson={onAddPerson}
                   onInputFocus={onInputFocus}
                   onExpandSplit={() => scrollToEnd(80)}
                   onOpenFamilySetup={
@@ -943,17 +946,17 @@ export function ItemFormModal({
                   onPress={() => submit(true)}
                   accessibilityRole="button"
                   accessibilityLabel={tr(
-                    "Lagre og legg til en til",
-                    "Save and add another",
+                    "Lagre denne posten og legg til en ny",
+                    "Save this item and add a new one",
                   )}
                   style={({ pressed }) => [
                     S.formSaveAddAnother,
                     pressed && S.pressedSoft,
                   ]}
                 >
-                  <Ionicons name="add" size={18} color={C.green} />
-                  <Text style={S.formSaveAddAnotherText}>
-                    {tr("Ny", "Add another")}
+                  <Ionicons name="add" size={17} color={C.green} />
+                  <Text numberOfLines={1} style={S.formSaveAddAnotherText}>
+                    {tr("Lagre og ny", "Save & new")}
                   </Text>
                 </Pressable>
               ) : null}

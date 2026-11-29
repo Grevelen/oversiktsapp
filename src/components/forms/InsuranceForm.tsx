@@ -26,6 +26,7 @@ import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { getTextSuggestions, TextSuggestions } from "../Common";
+import { InfoSectionHeader } from "../InfoTip";
 import { AmountHeroField } from "./AmountHeroField";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
 import { FormDateField } from "./FormDateField";
@@ -324,9 +325,26 @@ export function InsuranceForm({
             placeholder={tr("Dekningstype", "Coverage type")}
             style={S.input}
           />
-          <Text style={S.formLabel}>
-            {tr("Forsikringssum", "Insured value")}
-          </Text>
+          {currency === "NOK" ? (
+            <InfoSectionHeader
+              title={tr("Forsikringssum", "Insured value")}
+              titleStyle={[S.formLabel, { marginTop: 0, marginBottom: 0 }]}
+              containerStyle={{ marginTop: 10, marginBottom: 6 }}
+              infoTitle={tr("Kroner eller G", "NOK or G")}
+              infoText={tr(
+                "1 G er folketrygdens grunnbeløp. Brukes ofte på person-, livs- og uføreforsikringer.",
+                "1 G is the Norwegian National Insurance basic amount, commonly used for life and disability policies.",
+              )}
+              infoAccessibilityLabel={tr(
+                "Informasjon om forsikringssum og G",
+                "Information about insured value and G",
+              )}
+            />
+          ) : (
+            <Text style={S.formLabel}>
+              {tr("Forsikringssum", "Insured value")}
+            </Text>
+          )}
           <TextInput
             value={fields.insuredValue || ""}
             onChangeText={(v) => setField("insuredValue", groupDigits(v))}

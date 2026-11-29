@@ -228,6 +228,9 @@ export function ExpenseForm({
               <Pressable
                 key={group}
                 onPress={() => {
+                  LayoutAnimation.configureNext(
+                    LayoutAnimation.Presets.easeInEaseOut,
+                  );
                   autoOpenedRef.current = false;
                   setExpenseGroup(group);
                 }}
@@ -250,24 +253,98 @@ export function ExpenseForm({
           </View>
         ) : (
           <>
-            <Pressable
-              onPress={() => {
-                autoOpenedRef.current = false;
-                setExpenseGroup(null);
-                setSubscriptionGroup(null);
-              }}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                S.categoryBack,
-                pressed && S.pressedSubtle,
-              ]}
-            >
-              <Ionicons name="chevron-back" size={18} color={C.green} />
-              <Text style={S.categoryBackText}>
-                {tr("Alle kategorier", "All categories")}
-              </Text>
-            </Pressable>
-            <Text style={S.expenseSelectedTitle}>{trCat(expenseGroup)}</Text>
+            <View style={S.categorySelectedRow}>
+              {expenseGroup === "Abonnement" && subscriptionGroup ? (
+                <>
+                  <Pressable
+                    onPress={() => {
+                      LayoutAnimation.configureNext(
+                        LayoutAnimation.Presets.easeInEaseOut,
+                      );
+                      autoOpenedRef.current = false;
+                      setSubscriptionGroup(null);
+                    }}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      S.categoryParentPill,
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Ionicons
+                      name={expenseGroupIcon(expenseGroup)}
+                      size={16}
+                      color={C.green}
+                    />
+                    <Text style={S.categoryParentPillText}>
+                      {trCat(expenseGroup)}
+                    </Text>
+                  </Pressable>
+                  <Ionicons name="chevron-forward" size={14} color={C.muted} />
+                  <Pressable
+                    onPress={() => {
+                      LayoutAnimation.configureNext(
+                        LayoutAnimation.Presets.easeInEaseOut,
+                      );
+                      autoOpenedRef.current = false;
+                      setSubscriptionGroup(null);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: true }}
+                    style={({ pressed }) => [
+                      S.categoryChoice,
+                      S.categoryChoiceOn,
+                      pressed && S.pressedSoft,
+                    ]}
+                  >
+                    <View style={[S.categoryIcon, S.categoryIconOn]}>
+                      <Ionicons
+                        name={subscriptionGroupIcon(subscriptionGroup)}
+                        size={18}
+                        color={C.white}
+                      />
+                    </View>
+                    <Text
+                      style={[S.categoryChoiceText, S.categoryChoiceTextOn]}
+                    >
+                      {trCat(subscriptionGroup)}
+                    </Text>
+                  </Pressable>
+                </>
+              ) : (
+                <Pressable
+                  onPress={() => {
+                    LayoutAnimation.configureNext(
+                      LayoutAnimation.Presets.easeInEaseOut,
+                    );
+                    autoOpenedRef.current = false;
+                    setExpenseGroup(null);
+                    setSubscriptionGroup(null);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: true }}
+                  accessibilityHint={tr(
+                    "Trykk for å vise alle kategorier",
+                    "Tap to show all categories",
+                  )}
+                  style={({ pressed }) => [
+                    S.categoryChoice,
+                    S.categoryChoiceOn,
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <View style={[S.categoryIcon, S.categoryIconOn]}>
+                    <Ionicons
+                      name={expenseGroupIcon(expenseGroup)}
+                      size={18}
+                      color={C.white}
+                    />
+                  </View>
+                  <Text style={[S.categoryChoiceText, S.categoryChoiceTextOn]}>
+                    {trCat(expenseGroup)}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
 
             {expenseGroup === "Abonnement" ? (
               !subscriptionGroup ? (
@@ -276,6 +353,9 @@ export function ExpenseForm({
                     <Pressable
                       key={group}
                       onPress={() => {
+                        LayoutAnimation.configureNext(
+                          LayoutAnimation.Presets.easeInEaseOut,
+                        );
                         autoOpenedRef.current = false;
                         setSubscriptionGroup(group);
                         mergeFields({ name: "", category: "Abonnement" });
@@ -298,84 +378,62 @@ export function ExpenseForm({
                   ))}
                 </View>
               ) : (
-                <>
-                  <Pressable
-                    onPress={() => {
-                      autoOpenedRef.current = false;
-                      setSubscriptionGroup(null);
-                    }}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      S.categoryBack,
-                      pressed && S.pressedSubtle,
-                    ]}
-                  >
-                    <Ionicons name="chevron-back" size={18} color={C.green} />
-                    <Text style={S.categoryBackText}>
-                      {tr(
-                        "Alle abonnementskategorier",
-                        "All subscription categories",
-                      )}
-                    </Text>
-                  </Pressable>
-                  <Text style={S.expenseSelectedTitle}>
-                    {trCat(subscriptionGroup)}
-                  </Text>
-                  <View style={S.expenseOptionList}>
-                    {(
-                      subscriptionGroups.find(
-                        ([g]) => g === subscriptionGroup,
-                      )?.[1] || []
-                    ).map((t) => {
-                      const isSelected =
-                        !isPlaceholderCategory(t) &&
-                        exactMatch?.group === "Abonnement" &&
-                        exactMatch?.subGroup === subscriptionGroup &&
-                        exactMatch?.label === t;
-                      return (
-                        <Pressable
-                          key={t}
-                          onPress={() => {
-                            autoOpenedRef.current = false;
-                            const placeholder = isPlaceholderCategory(t);
-                            mergeFields({
-                              name: placeholder ? "" : t,
-                              category: "Abonnement",
-                            });
-                            if (placeholder) {
-                              nameInputRef.current?.focus();
-                            } else if (!fields.monthly) {
-                              amountInputRef.current?.focus();
-                            }
-                          }}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: isSelected }}
-                          style={({ pressed }) => [
-                            S.expenseOption,
-                            isSelected && S.expenseOptionOn,
-                            pressed && S.pressedSubtle,
+                <View style={S.expenseOptionList}>
+                  {(
+                    subscriptionGroups.find(
+                      ([g]) => g === subscriptionGroup,
+                    )?.[1] || []
+                  ).map((t) => {
+                    const isSelected =
+                      !isPlaceholderCategory(t) &&
+                      exactMatch?.group === "Abonnement" &&
+                      exactMatch?.subGroup === subscriptionGroup &&
+                      exactMatch?.label === t;
+                    return (
+                      <Pressable
+                        key={t}
+                        onPress={() => {
+                          autoOpenedRef.current = false;
+                          const placeholder = isPlaceholderCategory(t);
+                          mergeFields({
+                            name: placeholder ? "" : t,
+                            category: "Abonnement",
+                          });
+                          if (placeholder) {
+                            nameInputRef.current?.focus();
+                          } else if (!fields.monthly) {
+                            amountInputRef.current?.focus();
+                          } else {
+                            Keyboard.dismiss();
+                          }
+                        }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                        style={({ pressed }) => [
+                          S.expenseOption,
+                          isSelected && S.expenseOptionOn,
+                          pressed && S.pressedSubtle,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            S.expenseOptionText,
+                            isSelected && S.expenseOptionTextOn,
                           ]}
                         >
-                          <Text
-                            style={[
-                              S.expenseOptionText,
-                              isSelected && S.expenseOptionTextOn,
-                            ]}
-                          >
-                            {trCat(t)}
-                          </Text>
-                          {isSelected ? (
-                            <Ionicons
-                              name="checkmark"
-                              size={20}
-                              color={C.white}
-                            />
-                          ) : null}
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </>
+                          {trCat(t)}
+                        </Text>
+                        {isSelected ? (
+                          <Ionicons
+                            name="checkmark"
+                            size={20}
+                            color={C.white}
+                          />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
               )
             ) : (
               <View style={S.expenseOptionList}>
@@ -400,6 +458,8 @@ export function ExpenseForm({
                           nameInputRef.current?.focus();
                         } else if (!fields.monthly && t !== "Boliglån") {
                           amountInputRef.current?.focus();
+                        } else {
+                          Keyboard.dismiss();
                         }
                       }}
                       accessibilityRole="button"
@@ -497,6 +557,35 @@ export function ExpenseForm({
               : undefined
           }
         />
+      ) : null}
+
+      {expenseGroup ? (
+        <Pressable
+          onPress={() => {
+            LayoutAnimation.configureNext(
+              LayoutAnimation.Presets.easeInEaseOut,
+            );
+            autoOpenedRef.current = false;
+            if (expenseGroup === "Abonnement" && subscriptionGroup) {
+              setSubscriptionGroup(null);
+            } else {
+              setExpenseGroup(null);
+              setSubscriptionGroup(null);
+            }
+          }}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            S.categoryBackBottom,
+            pressed && S.pressedSubtle,
+          ]}
+        >
+          <Ionicons name="chevron-back" size={16} color={C.green} />
+          <Text style={S.categoryBackText}>
+            {expenseGroup === "Abonnement" && subscriptionGroup
+              ? tr("Alle abonnementskategorier", "All subscription categories")
+              : tr("Alle kategorier", "All categories")}
+          </Text>
+        </Pressable>
       ) : null}
 
       {expenseGroup === "Forsikringer" ? (

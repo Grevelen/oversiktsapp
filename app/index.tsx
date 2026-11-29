@@ -883,6 +883,7 @@ export default function App() {
             activeMonthKey={activeMonthKey}
             activePersonFilter={activePersonFilter}
             people={data.people}
+            onAddPerson={addPerson}
             onOpenFamilySetup={() => {
               setMenuInitialSection("family");
               setAboutOpen(true);

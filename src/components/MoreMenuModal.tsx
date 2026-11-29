@@ -43,6 +43,7 @@ import {
 } from "../domain/peopleEngine";
 import { useI18n } from "../i18n";
 import { SheetHandle } from "./Common";
+import { InfoSectionHeader } from "./InfoTip";
 import {
   useFormAutoScroll,
   useKeyboardVisible,
@@ -1208,7 +1209,26 @@ export function MoreMenuModal({
 
             {section === "account" ? (
               <View style={S.aboutSection}>
-                <Text style={S.aboutTitle}>{tr("Konto", "Account")}</Text>
+                {session ? (
+                  <Text style={S.aboutTitle}>{tr("Konto", "Account")}</Text>
+                ) : (
+                  <InfoSectionHeader
+                    title={tr("Konto", "Account")}
+                    containerStyle={{ marginBottom: 4 }}
+                    infoTitle={tr(
+                      "Hva som lagres i skyen",
+                      "What is stored in the cloud",
+                    )}
+                    infoText={tr(
+                      "Innlogging synkroniserer inntekter, utgifter, forsikringer, abonnement, sparemål, personer og egne kategorier i Min sky. Ingenting deles med andre før du oppretter eller blir med i en husholdning. Overs lagrer ingen bankinnlogging eller kortinformasjon.",
+                      "Signing in syncs your income, expenses, insurance, subscriptions, savings goals, people, and custom categories in My Cloud. Nothing is shared until you create or join a household. Overs never stores bank logins or card details.",
+                    )}
+                    infoAccessibilityLabel={tr(
+                      "Informasjon om konto og skylagring",
+                      "Information about account and cloud storage",
+                    )}
+                  />
+                )}
                 {!authReady ? (
                   <Text style={S.aboutText}>
                     {tr("Kontrollerer innlogging …", "Checking sign-in …")}
@@ -1377,24 +1397,32 @@ export function MoreMenuModal({
                     </View>
 
                     <View style={S.cloudCard}>
-                      <View style={S.cloudCardCopy}>
-                        <Text style={S.aboutTitle}>
-                          {activeWorkspace.kind === "household"
+                      <InfoSectionHeader
+                        title={
+                          activeWorkspace.kind === "household"
                             ? activeWorkspace.name
-                            : tr("Min sky", "My Cloud")}
-                        </Text>
-                        <Text style={S.aboutText}>
-                          {activeWorkspace.kind === "household"
+                            : tr("Min sky", "My Cloud")
+                        }
+                        infoTitle={tr(
+                          "Hva som lagres i skyen",
+                          "What is stored in the cloud",
+                        )}
+                        infoText={
+                          activeWorkspace.kind === "household"
                             ? tr(
-                                "Du er aktiv i en delt husholdning. Endringer synkroniseres automatisk med alle medlemmer.",
-                                "You are active in a shared household. Changes sync automatically with all members.",
+                                "Inntekter, utgifter, forsikringer, abonnement, sparemål, personer og egne kategorier i denne husholdningen lagres i skyen og synkroniseres med medlemmene. Overs lagrer ingen bankinnlogging eller kortinformasjon.",
+                                "Income, expenses, insurance, subscriptions, savings goals, people, and custom categories in this household are stored in the cloud and synced with members. Overs never stores bank logins or card details.",
                               )
                             : tr(
-                                "Private data synkroniseres automatisk på enheter der du er logget inn med samme Overs-konto.",
-                                "Personal data syncs automatically across devices where you are signed in with the same Overs account.",
-                              )}
-                        </Text>
-                      </View>
+                                "Inntekter, utgifter, forsikringer, abonnement, sparemål, personer og egne kategorier lagres knyttet til din Overs-konto og synkroniseres på enheter du logger inn på. Overs lagrer ingen bankinnlogging eller kortinformasjon.",
+                                "Income, expenses, insurance, subscriptions, savings goals, people, and custom categories are stored with your Overs account and synced across devices you sign in to. Overs never stores bank logins or card details.",
+                              )
+                        }
+                        infoAccessibilityLabel={tr(
+                          "Informasjon om hva som lagres i skyen",
+                          "Information about what is stored in the cloud",
+                        )}
+                      />
                       {personalCloudEnabled ? (
                         <Pressable
                           onPress={async () => {
@@ -1532,12 +1560,6 @@ export function MoreMenuModal({
                   </>
                 ) : (
                   <>
-                    <Text style={S.aboutText}>
-                      {tr(
-                        "Logg inn for automatisk sikkerhetskopiering i Min sky og delt husholdning. Ingenting deles før du oppretter eller blir med i en husholdning.",
-                        "Sign in for automatic backup in My Cloud and shared households. Nothing is shared until you create or join a household.",
-                      )}
-                    </Text>
                     {Platform.OS === "ios" ? (
                       <Pressable
                         onPress={startAppleLogin}
@@ -1763,15 +1785,17 @@ export function MoreMenuModal({
               <>
                 {session && households.length > 0 ? (
                   <View style={S.aboutSection}>
-                    <Text style={S.aboutTitle}>
-                      {tr("Aktivt budsjett", "Active budget")}
-                    </Text>
-                    <Text style={S.aboutText}>
-                      {tr(
-                        "Bytt mellom ditt private budsjett og delt husholdning. Alle medlemmer ser og redigerer budsjettene per person automatisk.",
-                        "Switch between your personal budget and a shared household. All members view and edit per-person budgets automatically.",
+                    <InfoSectionHeader
+                      title={tr("Aktivt budsjett", "Active budget")}
+                      infoText={tr(
+                        "Bytt mellom ditt private budsjett og delt husholdning. Medlemmer ser og redigerer husholdningens budsjetter automatisk.",
+                        "Switch between your personal budget and a shared household. Members view and edit the household's budgets automatically.",
                       )}
-                    </Text>
+                      infoAccessibilityLabel={tr(
+                        "Informasjon om aktivt budsjett",
+                        "Information about active budget",
+                      )}
+                    />
                     <View style={S.settingsChipRow}>
                       <Pressable
                         onPress={() =>
@@ -1838,20 +1862,24 @@ export function MoreMenuModal({
                 ) : null}
 
                 <View style={S.aboutSection}>
-                  <Text style={S.aboutTitle}>
-                    {editingPersonId
-                      ? tr("Rediger person", "Edit person")
-                      : tr(
-                          "Personer i husholdningen",
-                          "People in household",
-                        )}
-                  </Text>
-                  <Text style={S.aboutText}>
-                    {tr(
-                      "Legg til partner, barn eller andre du deler økonomi med. Alle poster markert som Felles vises i hvert enkelt budsjett.",
-                      "Add a partner, children, or anyone you share finances with. All items marked as Shared appear in every individual budget.",
+                  <InfoSectionHeader
+                    title={
+                      editingPersonId
+                        ? tr("Rediger person", "Edit person")
+                        : tr(
+                            "Personer i husholdningen",
+                            "People in household",
+                          )
+                    }
+                    infoText={tr(
+                      "Legg til partner, barn eller andre du deler økonomi med. Alle poster markert som Felles vises i hvert enkelt budsjett og som egen linje i Statistikk.",
+                      "Add a partner, children, or anyone you share finances with. All items marked as Shared appear in every individual budget and as a separate line in Statistics.",
                     )}
-                  </Text>
+                    infoAccessibilityLabel={tr(
+                      "Informasjon om personer i husholdningen",
+                      "Information about people in household",
+                    )}
+                  />
                   <TextInput
                     ref={personInputRef}
                     value={personName}
@@ -1934,10 +1962,10 @@ export function MoreMenuModal({
                   </View>
 
                   {localData.people.length === 0 ? (
-                    <Text style={[S.aboutText, { marginTop: 12 }]}>
+                    <Text style={[S.aboutText, { marginTop: 10 }]}>
                       {tr(
-                        "Ingen personer er lagt til ennå. Alle poster regnes som Felles frem til du knytter dem til én eller flere personer.",
-                        "No people added yet. All items count as Shared until you assign them to one or more people.",
+                        "Ingen personer lagt til ennå.",
+                        "No people added yet.",
                       )}
                     </Text>
                   ) : (
@@ -2028,31 +2056,38 @@ export function MoreMenuModal({
                 </View>
 
                 <View style={S.aboutSection}>
-                  <Text style={S.aboutTitle}>
-                    {tr("Deling og synkronisering", "Sharing & sync")}
-                  </Text>
+                  <InfoSectionHeader
+                    title={tr("Deling og synkronisering", "Sharing & sync")}
+                    infoText={
+                      !session
+                        ? tr(
+                            "Logg inn under «Konto og sky» for å invitere partner eller andre i husholdningen. Da får alle tilgang til husholdningens budsjetter på sine egne enheter.",
+                            "Sign in under “Account & cloud” to invite your partner or others in your household so everyone can access the household budgets on their own devices.",
+                          )
+                        : tr(
+                            "Opprett en delt husholdning eller bli med via invitasjonskode. Alle medlemmer ser og redigerer husholdningens budsjetter og personer.",
+                            "Create a shared household or join using an invite code. All members view and edit the household's budgets and people.",
+                          )
+                    }
+                    infoAccessibilityLabel={tr(
+                      "Informasjon om deling og synkronisering",
+                      "Information about sharing and sync",
+                    )}
+                  />
                   {!session ? (
-                    <>
-                      <Text style={S.aboutText}>
-                        {tr(
-                          "Logg inn under «Konto og sky» for å invitere partner eller andre i husholdningen. Da får alle tilgang til alle budsjettene på sine egne enheter.",
-                          "Sign in under “Account & cloud” to invite your partner or others in your household so everyone gets access to all budgets on their own devices.",
-                        )}
+                    <Pressable
+                      onPress={() => navigateSection("account")}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        S.primary,
+                        { marginTop: 10 },
+                        pressed && S.pressedSoft,
+                      ]}
+                    >
+                      <Text style={S.primaryText}>
+                        {tr("Logg inn for å dele", "Sign in to share")}
                       </Text>
-                      <Pressable
-                        onPress={() => navigateSection("account")}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [
-                          S.primary,
-                          { marginTop: 12 },
-                          pressed && S.pressedSoft,
-                        ]}
-                      >
-                        <Text style={S.primaryText}>
-                          {tr("Gå til Konto og sky", "Go to Account & cloud")}
-                        </Text>
-                      </Pressable>
-                    </>
+                    </Pressable>
                   ) : (
                     <>
                       {households.length > 0 ? (
@@ -2448,12 +2483,6 @@ export function MoreMenuModal({
                         </View>
                       ) : (
                         <View style={{ marginTop: 8 }}>
-                          <Text style={S.aboutText}>
-                            {tr(
-                              "Opprett en delt husholdning for å gi medlemmer tilgang til alle budsjettene per person.",
-                              "Create a shared household to give members access to all budgets per person.",
-                            )}
-                          </Text>
                           <TextInput
                             value={householdName}
                             onChangeText={setHouseholdName}
@@ -2461,10 +2490,10 @@ export function MoreMenuModal({
                             returnKeyType="done"
                             onSubmitEditing={createNewHousehold}
                             placeholder={tr(
-                              "F.eks. Hjemme eller Vår husholdning",
-                              "e.g. Home or Our household",
+                              "Navn på husholdning (f.eks. Hjemme)",
+                              "Household name (e.g. Home)",
                             )}
-                            style={[S.input, { marginTop: 10 }]}
+                            style={[S.input, { marginTop: 2 }]}
                             autoCapitalize="words"
                           />
                           <Pressable
@@ -2534,15 +2563,18 @@ export function MoreMenuModal({
             {section === "privacy" ? (
               <>
                 <View style={S.aboutSection}>
-                  <Text style={S.aboutTitle}>
-                    {tr("Personvern og lagring", "Privacy & storage")}
-                  </Text>
-                  <Text style={S.aboutText}>
-                    {tr(
-                      "Data lagres lokalt på enheten som mellomlager. Når du er innlogget synkroniseres private data automatisk med Min sky på enhetene dine. Data i en delt husholdning er tilgjengelige for medlemmene og kan redigeres av dem.",
-                      "Data is cached locally on your device. When signed in, your personal data syncs automatically to My Cloud across your devices. Data in a shared household is accessible to and editable by its members.",
+                  <InfoSectionHeader
+                    title={tr("Personvern og lagring", "Privacy & storage")}
+                    infoTitle={tr("Slik lagres dataene", "How data is stored")}
+                    infoText={tr(
+                      "Data lagres lokalt på enheten som mellomlager. Når du er innlogget synkroniseres inntekter, utgifter, forsikringer, abonnement, sparemål, personer og egne kategorier med Min sky. Data i en delt husholdning er tilgjengelige for medlemmene. Overs lagrer ingen bankinnlogging eller kortinformasjon.",
+                      "Data is cached locally on your device. When signed in, income, expenses, insurance, subscriptions, savings goals, people, and custom categories sync to My Cloud. Data in a shared household is accessible to its members. Overs never stores bank logins or card details.",
                     )}
-                  </Text>
+                    infoAccessibilityLabel={tr(
+                      "Informasjon om personvern og lagring",
+                      "Information about privacy and storage",
+                    )}
+                  />
                 </View>
 
                 <Pressable
@@ -2617,15 +2649,17 @@ export function MoreMenuModal({
             {section === "preferences" ? (
               <>
                 <View style={S.aboutSection}>
-                  <Text style={S.aboutTitle}>
-                    {tr("Språk", "Language")}
-                  </Text>
-                  <Text style={S.aboutText}>
-                    {tr(
+                  <InfoSectionHeader
+                    title={tr("Språk", "Language")}
+                    infoText={tr(
                       "Velg språk i Overs. Eksisterende poster og kategorier beholdes når du bytter språk.",
                       "Choose the app language. Existing entries and categories remain unchanged.",
                     )}
-                  </Text>
+                    infoAccessibilityLabel={tr(
+                      "Informasjon om språkvalg",
+                      "Information about language settings",
+                    )}
+                  />
                   <View style={S.settingsChipRow}>
                     {(
                       [
@@ -2661,15 +2695,17 @@ export function MoreMenuModal({
                 </View>
 
                 <View style={S.aboutSection}>
-                  <Text style={S.aboutTitle}>
-                    {tr("Valuta", "Currency")}
-                  </Text>
-                  <Text style={S.aboutText}>
-                    {tr(
-                      "Velg valuta for visning av beløp i budsjett, sparing og statistikk.",
-                      "Choose the currency used to display amounts across budget, savings, and statistics.",
+                  <InfoSectionHeader
+                    title={tr("Valuta", "Currency")}
+                    infoText={tr(
+                      "Velg valuta for visning av beløp i budsjett, sparing og statistikk. Eksisterende tall konverteres ikke automatisk.",
+                      "Choose the currency used to display amounts across budget, savings, and statistics. Existing numbers are not automatically converted.",
                     )}
-                  </Text>
+                    infoAccessibilityLabel={tr(
+                      "Informasjon om valutavalg",
+                      "Information about currency settings",
+                    )}
+                  />
                   <View style={S.settingsChipRow}>
                     {CURRENCY_OPTIONS.map((opt) => {
                       const active = currency === opt.code;

@@ -54,10 +54,6 @@ export function GoalForm({
         period="month"
         inputRef={monthlyInputRef}
         onFocus={onInputFocus}
-        subtext={tr(
-          "Inkluderes i budsjettet.",
-          "Included in your budget.",
-        )}
       />
 
       <Text style={S.formLabel}>{tr("Type sparing", "Savings type")}</Text>
@@ -162,17 +158,6 @@ export function GoalForm({
             returnKeyType="done"
             style={S.input}
           />
-
-          {!goalUsesTargetDate(category) ? (
-            <View style={S.goalOptionalNote}>
-              <Text style={S.noteText}>
-                {tr(
-                  `Målbeløp er valgfritt for ${category.toLowerCase()}. All fast sparing vises i budsjettet.`,
-                  `Target amount is optional for ${trGoalCat(category).toLowerCase()}. All fixed savings appear in your budget.`,
-                )}
-              </Text>
-            </View>
-          ) : null}
 
           <TextInput
             value={fields.saved || ""}
