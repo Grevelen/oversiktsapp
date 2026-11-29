@@ -80,6 +80,7 @@ export function PersonSplitPicker({
             setCustomOpen(false);
             onChange([]);
           }}
+          accessibilityRole="button"
           style={({ pressed }) => [
             S.chip,
             isSharedFelles && S.chipOn,
@@ -97,6 +98,7 @@ export function PersonSplitPicker({
             <Pressable
               key={person.id}
               onPress={() => togglePerson(person.id)}
+              accessibilityRole="button"
               style={({ pressed }) => [
                 S.chip,
                 { flexDirection: "row", alignItems: "center", gap: 6 },
@@ -108,13 +110,7 @@ export function PersonSplitPicker({
                 style={[
                   S.personDot,
                   { backgroundColor: person.color },
-                  active && {
-                    borderWidth: 1.5,
-                    borderColor: C.white,
-                    width: 10,
-                    height: 10,
-                    borderRadius: 5,
-                  },
+                  active && S.personDotActive,
                 ]}
               />
               <Text style={[S.chipText, active && S.chipTextOn]}>
@@ -139,7 +135,11 @@ export function PersonSplitPicker({
               setCustomOpen(nextOpen);
               if (nextOpen) onExpandSplit?.();
             }}
-            style={S.splitToggleLink}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              S.splitToggleLink,
+              pressed && S.pressedSubtle,
+            ]}
           >
             <Ionicons
               name={customOpen ? "chevron-up" : "options-outline"}
@@ -210,6 +210,7 @@ export function PersonSplitPicker({
                     <Pressable
                       onPress={fillRemaining}
                       accessibilityRole="button"
+                      style={({ pressed }) => pressed && S.pressedSubtle}
                     >
                       <Text style={S.splitToggleLinkText}>
                         {tr(
@@ -222,6 +223,7 @@ export function PersonSplitPicker({
                   <Pressable
                     onPress={() => onChange(equalSplits(selectedIds))}
                     accessibilityRole="button"
+                    style={({ pressed }) => pressed && S.pressedSubtle}
                   >
                     <Text style={S.splitToggleLinkText}>
                       {tr("Del likt", "Split equally")}

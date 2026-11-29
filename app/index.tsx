@@ -674,10 +674,10 @@ export default function App() {
             {tab === "Budsjett" && (
               <BudgetScreen
                 annual={annualView}
-                togglePeriod={togglePeriod}
                 monthKey={activeMonthKey}
                 onChangeMonth={setActiveMonthKey}
                 personFilter={activePersonFilter}
+                onResetPersonFilter={() => setActivePersonFilter("all")}
                 data={data}
                 budget={budget}
                 addIncome={() => openAdd("income")}
@@ -853,11 +853,21 @@ export default function App() {
                   setDataForWorkspace(undo.workspaceKey, undo.data);
                   setUndo(null);
                 }}
-                style={S.undoButton}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  S.undoButton,
+                  pressed && S.pressedSoft,
+                ]}
               >
                 <Text style={S.undoButtonText}>{tr("Angre", "Undo")}</Text>
               </Pressable>
-              <Pressable onPress={() => setUndo(null)}>
+              <Pressable
+                onPress={() => setUndo(null)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={tr("Lukk", "Close")}
+                style={({ pressed }) => pressed && S.pressedSoft}
+              >
                 <Ionicons name="close" size={18} color={C.white} />
               </Pressable>
             </View>

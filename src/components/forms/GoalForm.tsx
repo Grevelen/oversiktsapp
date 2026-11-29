@@ -1,8 +1,6 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import {
-  Keyboard,
   LayoutAnimation,
-  Platform,
   Pressable,
   Text,
   TextInput,
@@ -10,21 +8,23 @@ import {
   type NativeSyntheticEvent,
   type TextInputInstance,
 } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import type { GoalCategory } from "../../domain/types";
-import { GOAL_CATEGORIES } from "../../domain/catalogs";
+import { GOAL_CATEGORIES, goalIcon } from "../../domain/catalogs";
 import { goalUsesTargetDate } from "../../domain/budgetEngine";
-import { dateText, groupDigits, parseDate } from "../../domain/formatters";
+import { groupDigits } from "../../domain/formatters";
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
+import { FormDateField } from "./FormDateField";
 
 export function GoalForm({
   fields,
   setField,
   category,
   setCategory,
+  moreOpen,
+  setMoreOpen,
   showDate,
   setShowDate,
   onInputFocus,
@@ -33,35 +33,61 @@ export function GoalForm({
   setField: (key: string, value: string) => void;
   category: GoalCategory;
   setCategory: (category: GoalCategory) => void;
+  moreOpen: boolean;
+  setMoreOpen: (v: boolean) => void;
   showDate: boolean;
   setShowDate: (v: boolean) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
 }) {
   const { tr, trGoalCat } = useI18n();
   const monthlyInputRef = useRef<TextInputInstance>(null);
-  const [moreOpen, setMoreOpen] = useState(
-    Boolean(fields.target || fields.saved || fields.date),
-  );
 
   return (
     <>
       <Text style={S.formLabel}>{tr("Type sparing", "Savings type")}</Text>
-      <View style={S.chips}>
-        {GOAL_CATEGORIES.map((x) => (
-          <Pressable
-            key={x}
-            onPress={() => setCategory(x)}
-            style={({ pressed }) => [
-              S.chip,
-              category === x && S.chipOn,
-              pressed && S.pressedSubtle,
-            ]}
-          >
-            <Text style={[S.chipText, category === x && S.chipTextOn]}>
-              {trGoalCat(x)}
-            </Text>
-          </Pressable>
-        ))}
+      <View style={S.categoryGrid}>
+        {GOAL_CATEGORIES.map((x) => {
+          const active = category === x;
+          return (
+            <Pressable
+              key={x}
+              onPress={() => setCategory(x)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              style={({ pressed }) => [
+                S.categoryChoice,
+                active && S.categoryChoiceOn,
+                pressed && S.pressedSubtle,
+              ]}
+            >
+              <View
+                style={[S.categoryIcon, active && S.categoryIconOn]}
+              >
+                <Ionicons
+                  name={goalIcon({
+                    id: "",
+                    name: "",
+                    target: 0,
+                    saved: 0,
+                    targetDate: "",
+                    monthly: 0,
+                    category: x,
+                  })}
+                  size={17}
+                  color={active ? C.white : C.green}
+                />
+              </View>
+              <Text
+                style={[
+                  S.categoryChoiceText,
+                  active && S.categoryChoiceTextOn,
+                ]}
+              >
+                {trGoalCat(x)}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       <TextInput
@@ -87,23 +113,23 @@ export function GoalForm({
         onFocus={onInputFocus}
         placeholder={tr("Fast månedlig sparing", "Fixed monthly saving")}
         keyboardType="decimal-pad"
+        returnKeyType="done"
         style={S.input}
       />
 
       <Pressable
         onPress={() => {
           LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-          setMoreOpen((v) => !v);
+          setMoreOpen(!moreOpen);
         }}
-        style={S.extraToggle}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: moreOpen }}
+        style={({ pressed }) => [S.extraToggle, pressed && S.pressedSubtle]}
       >
         <Text style={S.extraToggleText}>
           {moreOpen
-            ? tr("Skjul målbeløp og saldo", "Hide target & current balance")
-            : tr(
-                "Målbeløp, saldo og dato (valgfritt)",
-                "Target, balance & date (optional)",
-              )}
+            ? tr("Skjul flere detaljer", "Hide more details")
+            : tr("Flere detaljer (valgfritt)", "More details (optional)")}
         </Text>
         <Ionicons
           name={moreOpen ? "chevron-up" : "chevron-down"}
@@ -120,6 +146,7 @@ export function GoalForm({
             onFocus={onInputFocus}
             placeholder={tr("Målbeløp (valgfritt)", "Target amount (optional)")}
             keyboardType="decimal-pad"
+            returnKeyType="done"
             style={S.input}
           />
 
@@ -140,55 +167,21 @@ export function GoalForm({
             onFocus={onInputFocus}
             placeholder={tr("Allerede spart", "Already saved")}
             keyboardType="decimal-pad"
+            returnKeyType="done"
             style={S.input}
           />
 
           {goalUsesTargetDate(category) ? (
-            <>
-              <Pressable
-                onPress={() => {
-                  Keyboard.dismiss();
-                  setShowDate(true);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={tr("Velg måldato", "Choose target date")}
-                style={S.datePickerButton}
-              >
-                <Text
-                  style={
-                    fields.date ? S.datePickerValue : S.datePickerPlaceholder
-                  }
-                >
-                  {fields.date || tr("Velg måldato", "Choose target date")}
-                </Text>
-                <Ionicons name="calendar-outline" size={21} color={C.green} />
-              </Pressable>
-              {showDate ? (
-                <>
-                  {Platform.OS === "ios" ? (
-                    <View style={S.datePickerDoneRow}>
-                      <Pressable
-                        onPress={() => setShowDate(false)}
-                        style={S.datePickerDoneBtn}
-                      >
-                        <Text style={S.datePickerDoneText}>
-                          {tr("Ferdig", "Done")}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  ) : null}
-                  <DateTimePicker
-                    value={parseDate(fields.date) || new Date()}
-                    mode="date"
-                    display={Platform.OS === "ios" ? "spinner" : "default"}
-                    onValueChange={(_, d) => {
-                      if (d) setField("date", dateText(d));
-                    }}
-                    onDismiss={() => setShowDate(false)}
-                  />
-                </>
-              ) : null}
-            </>
+            <FormDateField
+              label={tr("Måldato (valgfritt)", "Target date (optional)")}
+              value={fields.date}
+              placeholder={tr("Velg måldato", "Choose target date")}
+              accessibilityLabel={tr("Velg måldato", "Choose target date")}
+              open={showDate}
+              onOpen={() => setShowDate(true)}
+              onClose={() => setShowDate(false)}
+              onChange={(d) => setField("date", d)}
+            />
           ) : null}
         </>
       ) : null}

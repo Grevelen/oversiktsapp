@@ -148,7 +148,7 @@ export function CloudStatusModal({
               accessibilityLabel={tr("Lukk", "Close")}
               style={({ pressed }) => [S.closeCircle, pressed && S.pressedSoft]}
             >
-              <Ionicons name="close" size={20} color={C.ink} />
+              <Ionicons name="close" size={21} color={C.ink} />
             </Pressable>
           </View>
           {!signedIn ? (
@@ -244,12 +244,12 @@ export function CloudStatusModal({
               }}
               accessibilityRole="button"
               style={({ pressed }) => [
-                S.monthPickerReset,
+                S.sheetSecondaryAction,
                 { marginTop: 8 },
                 pressed && S.pressedSubtle,
               ]}
             >
-              <Text style={S.monthPickerResetText}>
+              <Text style={S.sheetSecondaryActionText}>
                 {tr(
                   "Administrer økonomisk familie",
                   "Manage financial family",

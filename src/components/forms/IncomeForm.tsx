@@ -1,8 +1,6 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import {
-  Keyboard,
   LayoutAnimation,
-  Platform,
   Pressable,
   Text,
   TextInput,
@@ -10,9 +8,9 @@ import {
   type NativeSyntheticEvent,
   type TextInputInstance,
 } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import type { CustomCategories, Period } from "../../domain/types";
+import { incomeGroupIcon } from "../../domain/catalogs";
 import {
   CUSTOM_CATEGORY_GROUP,
   getIncomeGroups,
@@ -25,7 +23,6 @@ import {
   groupDigits,
   kr,
   num,
-  parseDate,
   periodToMonthly,
 } from "../../domain/formatters";
 import { useI18n } from "../../i18n";
@@ -33,6 +30,7 @@ import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { getTextSuggestions, TextSuggestions } from "../Common";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
+import { FormDateField } from "./FormDateField";
 
 export function IncomeForm({
   fields,
@@ -41,6 +39,8 @@ export function IncomeForm({
   setIncomeGroup,
   incomePeriod,
   setIncomePeriod,
+  moreOpen,
+  setMoreOpen,
   showDate,
   setShowDate,
   customCategories,
@@ -53,6 +53,8 @@ export function IncomeForm({
   setIncomeGroup: (group: string | null) => void;
   incomePeriod: Period;
   setIncomePeriod: (period: Period) => void;
+  moreOpen: boolean;
+  setMoreOpen: (v: boolean) => void;
   showDate: boolean;
   setShowDate: (v: boolean) => void;
   customCategories?: CustomCategories;
@@ -63,9 +65,6 @@ export function IncomeForm({
   const autoOpenedRef = useRef(false);
   const categoryInputRef = useRef<TextInputInstance>(null);
   const amountInputRef = useRef<TextInputInstance>(null);
-  const [moreOpen, setMoreOpen] = useState(
-    Boolean(fields.origin || fields.note),
-  );
 
   const groups = getIncomeGroups(customCategories);
   const suggestions = getTextSuggestions(fields.category || "", groups, trCat);
@@ -132,20 +131,19 @@ export function IncomeForm({
                   autoOpenedRef.current = false;
                   setIncomeGroup(group);
                 }}
+                accessibilityRole="button"
                 style={({ pressed }) => [
                   S.categoryChoice,
                   pressed && S.pressedSubtle,
                 ]}
               >
-                {group === CUSTOM_CATEGORY_GROUP ? (
-                  <View style={S.categoryIcon}>
-                    <Ionicons
-                      name="bookmark-outline"
-                      size={16}
-                      color={C.green}
-                    />
-                  </View>
-                ) : null}
+                <View style={S.categoryIcon}>
+                  <Ionicons
+                    name={incomeGroupIcon(group)}
+                    size={18}
+                    color={C.green}
+                  />
+                </View>
                 <Text style={S.categoryChoiceText}>{trCat(group)}</Text>
               </Pressable>
             ))}
@@ -157,7 +155,11 @@ export function IncomeForm({
                 autoOpenedRef.current = false;
                 setIncomeGroup(null);
               }}
-              style={S.categoryBack}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.categoryBack,
+                pressed && S.pressedSubtle,
+              ]}
             >
               <Ionicons name="chevron-back" size={18} color={C.green} />
               <Text style={S.categoryBackText}>
@@ -187,6 +189,8 @@ export function IncomeForm({
                         amountInputRef.current?.focus();
                       }
                     }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
                     style={({ pressed }) => [
                       S.expenseOption,
                       isSelected && S.expenseOptionOn,
@@ -266,6 +270,8 @@ export function IncomeForm({
           <Pressable
             key={v}
             onPress={() => setIncomePeriod(v)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: incomePeriod === v }}
             style={({ pressed }) => [
               S.chip,
               incomePeriod === v && S.chipOn,
@@ -298,6 +304,7 @@ export function IncomeForm({
                   : tr("Beløp per måned", "Amount per month")
         }
         keyboardType="decimal-pad"
+        returnKeyType="done"
         style={S.input}
       />
 
@@ -308,63 +315,32 @@ export function IncomeForm({
       ) : null}
 
       {incomePeriod === "once" ? (
-        <>
-          <Text style={S.formLabel}>
-            {tr("Dato (gjelder for den måneden)", "Date (applies to that month)")}
-          </Text>
-          <Pressable
-            onPress={() => {
-              Keyboard.dismiss();
-              setShowDate(true);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={tr(
-              "Velg dato for enkeltpost",
-              "Choose date for one-time item",
-            )}
-            style={S.datePickerButton}
-          >
-            <Text
-              style={fields.date ? S.datePickerValue : S.datePickerPlaceholder}
-            >
-              {fields.date || dateText(new Date())}
-            </Text>
-            <Ionicons name="calendar-outline" size={21} color={C.green} />
-          </Pressable>
-          {showDate ? (
-            <>
-              {Platform.OS === "ios" ? (
-                <View style={S.datePickerDoneRow}>
-                  <Pressable
-                    onPress={() => setShowDate(false)}
-                    style={S.datePickerDoneBtn}
-                  >
-                    <Text style={S.datePickerDoneText}>
-                      {tr("Ferdig", "Done")}
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : null}
-              <DateTimePicker
-                value={parseDate(fields.date) || new Date()}
-                mode="date"
-                display={Platform.OS === "ios" ? "spinner" : "default"}
-                onValueChange={(_, d) => {
-                  if (d) setField("date", dateText(d));
-                }}
-                onDismiss={() => setShowDate(false)}
-              />
-            </>
-          ) : null}
-        </>
+        <FormDateField
+          label={tr(
+            "Dato (gjelder for den måneden)",
+            "Date (applies to that month)",
+          )}
+          value={fields.date}
+          placeholder={dateText(new Date())}
+          accessibilityLabel={tr(
+            "Velg dato for enkeltpost",
+            "Choose date for one-time item",
+          )}
+          open={showDate}
+          onOpen={() => setShowDate(true)}
+          onClose={() => setShowDate(false)}
+          onChange={(d) => setField("date", d)}
+        />
       ) : null}
 
       <Pressable
         onPress={() => {
           LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-          setMoreOpen((v) => !v);
+          setMoreOpen(!moreOpen);
         }}
-        style={S.extraToggle}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: moreOpen }}
+        style={({ pressed }) => [S.extraToggle, pressed && S.pressedSubtle]}
       >
         <Text style={S.extraToggleText}>
           {moreOpen

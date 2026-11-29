@@ -13,6 +13,7 @@ export function GestureBudgetLine({
   sub,
   value,
   period,
+  isOneTime,
   onPress,
   onEdit,
   onDelete,
@@ -22,35 +23,41 @@ export function GestureBudgetLine({
   sub: string;
   value: number;
   period?: string;
+  isOneTime?: boolean;
   onPress: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   const { tr } = useI18n();
   const x = useRef(new Animated.Value(0)).current;
+  const baseOffsetRef = useRef(0);
   const [openSide, setOpenSide] = useState<"edit" | "delete" | null>(null);
   const resolvedPeriod = period ?? tr("mnd", "mo");
 
-  const close = () => {
-    setOpenSide(null);
-    Animated.spring(x, { toValue: 0, useNativeDriver: true }).start();
+  const snapTo = (target: number, side: "edit" | "delete" | null) => {
+    baseOffsetRef.current = target;
+    setOpenSide(side);
+    Animated.spring(x, { toValue: target, useNativeDriver: true }).start();
   };
+
+  const close = () => snapTo(0, null);
 
   const pan = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) =>
         Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy),
-      onPanResponderMove: (_, g) =>
-        x.setValue(Math.max(-105, Math.min(105, g.dx))),
+      onPanResponderMove: (_, g) => {
+        const next = Math.max(-105, Math.min(105, baseOffsetRef.current + g.dx));
+        x.setValue(next);
+      },
       onPanResponderRelease: (_, g) => {
-        if (g.dx > 45) {
-          setOpenSide("edit");
-          Animated.spring(x, { toValue: 96, useNativeDriver: true }).start();
-        } else if (g.dx < -45) {
-          setOpenSide("delete");
-          Animated.spring(x, { toValue: -96, useNativeDriver: true }).start();
+        const total = baseOffsetRef.current + g.dx;
+        if (total > 45) {
+          snapTo(96, "edit");
+        } else if (total < -45) {
+          snapTo(-96, "delete");
         } else {
-          close();
+          snapTo(0, null);
         }
       },
     }),
@@ -66,14 +73,25 @@ export function GestureBudgetLine({
     onDelete();
   };
 
-  const isOneTime = resolvedPeriod === "engang" || resolvedPeriod === "once";
+  const oneTime =
+    isOneTime ?? (resolvedPeriod === "engang" || resolvedPeriod === "once");
 
   return (
     <View style={S.gestureWrap}>
-      <Pressable onPress={runEdit} style={S.swipeEdit}>
+      <Pressable
+        onPress={runEdit}
+        accessibilityRole="button"
+        accessibilityLabel={`${tr("Rediger", "Edit")} ${name}`}
+        style={({ pressed }) => [S.swipeEdit, pressed && S.pressedSoft]}
+      >
         <Text style={S.swipeActionText}>{tr("Rediger", "Edit")}</Text>
       </Pressable>
-      <Pressable onPress={runDelete} style={S.swipeDelete}>
+      <Pressable
+        onPress={runDelete}
+        accessibilityRole="button"
+        accessibilityLabel={`${tr("Slett", "Delete")} ${name}`}
+        style={({ pressed }) => [S.swipeDelete, pressed && S.pressedSoft]}
+      >
         <Text style={S.swipeActionText}>{tr("Slett", "Delete")}</Text>
       </Pressable>
       <Animated.View
@@ -82,6 +100,8 @@ export function GestureBudgetLine({
       >
         <Pressable
           onPress={openSide ? close : onPress}
+          accessibilityRole="button"
+          accessibilityLabel={`${name}, ${kr(Math.round(value))}`}
           style={({ pressed }) => [
             S.budgetLine,
             S.swipeForeground,
@@ -98,9 +118,7 @@ export function GestureBudgetLine({
           <View style={S.right}>
             <Text style={S.value}>{kr(Math.round(value))}</Text>
             <Text style={S.per}>
-              {isOneTime
-                ? tr("enkeltpost", "one-time")
-                : `${tr("per", "per")} ${resolvedPeriod}`}
+              {oneTime ? tr("enkeltpost", "one-time") : `/${resolvedPeriod}`}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={C.green} />

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { Insurance, Person, PersonFilter, SortMode } from "../domain/types";
-import { countText, kr, periodLabel } from "../domain/formatters";
+import { countText, fmtPct, kr, periodLabel } from "../domain/formatters";
 import { insIcon } from "../domain/catalogs";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
@@ -76,6 +76,13 @@ export function InsuranceScreen({
     (a, b) => a + b.item.monthly * (b.share / 100),
     0,
   );
+  const secondarySummary = annual
+    ? `${kr(Math.round(monthlyTotal))}/${tr("mnd", "mo")} • ${countText(filteredItems.length, tr("registrert avtale", "recorded policy"), tr("registrerte avtaler", "recorded policies"))}`
+    : `${kr(Math.round(monthlyTotal * 12))}/${tr("år", "yr")} • ${countText(filteredItems.length, tr("registrert avtale", "recorded policy"), tr("registrerte avtaler", "recorded policies"))}`;
+
+  const selectedShare = selected
+    ? getBudgetShareForPerson(selected.splits, personFilter, validPersonIds)
+    : 100;
 
   return (
     <>
@@ -83,18 +90,14 @@ export function InsuranceScreen({
         annual={annual}
         kicker={tr("SAMLET FORSIKRING", "TOTAL INSURANCE")}
         monthlyAmount={monthlyTotal}
-        detail={countText(
-          filteredItems.length,
-          tr("registrert avtale", "recorded policy"),
-          tr("registrerte avtaler", "recorded policies"),
-        )}
+        detail={secondarySummary}
       />
       <Section
         title={tr("Mine forsikringer", "My insurance")}
         action={tr("Legg til", "Add")}
         onPress={add}
       />
-      {filteredItems.length > 0 ? (
+      {filteredItems.length > 1 ? (
         <SortControl
           value={sort}
           setValue={setSort}
@@ -108,7 +111,9 @@ export function InsuranceScreen({
           title={
             items.length === 0
               ? tr("Ingen forsikringer ennå", "No insurance policies yet")
-              : tr("Ingen treff på valgt person", "No policies for this person")
+              : personFilter === "shared"
+                ? tr("Ingen felles forsikringer", "No shared insurance policies")
+                : tr("Ingen treff på valgt person", "No policies for this person")
           }
           subtitle={
             items.length === 0
@@ -126,6 +131,7 @@ export function InsuranceScreen({
               ? tr("Legg til forsikring", "Add insurance")
               : tr("Vis alle", "Show all")
           }
+          actionIcon={items.length === 0 ? "add" : "people-outline"}
           onAction={items.length === 0 ? add : onResetPersonFilter}
         />
       ) : (
@@ -134,7 +140,7 @@ export function InsuranceScreen({
             sort === "person-asc"
               ? getPersonSortKey(a.item.splits, people).localeCompare(
                   getPersonSortKey(b.item.splits, people),
-                  "nb",
+                  locale === "en" ? "en" : "nb",
                 ) || b.item.monthly - a.item.monthly
               : sort === "category-asc"
                 ? trCat(a.item.type).localeCompare(
@@ -162,7 +168,9 @@ export function InsuranceScreen({
               kr(Math.round(x.monthly * mult)),
             );
             const sub = [
-              x.provider,
+              x.provider === "Ikke registrert"
+                ? tr("Ikke registrert", "Not recorded")
+                : x.provider,
               shareHint || peopleTag || null,
               x.note || null,
             ]
@@ -178,7 +186,7 @@ export function InsuranceScreen({
                 period={annual ? tr("år", "yr") : tr("mnd", "mo")}
                 onPress={() => setSelected(x)}
                 onEdit={() => edit(x.id)}
-                onDelete={() => del(x.id, x.type)}
+                onDelete={() => del(x.id, trCat(x.type))}
               />
             );
           })
@@ -233,7 +241,11 @@ export function InsuranceScreen({
                     <Text style={S.insEyebrow}>
                       {tr("SELSKAP", "PROVIDER")}
                     </Text>
-                    <Text style={S.insProvider}>{selected.provider}</Text>
+                    <Text style={S.insProvider}>
+                      {selected.provider === "Ikke registrert"
+                        ? tr("Ikke registrert", "Not recorded")
+                        : selected.provider}
+                    </Text>
                   </View>
                 </View>
                 <View style={S.insPricePanel}>
@@ -261,6 +273,12 @@ export function InsuranceScreen({
                   <Text style={S.insSectionTitle}>
                     {tr("Premie", "Premium")}
                   </Text>
+                  {selectedShare > 0 && selectedShare < 100 ? (
+                    <FactRow
+                      label={tr("Valgt andel", "Selected share")}
+                      value={`${fmtPct(selectedShare)} (${kr(Math.round(selected.monthly * (selectedShare / 100)))}/${tr("mnd", "mo")})`}
+                    />
+                  ) : null}
                   <FactRow
                     label={tr("Registrert beløp", "Recorded amount")}
                     value={`${kr(selected.registeredAmount ?? selected.monthly)} • ${periodLabel(selected.registeredPeriod ?? "month", locale).toLowerCase()}`}
@@ -364,7 +382,7 @@ export function InsuranceScreen({
                     onPress={() => {
                       const current = selected;
                       setSelected(null);
-                      del(current.id, current.type);
+                      del(current.id, trCat(current.type));
                     }}
                     accessibilityRole="button"
                     accessibilityLabel={tr("Slett", "Delete")}

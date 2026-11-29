@@ -110,7 +110,7 @@ export function ItemFormModal({
   const [formError, setFormError] = useState("");
   const [splits, setSplits] = useState<PersonSplit[]>([]);
   const [goalCategory, setGoalCategory] = useState<GoalCategory>("Sparemål");
-  const [moreInsurance, setMoreInsurance] = useState(false);
+  const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
   const [expenseGroup, setExpenseGroup] = useState<string | null>(null);
   const [incomeGroup, setIncomeGroup] = useState<string | null>(null);
   const [subscriptionGroup, setSubscriptionGroup] = useState<string | null>(
@@ -238,16 +238,26 @@ export function ItemFormModal({
         ? (i.category as GoalCategory)
         : "Sparemål",
     );
-    setMoreInsurance(
-      Boolean(
-        i.bonus ||
-          i.coverageType ||
-          i.insuredValue ||
-          i.deductible ||
-          i.startDate ||
-          i.expiryDate ||
-          i.note,
-      ),
+    setMoreDetailsOpen(
+      kind === "insurance"
+        ? Boolean(
+            i.bonus ||
+              i.coverageType ||
+              i.insuredValue ||
+              i.deductible ||
+              i.startDate ||
+              i.expiryDate ||
+              i.note,
+          )
+        : kind === "income"
+          ? Boolean(i.origin || i.note)
+          : kind === "expense"
+            ? Boolean(i.note)
+            : kind === "subscription"
+              ? Boolean(i.note || i.renewal)
+              : kind === "goal"
+                ? Boolean(i.target || i.saved || i.targetDate)
+                : false,
     );
 
     if (kind === "expense") {
@@ -592,7 +602,10 @@ export function ItemFormModal({
                   onPress={() => Keyboard.dismiss()}
                   accessibilityRole="button"
                   accessibilityLabel={tr("Skjul tastatur", "Hide keyboard")}
-                  style={S.keyboardDoneChip}
+                  style={({ pressed }) => [
+                    S.keyboardDoneChip,
+                    pressed && S.pressedSoft,
+                  ]}
                 >
                   <Text style={S.keyboardDoneText}>{tr("Ferdig", "Done")}</Text>
                 </Pressable>
@@ -606,7 +619,7 @@ export function ItemFormModal({
                   pressed && S.pressedSoft,
                 ]}
               >
-                <Ionicons name="close" size={20} color={C.ink} />
+                <Ionicons name="close" size={21} color={C.ink} />
               </Pressable>
             </View>
           </View>
@@ -631,6 +644,8 @@ export function ItemFormModal({
                 setIncomeGroup={setIncomeGroup}
                 incomePeriod={incomePeriod}
                 setIncomePeriod={setIncomePeriod}
+                moreOpen={moreDetailsOpen}
+                setMoreOpen={setMoreDetailsOpen}
                 showDate={showIncomeDate}
                 setShowDate={setShowIncomeDate}
                 customCategories={customCategories}
@@ -654,6 +669,8 @@ export function ItemFormModal({
                 setSubscriptionGroup={setSubscriptionGroup}
                 expensePeriod={expensePeriod}
                 setExpensePeriod={setExpensePeriod}
+                moreOpen={moreDetailsOpen}
+                setMoreOpen={setMoreDetailsOpen}
                 showDate={showExpenseDate}
                 setShowDate={setShowExpenseDate}
                 customCategories={customCategories}
@@ -668,8 +685,8 @@ export function ItemFormModal({
                 setField={setField}
                 insurancePeriod={insurancePeriod}
                 setInsurancePeriod={setInsurancePeriod}
-                moreInsurance={moreInsurance}
-                setMoreInsurance={setMoreInsurance}
+                moreOpen={moreDetailsOpen}
+                setMoreOpen={setMoreDetailsOpen}
                 insuredValueUnit={insuredValueUnit}
                 setInsuredValueUnit={setInsuredValueUnit}
                 customInsuranceSelected={customInsuranceSelected}
@@ -697,6 +714,8 @@ export function ItemFormModal({
                 setSubscriptionGroup={setSubscriptionGroup}
                 subscriptionPeriod={subscriptionPeriod}
                 setSubscriptionPeriod={setSubscriptionPeriod}
+                moreOpen={moreDetailsOpen}
+                setMoreOpen={setMoreDetailsOpen}
                 showDate={showSubscriptionDate}
                 setShowDate={setShowSubscriptionDate}
                 customCategories={customCategories}
@@ -716,6 +735,8 @@ export function ItemFormModal({
                 setField={setField}
                 category={goalCategory}
                 setCategory={setGoalCategory}
+                moreOpen={moreDetailsOpen}
+                setMoreOpen={setMoreDetailsOpen}
                 showDate={showGoalDate}
                 setShowDate={setShowGoalDate}
                 onInputFocus={onInputFocus}

@@ -1,8 +1,6 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import {
-  Keyboard,
   LayoutAnimation,
-  Platform,
   Pressable,
   Text,
   TextInput,
@@ -10,7 +8,6 @@ import {
   type NativeSyntheticEvent,
   type TextInputInstance,
 } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import type { CustomCategories, Period } from "../../domain/types";
 import { subscriptionGroupIcon } from "../../domain/catalogs";
@@ -21,11 +18,9 @@ import {
   matchCategoryInput,
 } from "../../domain/categoryMatcher";
 import {
-  dateText,
   groupDigits,
   kr,
   num,
-  parseDate,
   periodToMonthly,
 } from "../../domain/formatters";
 import { useI18n } from "../../i18n";
@@ -33,6 +28,7 @@ import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { getTextSuggestions, TextSuggestions } from "../Common";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
+import { FormDateField } from "./FormDateField";
 
 export function SubscriptionForm({
   fields,
@@ -42,6 +38,8 @@ export function SubscriptionForm({
   setSubscriptionGroup,
   subscriptionPeriod,
   setSubscriptionPeriod,
+  moreOpen,
+  setMoreOpen,
   showDate,
   setShowDate,
   customCategories,
@@ -56,6 +54,8 @@ export function SubscriptionForm({
   setSubscriptionGroup: (group: string | null) => void;
   subscriptionPeriod: Period;
   setSubscriptionPeriod: (period: Period) => void;
+  moreOpen: boolean;
+  setMoreOpen: (v: boolean) => void;
   showDate: boolean;
   setShowDate: (v: boolean) => void;
   customCategories?: CustomCategories;
@@ -65,10 +65,9 @@ export function SubscriptionForm({
 }) {
   const { tr, trCat } = useI18n();
   const autoOpenedRef = useRef(false);
+  const nameInputRef = useRef<TextInputInstance>(null);
+  const amountInputRef = useRef<TextInputInstance>(null);
   const noteInputRef = useRef<TextInputInstance>(null);
-  const [moreOpen, setMoreOpen] = useState(
-    Boolean(fields.note || fields.date),
-  );
 
   const groups = getSubscriptionGroups(customCategories);
   const suggestions = getTextSuggestions(fields.name || "", groups, trCat);
@@ -105,7 +104,7 @@ export function SubscriptionForm({
 
   return (
     <>
-      <Text style={S.formLabel}>Kategori</Text>
+      <Text style={S.formLabel}>{tr("Kategori", "Category")}</Text>
       <View>
         {!subscriptionGroup ? (
           <View style={S.categoryGrid}>
@@ -117,7 +116,11 @@ export function SubscriptionForm({
                   setSubscriptionGroup(group);
                   mergeFields({ category: group, name: "" });
                 }}
-                style={S.categoryChoice}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  S.categoryChoice,
+                  pressed && S.pressedSubtle,
+                ]}
               >
                 <View style={S.categoryIcon}>
                   <Ionicons
@@ -138,7 +141,11 @@ export function SubscriptionForm({
                 setSubscriptionGroup(null);
                 mergeFields({ category: "", name: "" });
               }}
-              style={S.categoryBack}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.categoryBack,
+                pressed && S.pressedSubtle,
+              ]}
             >
               <Ionicons name="chevron-back" size={18} color={C.green} />
               <Text style={S.categoryBackText}>
@@ -160,9 +167,21 @@ export function SubscriptionForm({
                       key={t}
                       onPress={() => {
                         autoOpenedRef.current = false;
-                        setField("name", isPlaceholderCategory(t) ? "" : t);
+                        const placeholder = isPlaceholderCategory(t);
+                        setField("name", placeholder ? "" : t);
+                        if (placeholder) {
+                          nameInputRef.current?.focus();
+                        } else if (!fields.monthly) {
+                          amountInputRef.current?.focus();
+                        }
                       }}
-                      style={[S.expenseOption, isSelected && S.expenseOptionOn]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      style={({ pressed }) => [
+                        S.expenseOption,
+                        isSelected && S.expenseOptionOn,
+                        pressed && S.pressedSubtle,
+                      ]}
                     >
                       <Text
                         style={[
@@ -185,12 +204,17 @@ export function SubscriptionForm({
       </View>
 
       <TextInput
+        ref={nameInputRef}
         key="category-input"
         value={fields.name || ""}
         onChangeText={handleNameChange}
         onFocus={onInputFocus}
-        returnKeyType="done"
-        placeholder="Velg over eller skriv inn her"
+        returnKeyType="next"
+        onSubmitEditing={() => amountInputRef.current?.focus()}
+        placeholder={tr(
+          "Velg over eller skriv inn her",
+          "Choose above or type here",
+        )}
         style={S.input}
       />
 
@@ -202,6 +226,7 @@ export function SubscriptionForm({
           autoOpenedRef.current = false;
           setSubscriptionGroup(group);
           mergeFields({ name: label, category: group });
+          if (!fields.monthly) amountInputRef.current?.focus();
         }}
       />
 
@@ -224,19 +249,25 @@ export function SubscriptionForm({
         />
       ) : null}
 
-      <Text style={S.formLabel}>Betalingsperiode</Text>
+      <Text style={S.formLabel}>{tr("Betalingsperiode", "Billing period")}</Text>
       <View style={S.chips}>
         {(
           [
-            ["month", "Per måned"],
-            ["quarter", "Per kvartal"],
-            ["year", "Per år"],
+            ["month", tr("Per måned", "Per month")],
+            ["quarter", tr("Per kvartal", "Per quarter")],
+            ["year", tr("Per år", "Per year")],
           ] as const
         ).map(([v, l]) => (
           <Pressable
             key={v}
             onPress={() => setSubscriptionPeriod(v)}
-            style={[S.chip, subscriptionPeriod === v && S.chipOn]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: subscriptionPeriod === v }}
+            style={({ pressed }) => [
+              S.chip,
+              subscriptionPeriod === v && S.chipOn,
+              pressed && S.pressedSubtle,
+            ]}
           >
             <Text
               style={[S.chipText, subscriptionPeriod === v && S.chipTextOn]}
@@ -248,6 +279,7 @@ export function SubscriptionForm({
       </View>
 
       <TextInput
+        ref={amountInputRef}
         value={fields.monthly || ""}
         onChangeText={(v) => setField("monthly", groupDigits(v))}
         onFocus={onInputFocus}
@@ -259,6 +291,7 @@ export function SubscriptionForm({
               : tr("Kostnad per måned", "Cost per month")
         }
         keyboardType="decimal-pad"
+        returnKeyType="done"
         style={S.input}
       />
 
@@ -273,17 +306,16 @@ export function SubscriptionForm({
       <Pressable
         onPress={() => {
           LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-          setMoreOpen((v) => !v);
+          setMoreOpen(!moreOpen);
         }}
-        style={S.extraToggle}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: moreOpen }}
+        style={({ pressed }) => [S.extraToggle, pressed && S.pressedSubtle]}
       >
         <Text style={S.extraToggleText}>
           {moreOpen
-            ? tr("Skjul notat og fornyelse", "Hide note & renewal")
-            : tr(
-                "Notat og fornyelsesdato (valgfritt)",
-                "Note & renewal date (optional)",
-              )}
+            ? tr("Skjul flere detaljer", "Hide more details")
+            : tr("Flere detaljer (valgfritt)", "More details (optional)")}
         </Text>
         <Ionicons
           name={moreOpen ? "chevron-up" : "chevron-down"}
@@ -312,53 +344,22 @@ export function SubscriptionForm({
             textAlignVertical="top"
           />
 
-          <Text style={S.formLabel}>
-            {tr("Neste betaling / fornyelse", "Next billing / renewal")}
-          </Text>
-          <Pressable
-            onPress={() => {
-              Keyboard.dismiss();
-              setShowDate(true);
-            }}
-            accessibilityRole="button"
+          <FormDateField
+            label={tr(
+              "Neste betaling / fornyelse",
+              "Next billing / renewal",
+            )}
+            value={fields.date}
+            placeholder={tr("Velg dato", "Choose date")}
             accessibilityLabel={tr(
               "Velg neste betaling eller fornyelse",
               "Choose next billing or renewal date",
             )}
-            style={S.datePickerButton}
-          >
-            <Text
-              style={fields.date ? S.datePickerValue : S.datePickerPlaceholder}
-            >
-              {fields.date || tr("Velg dato", "Choose date")}
-            </Text>
-            <Ionicons name="calendar-outline" size={21} color={C.green} />
-          </Pressable>
-          {showDate ? (
-            <>
-              {Platform.OS === "ios" ? (
-                <View style={S.datePickerDoneRow}>
-                  <Pressable
-                    onPress={() => setShowDate(false)}
-                    style={S.datePickerDoneBtn}
-                  >
-                    <Text style={S.datePickerDoneText}>
-                      {tr("Ferdig", "Done")}
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : null}
-              <DateTimePicker
-                value={parseDate(fields.date) || new Date()}
-                mode="date"
-                display={Platform.OS === "ios" ? "spinner" : "default"}
-                onValueChange={(_, d) => {
-                  if (d) setField("date", dateText(d));
-                }}
-                onDismiss={() => setShowDate(false)}
-              />
-            </>
-          ) : null}
+            open={showDate}
+            onOpen={() => setShowDate(true)}
+            onClose={() => setShowDate(false)}
+            onChange={(d) => setField("date", d)}
+          />
         </>
       ) : null}
     </>

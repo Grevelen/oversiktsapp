@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Modal, Pressable, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type { Icon, SortMode } from "../domain/types";
 import {
@@ -27,12 +28,14 @@ export function EmptyState({
   title,
   subtitle,
   actionLabel,
+  actionIcon = "add",
   onAction,
 }: {
   icon: Icon;
   title: string;
   subtitle: string;
   actionLabel?: string;
+  actionIcon?: Icon;
   onAction?: () => void;
 }) {
   return (
@@ -51,7 +54,7 @@ export function EmptyState({
             pressed && S.pressedSoft,
           ]}
         >
-          <Ionicons name="add" size={18} color={C.white} />
+          <Ionicons name={actionIcon} size={18} color={C.white} />
           <Text style={S.emptyStateActionText}>{actionLabel}</Text>
         </Pressable>
       ) : null}
@@ -270,11 +273,13 @@ export function SortControl({
   showPersonSort?: boolean;
   kind?: "cost" | "amount";
 }) {
+  const insets = useSafeAreaInsets();
   const { tr, trSort } = useI18n();
   const [open, setOpen] = useState(false);
   const options = showPersonSort
     ? SORT_OPTIONS
     : SORT_OPTIONS.filter((o) => o.value !== "person-asc");
+  const isCustomSort = value !== "cost-desc";
 
   return (
     <>
@@ -282,23 +287,30 @@ export function SortControl({
         <Pressable
           onPress={() => setOpen(true)}
           accessibilityRole="button"
-          accessibilityLabel={tr("Sorter", "Sort")}
+          accessibilityLabel={`${tr("Sorter", "Sort")}: ${trSort(value, kind)}`}
           style={({ pressed }) => [S.sortButton, pressed && S.pressedSoft]}
         >
           <Ionicons name="funnel-outline" size={16} color={C.green} />
-          <Text style={S.sortButtonText}>{tr("Sorter", "Sort")}</Text>
+          <Text style={S.sortButtonText}>
+            {isCustomSort ? trSort(value, kind) : tr("Sorter", "Sort")}
+          </Text>
         </Pressable>
       </View>
       <Modal
         visible={open}
         transparent
-        animationType="fade"
+        animationType="slide"
         statusBarTranslucent
         onRequestClose={() => setOpen(false)}
       >
         <View style={S.sortModalRoot}>
           <Pressable style={S.sortBackdrop} onPress={() => setOpen(false)} />
-          <View style={S.sortSheet}>
+          <View
+            style={[
+              S.sortSheet,
+              { paddingBottom: Math.max(24, insets.bottom + 14) },
+            ]}
+          >
             <SheetHandle />
             <View style={S.sortSheetHead}>
               <Text style={S.sortSheetTitle}>{tr("Sorter", "Sort")}</Text>
@@ -512,6 +524,7 @@ export function MonthNavigator({
   onChange: (nextMonthKey: string) => void;
   annual: boolean;
 }) {
+  const insets = useSafeAreaInsets();
   const { tr, locale } = useI18n();
   const [pickerOpen, setPickerOpen] = useState(false);
   const currentMonthKey = toMonthKey();
@@ -597,7 +610,7 @@ export function MonthNavigator({
       <Modal
         visible={pickerOpen}
         transparent
-        animationType="fade"
+        animationType="slide"
         statusBarTranslucent
         onRequestClose={() => setPickerOpen(false)}
       >
@@ -606,7 +619,12 @@ export function MonthNavigator({
             style={S.sortBackdrop}
             onPress={() => setPickerOpen(false)}
           />
-          <View style={S.sortSheet}>
+          <View
+            style={[
+              S.sortSheet,
+              { paddingBottom: Math.max(24, insets.bottom + 14) },
+            ]}
+          >
             <SheetHandle />
             <View style={S.sortSheetHead}>
               <Text style={S.sortSheetTitle}>

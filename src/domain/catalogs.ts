@@ -243,6 +243,23 @@ export const goalIcon = (goal: Goal): Icon =>
           ? "airplane-outline"
           : "flag-outline";
 
+export const incomeGroupIcon = (group: string): Icon => {
+  switch (group) {
+    case "Egne":
+      return "bookmark-outline";
+    case "Arbeid":
+      return "briefcase-outline";
+    case "Trygd":
+      return "umbrella-outline";
+    case "Studier":
+      return "school-outline";
+    case "Kapital og eiendom":
+      return "trending-up-outline";
+    default:
+      return "ellipsis-horizontal-outline";
+  }
+};
+
 export const expenseGroupIcon = (group: string): Icon => {
   switch (group) {
     case "Egne":

@@ -1,14 +1,13 @@
 import { useRef } from "react";
 import {
-  Keyboard,
-  Platform,
+  LayoutAnimation,
   Pressable,
   Text,
   TextInput,
   View,
   type NativeSyntheticEvent,
+  type TextInputInstance,
 } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import type {
   CustomCategories,
@@ -34,7 +33,6 @@ import {
   groupDigits,
   kr,
   num,
-  parseDate,
   periodToMonthly,
 } from "../../domain/formatters";
 import { useI18n } from "../../i18n";
@@ -42,6 +40,7 @@ import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { getTextSuggestions, TextSuggestions } from "../Common";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
+import { FormDateField } from "./FormDateField";
 
 export function ExpenseForm({
   fields,
@@ -53,6 +52,8 @@ export function ExpenseForm({
   setSubscriptionGroup,
   expensePeriod,
   setExpensePeriod,
+  moreOpen,
+  setMoreOpen,
   showDate,
   setShowDate,
   customCategories,
@@ -68,14 +69,18 @@ export function ExpenseForm({
   setSubscriptionGroup: (group: string | null) => void;
   expensePeriod: Period;
   setExpensePeriod: (period: Period) => void;
+  moreOpen: boolean;
+  setMoreOpen: (v: boolean) => void;
   showDate: boolean;
   setShowDate: (v: boolean) => void;
   customCategories?: CustomCategories;
   onSaveCustomCategory?: (kind: CustomCategoryKind, label: string) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
 }) {
-  const { trCat } = useI18n();
+  const { tr, trCat } = useI18n();
   const autoOpenedRef = useRef(false);
+  const nameInputRef = useRef<TextInputInstance>(null);
+  const amountInputRef = useRef<TextInputInstance>(null);
   const expenseGroups = getExpenseGroups(customCategories);
   const subscriptionGroups = getSubscriptionGroups(customCategories);
   const suggestionGroups =
@@ -145,7 +150,7 @@ export function ExpenseForm({
 
   return (
     <>
-      <Text style={S.formLabel}>Utgiftstype</Text>
+      <Text style={S.formLabel}>{tr("Utgiftstype", "Expense type")}</Text>
       <View>
         {!expenseGroup ? (
           <View style={S.categoryGrid}>
@@ -156,7 +161,11 @@ export function ExpenseForm({
                   autoOpenedRef.current = false;
                   setExpenseGroup(group);
                 }}
-                style={S.categoryChoice}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  S.categoryChoice,
+                  pressed && S.pressedSubtle,
+                ]}
               >
                 <View style={S.categoryIcon}>
                   <Ionicons
@@ -177,10 +186,16 @@ export function ExpenseForm({
                 setExpenseGroup(null);
                 setSubscriptionGroup(null);
               }}
-              style={S.categoryBack}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.categoryBack,
+                pressed && S.pressedSubtle,
+              ]}
             >
               <Ionicons name="chevron-back" size={18} color={C.green} />
-              <Text style={S.categoryBackText}>Alle kategorier</Text>
+              <Text style={S.categoryBackText}>
+                {tr("Alle kategorier", "All categories")}
+              </Text>
             </Pressable>
             <Text style={S.expenseSelectedTitle}>{trCat(expenseGroup)}</Text>
 
@@ -195,7 +210,11 @@ export function ExpenseForm({
                         setSubscriptionGroup(group);
                         mergeFields({ name: "", category: "Abonnement" });
                       }}
-                      style={S.categoryChoice}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        S.categoryChoice,
+                        pressed && S.pressedSubtle,
+                      ]}
                     >
                       <View style={S.categoryIcon}>
                         <Ionicons
@@ -214,13 +233,19 @@ export function ExpenseForm({
                     onPress={() => {
                       autoOpenedRef.current = false;
                       setSubscriptionGroup(null);
-                      setField("name", "");
                     }}
-                    style={S.categoryBack}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      S.categoryBack,
+                      pressed && S.pressedSubtle,
+                    ]}
                   >
                     <Ionicons name="chevron-back" size={18} color={C.green} />
                     <Text style={S.categoryBackText}>
-                      Alle abonnementskategorier
+                      {tr(
+                        "Alle abonnementskategorier",
+                        "All subscription categories",
+                      )}
                     </Text>
                   </Pressable>
                   <Text style={S.expenseSelectedTitle}>
@@ -242,14 +267,23 @@ export function ExpenseForm({
                           key={t}
                           onPress={() => {
                             autoOpenedRef.current = false;
+                            const placeholder = isPlaceholderCategory(t);
                             mergeFields({
-                              name: isPlaceholderCategory(t) ? "" : t,
+                              name: placeholder ? "" : t,
                               category: "Abonnement",
                             });
+                            if (placeholder) {
+                              nameInputRef.current?.focus();
+                            } else if (!fields.monthly) {
+                              amountInputRef.current?.focus();
+                            }
                           }}
-                          style={[
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isSelected }}
+                          style={({ pressed }) => [
                             S.expenseOption,
                             isSelected && S.expenseOptionOn,
+                            pressed && S.pressedSubtle,
                           ]}
                         >
                           <Text
@@ -287,12 +321,24 @@ export function ExpenseForm({
                       key={t}
                       onPress={() => {
                         autoOpenedRef.current = false;
+                        const placeholder = isPlaceholderCategory(t);
                         mergeFields({
-                          name: isPlaceholderCategory(t) ? "" : t,
+                          name: placeholder ? "" : t,
                           category: expenseGroup,
                         });
+                        if (placeholder) {
+                          nameInputRef.current?.focus();
+                        } else if (!fields.monthly && t !== "Boliglån") {
+                          amountInputRef.current?.focus();
+                        }
                       }}
-                      style={[S.expenseOption, isSelected && S.expenseOptionOn]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      style={({ pressed }) => [
+                        S.expenseOption,
+                        isSelected && S.expenseOptionOn,
+                        pressed && S.pressedSubtle,
+                      ]}
                     >
                       <Text
                         style={[
@@ -315,12 +361,17 @@ export function ExpenseForm({
       </View>
 
       <TextInput
+        ref={nameInputRef}
         key="category-input"
         value={fields.name || ""}
         onChangeText={handleNameChange}
         onFocus={onInputFocus}
-        returnKeyType="done"
-        placeholder="Velg over eller skriv inn her"
+        returnKeyType="next"
+        onSubmitEditing={() => amountInputRef.current?.focus()}
+        placeholder={tr(
+          "Velg over eller skriv inn her",
+          "Choose above or type here",
+        )}
         style={S.input}
       />
 
@@ -342,6 +393,9 @@ export function ExpenseForm({
             setExpenseGroup(group);
             setSubscriptionGroup(null);
             mergeFields({ name: label, category: group });
+          }
+          if (!fields.monthly && label !== "Boliglån") {
+            amountInputRef.current?.focus();
           }
         }}
       />
@@ -377,36 +431,46 @@ export function ExpenseForm({
 
       {expenseGroup === "Forsikringer" ? (
         <>
-          <Text style={S.formLabel}>Forsikringsselskap</Text>
+          <Text style={S.formLabel}>
+            {tr("Forsikringsselskap", "Insurance provider")}
+          </Text>
           <View style={S.suggestionWrap}>
-            {INSURANCE_PROVIDERS.map((t) => (
-              <Pressable
-                key={t}
-                onPress={() =>
-                  setField("provider", t === "Annet selskap" ? "" : t)
-                }
-                style={[
-                  S.suggestionChip,
-                  fields.provider === t && S.suggestionChipOn,
-                ]}
-              >
-                <Text
-                  style={[
-                    S.suggestionText,
-                    fields.provider === t && S.suggestionTextOn,
+            {INSURANCE_PROVIDERS.map((t) => {
+              const isOther = t === "Annet selskap";
+              const selected = !isOther && fields.provider === t;
+              return (
+                <Pressable
+                  key={t}
+                  onPress={() => setField("provider", isOther ? "" : t)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  style={({ pressed }) => [
+                    S.suggestionChip,
+                    selected && S.suggestionChipOn,
+                    pressed && S.pressedSubtle,
                   ]}
                 >
-                  {t}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text
+                    style={[
+                      S.suggestionText,
+                      selected && S.suggestionTextOn,
+                    ]}
+                  >
+                    {isOther ? tr("Annet selskap", "Other provider") : t}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
           <TextInput
             value={fields.provider || ""}
             onChangeText={(v) => setField("provider", v)}
             onFocus={onInputFocus}
             returnKeyType="done"
-            placeholder="Velg over eller skriv inn her"
+            placeholder={tr(
+              "Velg over eller skriv inn her",
+              "Choose above or type here",
+            )}
             style={S.input}
           />
         </>
@@ -414,26 +478,32 @@ export function ExpenseForm({
 
       {isMortgage ? (
         <View style={S.mortgageBox}>
-          <Text style={S.formLabel}>Fordel boliglånet</Text>
+          <Text style={S.formLabel}>
+            {tr("Fordel boliglånet", "Split mortgage payment")}
+          </Text>
           <TextInput
             value={fields.interest || ""}
             onChangeText={(v) => setField("interest", groupDigits(v))}
             onFocus={onInputFocus}
-            placeholder="Renter per måned"
+            placeholder={tr("Renter per måned", "Interest per month")}
             keyboardType="decimal-pad"
+            returnKeyType="done"
             style={S.input}
           />
           <TextInput
             value={fields.principal || ""}
             onChangeText={(v) => setField("principal", groupDigits(v))}
             onFocus={onInputFocus}
-            placeholder="Avdrag per måned"
+            placeholder={tr("Avdrag per måned", "Principal per month")}
             keyboardType="decimal-pad"
+            returnKeyType="done"
             style={S.input}
           />
           {num(fields.interest) + num(fields.principal) > 0 ? (
             <Text style={S.mortgageTotal}>
-              Total termin: {kr(num(fields.interest) + num(fields.principal))}/mnd
+              {tr("Total termin", "Total payment")}:{" "}
+              {kr(num(fields.interest) + num(fields.principal))}/
+              {tr("mnd", "mo")}
             </Text>
           ) : null}
         </View>
@@ -441,20 +511,28 @@ export function ExpenseForm({
 
       {!isMortgage ? (
         <>
-          <Text style={S.formLabel}>Kostnaden gjelder</Text>
+          <Text style={S.formLabel}>
+            {tr("Kostnaden gjelder", "Frequency")}
+          </Text>
           <View style={S.chips}>
             {(
               [
-                ["month", "Per måned"],
-                ["quarter", "Per kvartal"],
-                ["year", "Per år"],
-                ["once", "Enkeltpost"],
+                ["month", tr("Per måned", "Per month")],
+                ["quarter", tr("Per kvartal", "Per quarter")],
+                ["year", tr("Per år", "Per year")],
+                ["once", tr("Enkeltpost", "One-time")],
               ] as const
             ).map(([v, l]) => (
               <Pressable
                 key={v}
                 onPress={() => setExpensePeriod(v)}
-                style={[S.chip, expensePeriod === v && S.chipOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: expensePeriod === v }}
+                style={({ pressed }) => [
+                  S.chip,
+                  expensePeriod === v && S.chipOn,
+                  pressed && S.pressedSubtle,
+                ]}
               >
                 <Text
                   style={[S.chipText, expensePeriod === v && S.chipTextOn]}
@@ -465,84 +543,82 @@ export function ExpenseForm({
             ))}
           </View>
           <TextInput
+            ref={amountInputRef}
             value={fields.monthly || ""}
             onChangeText={(v) => setField("monthly", groupDigits(v))}
             onFocus={onInputFocus}
             placeholder={
               expensePeriod === "once"
-                ? "Kostnad (enkeltpost)"
+                ? tr("Kostnad (enkeltpost)", "Amount (one-time)")
                 : expensePeriod === "quarter"
-                  ? "Kostnad per kvartal"
+                  ? tr("Kostnad per kvartal", "Cost per quarter")
                   : expensePeriod === "year"
-                    ? "Kostnad per år"
-                    : "Kostnad per måned"
+                    ? tr("Kostnad per år", "Cost per year")
+                    : tr("Kostnad per måned", "Cost per month")
             }
             keyboardType="decimal-pad"
+            returnKeyType="done"
             style={S.input}
           />
           {num(fields.monthly) > 0 &&
           (expensePeriod === "quarter" || expensePeriod === "year") ? (
             <Text style={S.periodPreviewText}>
-              = {kr(Math.round(periodToMonthly(num(fields.monthly), expensePeriod)))}/mnd
+              = {kr(Math.round(periodToMonthly(num(fields.monthly), expensePeriod)))}/
+              {tr("mnd", "mo")}
             </Text>
           ) : null}
           {expensePeriod === "once" ? (
-            <>
-              <Text style={S.formLabel}>Dato (gjelder for den måneden)</Text>
-              <Pressable
-                onPress={() => {
-                  Keyboard.dismiss();
-                  setShowDate(true);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Velg dato for enkeltpost"
-                style={S.datePickerButton}
-              >
-                <Text
-                  style={
-                    fields.date ? S.datePickerValue : S.datePickerPlaceholder
-                  }
-                >
-                  {fields.date || dateText(new Date())}
-                </Text>
-                <Ionicons name="calendar-outline" size={21} color={C.green} />
-              </Pressable>
-              {showDate ? (
-                <>
-                  {Platform.OS === "ios" ? (
-                    <View style={S.datePickerDoneRow}>
-                      <Pressable
-                        onPress={() => setShowDate(false)}
-                        style={S.datePickerDoneBtn}
-                      >
-                        <Text style={S.datePickerDoneText}>Ferdig</Text>
-                      </Pressable>
-                    </View>
-                  ) : null}
-                  <DateTimePicker
-                    value={parseDate(fields.date) || new Date()}
-                    mode="date"
-                    display={Platform.OS === "ios" ? "spinner" : "default"}
-                    onValueChange={(_, d) => {
-                      if (d) setField("date", dateText(d));
-                    }}
-                    onDismiss={() => setShowDate(false)}
-                  />
-                </>
-              ) : null}
-            </>
+            <FormDateField
+              label={tr(
+                "Dato (gjelder for den måneden)",
+                "Date (applies to that month)",
+              )}
+              value={fields.date}
+              placeholder={dateText(new Date())}
+              accessibilityLabel={tr(
+                "Velg dato for enkeltpost",
+                "Choose date for one-time item",
+              )}
+              open={showDate}
+              onOpen={() => setShowDate(true)}
+              onClose={() => setShowDate(false)}
+              onChange={(d) => setField("date", d)}
+            />
           ) : null}
         </>
       ) : null}
 
-      <TextInput
-        value={fields.note || ""}
-        onChangeText={(v) => setField("note", v)}
-        onFocus={onInputFocus}
-        returnKeyType="done"
-        placeholder="Notat (valgfritt)"
-        style={S.input}
-      />
+      <Pressable
+        onPress={() => {
+          LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+          setMoreOpen(!moreOpen);
+        }}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: moreOpen }}
+        style={({ pressed }) => [S.extraToggle, pressed && S.pressedSubtle]}
+      >
+        <Text style={S.extraToggleText}>
+          {moreOpen
+            ? tr("Skjul flere detaljer", "Hide more details")
+            : tr("Flere detaljer (valgfritt)", "More details (optional)")}
+        </Text>
+        <Ionicons
+          name={moreOpen ? "chevron-up" : "chevron-down"}
+          size={17}
+          color={C.green}
+        />
+      </Pressable>
+
+      {moreOpen ? (
+        <TextInput
+          value={fields.note || ""}
+          onChangeText={(v) => setField("note", v)}
+          onFocus={onInputFocus}
+          returnKeyType="done"
+          placeholder={tr("Notat (valgfritt)", "Note (optional)")}
+          style={S.input}
+        />
+      ) : null}
     </>
   );
 }

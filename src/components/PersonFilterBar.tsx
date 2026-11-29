@@ -80,13 +80,7 @@ export function PersonFilterBar({
               style={[
                 S.personDot,
                 { backgroundColor: person.color },
-                active && {
-                  borderWidth: 1.5,
-                  borderColor: C.white,
-                  width: 10,
-                  height: 10,
-                  borderRadius: 5,
-                },
+                active && S.personDotActive,
               ]}
             />
             <Text

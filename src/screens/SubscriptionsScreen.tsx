@@ -7,7 +7,7 @@ import type {
   SortMode,
   Subscription,
 } from "../domain/types";
-import { countText, kr, periodLabel } from "../domain/formatters";
+import { countText, fmtPct, kr, periodLabel } from "../domain/formatters";
 import { subIcon } from "../domain/catalogs";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
@@ -85,6 +85,10 @@ export function SubscriptionsScreen({
     ? `${kr(Math.round(monthlyTotal))}/${tr("mnd", "mo")} • ${countText(filteredItems.length, tr("aktivt abonnement", "active subscription"), tr("aktive abonnement", "active subscriptions"))}`
     : `${kr(Math.round(monthlyTotal * 12))}/${tr("år", "yr")} • ${countText(filteredItems.length, tr("aktivt abonnement", "active subscription"), tr("aktive abonnement", "active subscriptions"))}`;
 
+  const selectedShare = selected
+    ? getBudgetShareForPerson(selected.splits, personFilter, validPersonIds)
+    : 100;
+
   return (
     <>
       <Summary
@@ -98,7 +102,7 @@ export function SubscriptionsScreen({
         action={tr("Legg til", "Add")}
         onPress={add}
       />
-      {filteredItems.length > 0 ? (
+      {filteredItems.length > 1 ? (
         <SortControl
           value={sort}
           setValue={setSort}
@@ -112,10 +116,12 @@ export function SubscriptionsScreen({
           title={
             items.length === 0
               ? tr("Ingen abonnement ennå", "No subscriptions yet")
-              : tr(
-                  "Ingen treff på valgt person",
-                  "No subscriptions for this person",
-                )
+              : personFilter === "shared"
+                ? tr("Ingen felles abonnement", "No shared subscriptions")
+                : tr(
+                    "Ingen treff på valgt person",
+                    "No subscriptions for this person",
+                  )
           }
           subtitle={
             items.length === 0
@@ -133,6 +139,7 @@ export function SubscriptionsScreen({
               ? tr("Legg til abonnement", "Add subscription")
               : tr("Vis alle", "Show all")
           }
+          actionIcon={items.length === 0 ? "add" : "people-outline"}
           onAction={items.length === 0 ? add : onResetPersonFilter}
         />
       ) : (
@@ -141,7 +148,7 @@ export function SubscriptionsScreen({
             sort === "person-asc"
               ? getPersonSortKey(a.item.splits, people).localeCompare(
                   getPersonSortKey(b.item.splits, people),
-                  "nb",
+                  locale === "en" ? "en" : "nb",
                 ) || b.item.monthly - a.item.monthly
               : sort === "category-asc"
                 ? trCat(a.item.category).localeCompare(
@@ -268,6 +275,12 @@ export function SubscriptionsScreen({
                   <Text style={S.insSectionTitle}>
                     {tr("Betaling", "Billing")}
                   </Text>
+                  {selectedShare > 0 && selectedShare < 100 ? (
+                    <FactRow
+                      label={tr("Valgt andel", "Selected share")}
+                      value={`${fmtPct(selectedShare)} (${kr(Math.round(selected.monthly * (selectedShare / 100)))}/${tr("mnd", "mo")})`}
+                    />
+                  ) : null}
                   <FactRow
                     label={tr("Registrert beløp", "Recorded amount")}
                     value={`${kr(selected.registeredAmount ?? selected.monthly)} • ${periodLabel(selected.registeredPeriod ?? "month", locale).toLowerCase()}`}

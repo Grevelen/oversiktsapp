@@ -28,10 +28,10 @@ import {
 
 export function BudgetScreen({
   annual,
-  togglePeriod,
   monthKey,
   onChangeMonth,
   personFilter,
+  onResetPersonFilter,
   data,
   budget,
   addIncome,
@@ -46,10 +46,10 @@ export function BudgetScreen({
   duplicateExpense,
 }: {
   annual: boolean;
-  togglePeriod: () => void;
   monthKey: string;
   onChangeMonth: (next: string) => void;
   personFilter: PersonFilter;
+  onResetPersonFilter: () => void;
   data: AppData;
   budget: BudgetSummary;
   addIncome: () => void;
@@ -145,13 +145,42 @@ export function BudgetScreen({
           {activeIncomes.length === 0 ? (
             <EmptyState
               icon="cash-outline"
-              title={tr("Ingen inntekter registrert", "No income recorded")}
-              subtitle={tr(
-                "Legg til lønn, tillegg eller en enkeltinntekt for denne måneden.",
-                "Add salary, bonus, or a one-time payout for this month.",
-              )}
-              actionLabel={tr("Legg til inntekt", "Add income")}
-              onAction={addIncome}
+              title={
+                personFilter !== "all" && data.incomes.length > 0
+                  ? personFilter === "shared"
+                    ? tr("Ingen felles inntekter", "No shared income")
+                    : tr(
+                        "Ingen inntekter for valgt person",
+                        "No income for this person",
+                      )
+                  : tr("Ingen inntekter registrert", "No income recorded")
+              }
+              subtitle={
+                personFilter !== "all" && data.incomes.length > 0
+                  ? tr(
+                      "Velg «Alle» i toppteksten eller legg til en inntekt.",
+                      "Select “All” in the header or add an income.",
+                    )
+                  : tr(
+                      "Legg til lønn, tillegg eller en enkeltinntekt for denne måneden.",
+                      "Add salary, bonus, or a one-time payout for this month.",
+                    )
+              }
+              actionLabel={
+                personFilter !== "all" && data.incomes.length > 0
+                  ? tr("Vis alle", "Show all")
+                  : tr("Legg til inntekt", "Add income")
+              }
+              actionIcon={
+                personFilter !== "all" && data.incomes.length > 0
+                  ? "people-outline"
+                  : "add"
+              }
+              onAction={
+                personFilter !== "all" && data.incomes.length > 0
+                  ? onResetPersonFilter
+                  : addIncome
+              }
             />
           ) : (
             <BudgetGroups
@@ -163,6 +192,12 @@ export function BudgetScreen({
                   share,
                   kr(Math.round(x.monthly * (!isOneTime && annual ? 12 : 1))),
                 );
+                const hasOrigin = Boolean(
+                  x.origin &&
+                    x.origin !== "Ikke oppgitt" &&
+                    x.origin !== "Not specified",
+                );
+                const displayName = hasOrigin ? x.origin! : trCat(x.category);
                 const subParts = [
                   shareHint || peopleTag || null,
                   isOneTime
@@ -172,10 +207,7 @@ export function BudgetScreen({
                 ].filter(Boolean);
                 return {
                   id: x.id,
-                  name:
-                    x.origin && x.origin !== "Ikke oppgitt"
-                      ? x.origin
-                      : trCat(x.category),
+                  name: displayName,
                   sub: subParts.join(" • "),
                   category: x.category,
                   monthly: x.monthly * (share / 100),
@@ -183,12 +215,12 @@ export function BudgetScreen({
                   icon: "arrow-down-circle-outline" as Icon,
                   onPress: () =>
                     setSelected({
-                      title: trCat(x.category),
-                      category:
-                        x.origin && x.origin !== "Ikke oppgitt"
-                          ? x.origin
-                          : tr("Inntekt", "Income"),
+                      kicker: tr("INNTEKT", "INCOME"),
+                      icon: "arrow-down-circle-outline",
+                      title: displayName,
+                      category: x.category,
                       monthly: x.monthly,
+                      share,
                       isOneTime,
                       details: [
                         ...(peopleTag
@@ -252,13 +284,62 @@ export function BudgetScreen({
           {filteredExpenseRows.length === 0 ? (
             <EmptyState
               icon="card-outline"
-              title={tr("Ingen utgifter registrert", "No expenses recorded")}
-              subtitle={tr(
-                "Legg til bolig, mat, transport eller en enkeltpost for denne måneden.",
-                "Add housing, groceries, transport, or a one-time expense for this month.",
-              )}
-              actionLabel={tr("Legg til utgift", "Add expense")}
-              onAction={addExpense}
+              title={
+                personFilter !== "all" &&
+                data.expenses.length +
+                  data.insurance.length +
+                  data.subscriptions.length >
+                  0
+                  ? personFilter === "shared"
+                    ? tr("Ingen felles utgifter", "No shared expenses")
+                    : tr(
+                        "Ingen utgifter for valgt person",
+                        "No expenses for this person",
+                      )
+                  : tr("Ingen utgifter registrert", "No expenses recorded")
+              }
+              subtitle={
+                personFilter !== "all" &&
+                data.expenses.length +
+                  data.insurance.length +
+                  data.subscriptions.length >
+                  0
+                  ? tr(
+                      "Velg «Alle» i toppteksten eller legg til en utgift.",
+                      "Select “All” in the header or add an expense.",
+                    )
+                  : tr(
+                      "Legg til bolig, mat, transport eller en enkeltpost for denne måneden.",
+                      "Add housing, groceries, transport, or a one-time expense for this month.",
+                    )
+              }
+              actionLabel={
+                personFilter !== "all" &&
+                data.expenses.length +
+                  data.insurance.length +
+                  data.subscriptions.length >
+                  0
+                  ? tr("Vis alle", "Show all")
+                  : tr("Legg til utgift", "Add expense")
+              }
+              actionIcon={
+                personFilter !== "all" &&
+                data.expenses.length +
+                  data.insurance.length +
+                  data.subscriptions.length >
+                  0
+                  ? "people-outline"
+                  : "add"
+              }
+              onAction={
+                personFilter !== "all" &&
+                data.expenses.length +
+                  data.insurance.length +
+                  data.subscriptions.length >
+                  0
+                  ? onResetPersonFilter
+                  : addExpense
+              }
             />
           ) : (
             <BudgetGroups
@@ -281,23 +362,34 @@ export function BudgetScreen({
                     : null,
                   manualItem?.note || null,
                 ].filter(Boolean);
+                const rowIcon: Icon =
+                  x.source === "insurance"
+                    ? "shield-checkmark-outline"
+                    : x.source === "subscription"
+                      ? "repeat-outline"
+                      : "card-outline";
                 return {
                   id: x.id,
-                  name: trCat(x.name),
+                  name: x.source === "subscription" ? x.name : trCat(x.name),
                   sub: subParts.join(" • "),
                   category: x.category,
                   monthly: x.monthly * (share / 100),
                   isOneTime,
-                  icon: (x.source === "insurance"
-                    ? "shield-checkmark-outline"
-                    : x.source === "subscription"
-                      ? "repeat-outline"
-                      : "card-outline") as Icon,
+                  icon: rowIcon,
                   onPress: () =>
                     setSelected({
-                      title: trCat(x.name),
+                      kicker:
+                        x.source === "insurance"
+                          ? tr("FORSIKRING", "INSURANCE")
+                          : x.source === "subscription"
+                            ? tr("ABONNEMENT", "SUBSCRIPTION")
+                            : tr("UTGIFT", "EXPENSE"),
+                      icon: rowIcon,
+                      title:
+                        x.source === "subscription" ? x.name : trCat(x.name),
                       category: x.category,
                       monthly: x.monthly,
+                      share,
                       isOneTime,
                       details: [
                         ...(peopleTag
@@ -402,13 +494,42 @@ export function BudgetScreen({
           {filteredSavingRows.length === 0 ? (
             <EmptyState
               icon="flag-outline"
-              title={tr("Ingen fast sparing ennå", "No fixed savings yet")}
-              subtitle={tr(
-                "Opprett et sparemål eller månedlig fondstrekk for å se det i budsjettet.",
-                "Create a savings goal or recurring deposit to include it in your budget.",
-              )}
-              actionLabel={tr("Legg til sparing", "Add savings")}
-              onAction={addGoal}
+              title={
+                personFilter !== "all" && data.goals.some((g) => g.monthly > 0)
+                  ? personFilter === "shared"
+                    ? tr("Ingen felles sparing", "No shared savings")
+                    : tr(
+                        "Ingen sparing for valgt person",
+                        "No savings for this person",
+                      )
+                  : tr("Ingen fast sparing ennå", "No fixed savings yet")
+              }
+              subtitle={
+                personFilter !== "all" && data.goals.some((g) => g.monthly > 0)
+                  ? tr(
+                      "Velg «Alle» i toppteksten eller legg til et sparemål.",
+                      "Select “All” in the header or add a savings goal.",
+                    )
+                  : tr(
+                      "Opprett et sparemål eller månedlig fondstrekk for å se det i budsjettet.",
+                      "Create a savings goal or recurring deposit to include it in your budget.",
+                    )
+              }
+              actionLabel={
+                personFilter !== "all" && data.goals.some((g) => g.monthly > 0)
+                  ? tr("Vis alle", "Show all")
+                  : tr("Legg til sparing", "Add savings")
+              }
+              actionIcon={
+                personFilter !== "all" && data.goals.some((g) => g.monthly > 0)
+                  ? "people-outline"
+                  : "add"
+              }
+              onAction={
+                personFilter !== "all" && data.goals.some((g) => g.monthly > 0)
+                  ? onResetPersonFilter
+                  : addGoal
+              }
             />
           ) : (
             <BudgetGroups
@@ -428,9 +549,12 @@ export function BudgetScreen({
                   icon: "flag-outline" as Icon,
                   onPress: () =>
                     setSelected({
+                      kicker: tr("SPARING", "SAVINGS"),
+                      icon: "flag-outline",
                       title: x.name,
                       category: x.category,
                       monthly: x.monthly,
+                      share,
                       details: [
                         ...(peopleTag
                           ? [
@@ -517,7 +641,7 @@ export function BudgetScreen({
                   pressed && S.pressedSoft,
                 ]}
               >
-                <Ionicons name="close" size={20} color={C.ink} />
+                <Ionicons name="close" size={21} color={C.ink} />
               </Pressable>
             </View>
             <Text style={S.moneyInfoText}>
@@ -584,30 +708,35 @@ export function BudgetScreen({
       <BudgetDetailModal
         selected={selected}
         close={() => setSelected(null)}
-        annual={annual}
-        toggle={togglePeriod}
       />
 
-      <View style={S.yearRow}>
-        <Text style={S.yearLabel}>
-          {tr(`Årlig inntekt (${budget.year})`, `Annual income (${budget.year})`)}
-        </Text>
-        <Text style={S.yearValue}>{kr(Math.round(annualTotals.income))}</Text>
-        <Text style={S.yearLabel}>
-          {tr(
-            `Årlige utgifter (${budget.year})`,
-            `Annual expenses (${budget.year})`,
-          )}
-        </Text>
-        <Text style={S.yearValue}>{kr(Math.round(annualTotals.expense))}</Text>
-        <Text style={S.yearLabel}>
-          {tr(
-            `Årlig sparing (${budget.year})`,
-            `Annual savings (${budget.year})`,
-          )}
-        </Text>
-        <Text style={S.yearValue}>{kr(Math.round(annualTotals.saving))}</Text>
-      </View>
+      {!annual ? (
+        <View style={S.yearRow}>
+          <Text style={S.yearLabel}>
+            {tr(
+              `Årlig inntekt (${budget.year})`,
+              `Annual income (${budget.year})`,
+            )}
+          </Text>
+          <Text style={S.yearValue}>{kr(Math.round(annualTotals.income))}</Text>
+          <Text style={S.yearLabel}>
+            {tr(
+              `Årlige utgifter (${budget.year})`,
+              `Annual expenses (${budget.year})`,
+            )}
+          </Text>
+          <Text style={S.yearValue}>
+            {kr(Math.round(annualTotals.expense))}
+          </Text>
+          <Text style={S.yearLabel}>
+            {tr(
+              `Årlig sparing (${budget.year})`,
+              `Annual savings (${budget.year})`,
+            )}
+          </Text>
+          <Text style={S.yearValue}>{kr(Math.round(annualTotals.saving))}</Text>
+        </View>
+      ) : null}
     </>
   );
 }
@@ -758,6 +887,7 @@ function BudgetGroups({
                 name={x.name}
                 sub={x.sub || ""}
                 value={rowValue(x)}
+                isOneTime={x.isOneTime}
                 period={
                   x.isOneTime
                     ? tr("engang", "once")

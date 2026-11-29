@@ -6,6 +6,7 @@ import { kr } from "../domain/formatters";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
+import { SheetHandle } from "./Common";
 
 export function QuickAddModal({
   visible,
@@ -110,7 +111,7 @@ export function QuickAddModal({
             { paddingBottom: Math.max(24, insets.bottom + 14) },
           ]}
         >
-          <View style={S.sheetHandle} />
+          <SheetHandle />
           <View style={S.sortSheetHead}>
             <Text style={S.sortSheetTitle}>
               {tr("Legg til raskt", "Quick add")}

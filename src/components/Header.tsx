@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type {
   ActiveWorkspace,
@@ -50,6 +51,7 @@ export function Header({
   signedIn: boolean;
   onCloudPress: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const { tr, trTab } = useI18n();
   const [scopeOpen, setScopeOpen] = useState(false);
 
@@ -115,7 +117,7 @@ export function Header({
     if (activeWorkspace.kind === "household") {
       return people.length === 0 || personFilter === "all"
         ? activeWorkspace.name
-        : `${activeWorkspace.name} · ${personPart}`;
+        : `${activeWorkspace.name} • ${personPart}`;
     }
     return personPart;
   })();
@@ -246,7 +248,7 @@ export function Header({
       <Modal
         visible={scopeOpen}
         transparent
-        animationType="fade"
+        animationType="slide"
         statusBarTranslucent
         onRequestClose={() => setScopeOpen(false)}
       >
@@ -255,7 +257,12 @@ export function Header({
             style={S.sortBackdrop}
             onPress={() => setScopeOpen(false)}
           />
-          <View style={S.sortSheet}>
+          <View
+            style={[
+              S.sortSheet,
+              { paddingBottom: Math.max(24, insets.bottom + 14) },
+            ]}
+          >
             <SheetHandle />
             <View style={S.sortSheetHead}>
               <Text style={S.sortSheetTitle}>
@@ -545,12 +552,12 @@ export function Header({
               }}
               accessibilityRole="button"
               style={({ pressed }) => [
-                S.monthPickerReset,
+                S.sheetSecondaryAction,
                 pressed && S.pressedSoft,
               ]}
             >
               <Ionicons name="people-outline" size={16} color={C.green} />
-              <Text style={S.monthPickerResetText}>
+              <Text style={S.sheetSecondaryActionText}>
                 {tr("Administrer økonomisk familie", "Manage financial family")}
               </Text>
             </Pressable>

@@ -526,7 +526,11 @@ export function OverviewScreen({
                     );
                     setAll((v) => !v);
                   }}
-                  style={S.showInsights}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    S.showInsights,
+                    pressed && S.pressedSubtle,
+                  ]}
                 >
                   <Text style={S.showInsightsText}>
                     {all
@@ -549,7 +553,11 @@ export function OverviewScreen({
                     <View key={r.id} style={S.insightRow}>
                       <Pressable
                         onPress={() => handleInsightAction(r)}
-                        style={S.insightRowMain}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          S.insightRowMain,
+                          pressed && S.pressedSubtle,
+                        ]}
                       >
                         <View style={S.insightNumber}>
                           <Text style={S.insightNumberText}>{i + 2}</Text>
@@ -576,6 +584,7 @@ export function OverviewScreen({
                       <View style={S.insightRowFooter}>
                         <Pressable
                           onPress={() => onDismiss(r.id)}
+                          accessibilityRole="button"
                           style={({ pressed }) => [
                             S.rowDone,
                             pressed && S.pressedSoft,
@@ -623,7 +632,14 @@ export function OverviewScreen({
             </View>
           )}
           {dismissedCount > 0 ? (
-            <Pressable onPress={onReset} style={S.revisitInsights}>
+            <Pressable
+              onPress={onReset}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.revisitInsights,
+                pressed && S.pressedSubtle,
+              ]}
+            >
               <Ionicons name="refresh-outline" size={16} color={C.green} />
               <Text style={S.revisitText}>
                 {tr("Vis innsiktene på nytt", "Show dismissed insights again")}

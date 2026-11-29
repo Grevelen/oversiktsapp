@@ -200,7 +200,7 @@ export function MoreMenuModal({
   const [editingPersonId, setEditingPersonId] = useState<string | null>(null);
   const [personError, setPersonError] = useState("");
 
-  const appVersion = Constants.expoConfig?.version || "Ukjent";
+  const appVersion = Constants.expoConfig?.version || tr("Ukjent", "Unknown");
 
   const userDisplayName = getUserDisplayName(session);
   const editableDisplayName = getEditableDisplayName(session);
@@ -305,7 +305,10 @@ export function MoreMenuModal({
       setAuthError(
         error instanceof Error
           ? error.message
-          : "Utloggingen kunne ikke fullføres.",
+          : tr(
+              "Utloggingen kunne ikke fullføres.",
+              "Could not complete sign-out.",
+            ),
       );
     } finally {
       setAuthBusy(false);
@@ -315,12 +318,15 @@ export function MoreMenuModal({
 
   const confirmLogOut = () => {
     Alert.alert(
-      "Logg ut?",
-      "Du blir logget ut av Overs-kontoen på denne enheten. Lokale data beholdes på enheten.",
+      tr("Logg ut?", "Sign out?"),
+      tr(
+        "Du blir logget ut av Overs-kontoen på denne enheten. Lokale data beholdes på enheten.",
+        "You will be signed out of your Overs account on this device. Local data remains on the device.",
+      ),
       [
-        { text: "Avbryt", style: "cancel" },
+        { text: tr("Avbryt", "Cancel"), style: "cancel" },
         {
-          text: "Logg ut",
+          text: tr("Logg ut", "Sign out"),
           onPress: () => void logOut(),
         },
       ],
@@ -329,12 +335,15 @@ export function MoreMenuModal({
 
   const confirmAccountDeletion = () => {
     Alert.alert(
-      "Slett konto permanent?",
-      "Private skydata, profil og gruppemedlemskap slettes permanent. Hvis du eier en gruppe med andre medlemmer, må medlemmene fjernes først. Lokale data på andre enheter slettes ikke automatisk.",
+      tr("Slett konto permanent?", "Delete account permanently?"),
+      tr(
+        "Private skydata, profil og familiemedlemskap slettes permanent. Hvis du eier en familie med andre medlemmer, må medlemmene fjernes først. Lokale data på andre enheter slettes ikke automatisk.",
+        "Private cloud data, profile, and family memberships are permanently deleted. If you own a shared family with other members, remove them first. Local data on other devices is not automatically deleted.",
+      ),
       [
-        { text: "Avbryt", style: "cancel" },
+        { text: tr("Avbryt", "Cancel"), style: "cancel" },
         {
-          text: "Slett konto",
+          text: tr("Slett konto", "Delete account"),
           style: "destructive",
           onPress: async () => {
             setAuthBusy(true);
@@ -349,7 +358,10 @@ export function MoreMenuModal({
               setAuthError(
                 error instanceof Error
                   ? error.message
-                  : "Kontoen kunne ikke slettes.",
+                  : tr(
+                      "Kontoen kunne ikke slettes.",
+                      "Could not delete account.",
+                    ),
               );
             } finally {
               setAuthBusy(false);
@@ -365,7 +377,7 @@ export function MoreMenuModal({
     if (!session || authBusy) return;
     const trimmed = profileNameInput.trim();
     if (!trimmed) {
-      setAuthError("Skriv inn et navn.");
+      setAuthError(tr("Skriv inn et navn.", "Enter a name."));
       return;
     }
     if (trimmed === editableDisplayName) {
@@ -394,12 +406,15 @@ export function MoreMenuModal({
       );
       setProfileNameInput(displayName);
       setEditingProfileName(false);
-      setAuthNotice("Visningsnavn lagret.");
+      setAuthNotice(tr("Visningsnavn lagret.", "Display name saved."));
     } catch (error) {
       setAuthError(
         error instanceof Error
           ? error.message
-          : "Visningsnavnet kunne ikke lagres.",
+          : tr(
+              "Visningsnavnet kunne ikke lagres.",
+              "Could not save display name.",
+            ),
       );
     } finally {
       setAuthBusy(false);
@@ -416,7 +431,10 @@ export function MoreMenuModal({
       setHouseholdError(
         error instanceof Error
           ? error.message
-          : "Kunne ikke aktivere skylagring.",
+          : tr(
+              "Kunne ikke aktivere skylagring.",
+              "Could not enable cloud storage.",
+            ),
       );
     } finally {
       setHouseholdBusy(false);
@@ -741,7 +759,10 @@ export function MoreMenuModal({
       setAuthError(
         error instanceof Error
           ? error.message
-          : "Innloggingen kunne ikke fullføres.",
+          : tr(
+              "Innloggingen kunne ikke fullføres.",
+              "Could not complete sign-in.",
+            ),
       );
     } finally {
       setAuthBusy(false);
@@ -760,7 +781,10 @@ export function MoreMenuModal({
       setAuthError(
         error instanceof Error
           ? error.message
-          : "Google-innloggingen kunne ikke fullføres.",
+          : tr(
+              "Google-innloggingen kunne ikke fullføres.",
+              "Could not complete Google sign-in.",
+            ),
       );
     } finally {
       setAuthBusy(false);
@@ -778,14 +802,18 @@ export function MoreMenuModal({
       await sendEmailOtp(emailInput);
       setOtpSent(true);
       setOtpCode("");
+      const normalized = emailInput.trim().toLowerCase();
       setAuthNotice(
-        `Engangskode sendt til ${emailInput.trim().toLowerCase()}.`,
+        tr(
+          `Engangskode sendt til ${normalized}.`,
+          `One-time code sent to ${normalized}.`,
+        ),
       );
     } catch (error) {
       setAuthError(
         error instanceof Error
           ? error.message
-          : "Kunne ikke sende engangskode.",
+          : tr("Kunne ikke sende engangskode.", "Could not send one-time code."),
       );
     } finally {
       setAuthBusy(false);
@@ -805,7 +833,7 @@ export function MoreMenuModal({
       setAuthError(
         error instanceof Error
           ? error.message
-          : "Koden er ugyldig eller utløpt.",
+          : tr("Koden er ugyldig eller utløpt.", "The code is invalid or expired."),
       );
     } finally {
       setAuthBusy(false);
@@ -816,7 +844,7 @@ export function MoreMenuModal({
   const exportMyData = async () => {
     try {
       await Share.share({
-        title: "Mine data fra Overs",
+        title: tr("Mine data fra Overs", "My Overs data"),
         message: JSON.stringify(
           {
             exportedAt: new Date().toISOString(),
@@ -836,7 +864,7 @@ export function MoreMenuModal({
       setAuthError(
         error instanceof Error
           ? error.message
-          : "Dataene kunne ikke eksporteres.",
+          : tr("Dataene kunne ikke eksporteres.", "Could not export data."),
       );
     }
   };
@@ -844,7 +872,7 @@ export function MoreMenuModal({
   const savePerson = () => {
     const trimmed = personName.trim();
     if (!trimmed) {
-      setPersonError("Skriv inn et navn.");
+      setPersonError(tr("Skriv inn et navn.", "Enter a name."));
       return;
     }
     const duplicate = localData.people.find(
@@ -853,7 +881,12 @@ export function MoreMenuModal({
         p.name.toLocaleLowerCase("nb-NO") === trimmed.toLocaleLowerCase("nb-NO"),
     );
     if (duplicate) {
-      setPersonError("Det finnes allerede en person med dette navnet.");
+      setPersonError(
+        tr(
+          "Det finnes allerede en person med dette navnet.",
+          "A person with this name already exists.",
+        ),
+      );
       return;
     }
     setPersonError("");
@@ -877,12 +910,18 @@ export function MoreMenuModal({
     const count = countItemsForPerson(localData, person.id);
     const detail =
       count > 0
-        ? `${countText(count, "post er", "poster er")} knyttet til ${person.name}. Poster som bare tilhører ${person.name} blir satt til Felles, og delte poster fordeles automatisk på gjenværende personer.`
-        : `${person.name} fjernes fra husholdningen.`;
-    Alert.alert(`Fjern ${person.name}?`, detail, [
-      { text: "Avbryt", style: "cancel" },
+        ? tr(
+            `${countText(count, "post er", "poster er")} knyttet til ${person.name}. Poster som bare tilhører ${person.name} blir satt til Felles, og delte poster fordeles automatisk på gjenværende personer.`,
+            `${countText(count, "item is", "items are")} assigned to ${person.name}. Items belonging only to ${person.name} become Shared, and split items redistribute across the remaining people.`,
+          )
+        : tr(
+            `${person.name} fjernes fra den økonomiske familien.`,
+            `${person.name} will be removed from the financial family.`,
+          );
+    Alert.alert(tr(`Fjern ${person.name}?`, `Remove ${person.name}?`), detail, [
+      { text: tr("Avbryt", "Cancel"), style: "cancel" },
       {
-        text: "Fjern",
+        text: tr("Fjern", "Remove"),
         style: "destructive",
         onPress: () => {
           if (editingPersonId === person.id) {
@@ -1039,11 +1078,18 @@ export function MoreMenuModal({
                 <Pressable
                   onPress={() => navigateSection("menu")}
                   accessibilityRole="button"
-                  accessibilityLabel="Tilbake til meny"
-                  style={[S.menuBackRow, { flexShrink: 1 }]}
+                  accessibilityLabel={tr("Tilbake til meny", "Back to menu")}
+                  style={({ pressed }) => [
+                    S.menuBackRow,
+                    { flexShrink: 1 },
+                    pressed && S.pressedSubtle,
+                  ]}
                 >
                   <Ionicons name="chevron-back" size={20} color={C.green} />
-                  <Text numberOfLines={1} style={[S.modalTitle, { flexShrink: 1 }]}>
+                  <Text
+                    numberOfLines={1}
+                    style={[S.modalTitle, { flexShrink: 1 }]}
+                  >
                     {sectionTitle[section]}
                   </Text>
                 </Pressable>
@@ -1053,19 +1099,27 @@ export function MoreMenuModal({
                   <Pressable
                     onPress={() => Keyboard.dismiss()}
                     accessibilityRole="button"
-                    accessibilityLabel="Skjul tastatur"
-                    style={S.keyboardDoneChip}
+                    accessibilityLabel={tr("Skjul tastatur", "Hide keyboard")}
+                    style={({ pressed }) => [
+                      S.keyboardDoneChip,
+                      pressed && S.pressedSoft,
+                    ]}
                   >
-                    <Text style={S.keyboardDoneText}>Ferdig</Text>
+                    <Text style={S.keyboardDoneText}>
+                      {tr("Ferdig", "Done")}
+                    </Text>
                   </Pressable>
                 ) : null}
                 <Pressable
                   onPress={handleClose}
                   accessibilityRole="button"
-                  accessibilityLabel="Lukk"
-                  style={S.closeCircle}
+                  accessibilityLabel={tr("Lukk", "Close")}
+                  style={({ pressed }) => [
+                    S.closeCircle,
+                    pressed && S.pressedSoft,
+                  ]}
                 >
-                  <Ionicons name="close" size={22} color={C.ink} />
+                  <Ionicons name="close" size={21} color={C.ink} />
                 </Pressable>
               </View>
             </View>
@@ -1090,7 +1144,10 @@ export function MoreMenuModal({
                       onOpenStatistics();
                     }}
                     accessibilityRole="button"
-                    style={S.menuRow}
+                    style={({ pressed }) => [
+                      S.menuRow,
+                      pressed && S.pressedSubtle,
+                    ]}
                   >
                     <View style={S.menuRowIcon}>
                       <Ionicons
@@ -1100,9 +1157,14 @@ export function MoreMenuModal({
                       />
                     </View>
                     <View style={S.flex}>
-                      <Text style={S.menuRowTitle}>Statistikk</Text>
+                      <Text style={S.menuRowTitle}>
+                        {tr("Statistikk", "Statistics")}
+                      </Text>
                       <Text style={S.menuRowSub}>
-                        Fordeling per kategori, person og duplikater
+                        {tr(
+                          "Fordeling per kategori, person og duplikater",
+                          "Breakdown by category, person, and duplicates",
+                        )}
                       </Text>
                     </View>
                     <Ionicons
@@ -1116,30 +1178,35 @@ export function MoreMenuModal({
                       key={row.id}
                       onPress={() => navigateSection(row.id)}
                       accessibilityRole="button"
-                      style={S.menuRow}
+                      style={({ pressed }) => [
+                        S.menuRow,
+                        pressed && S.pressedSubtle,
+                      ]}
                     >
-                    <View style={S.menuRowIcon}>
-                      <Ionicons name={row.icon} size={21} color={C.green} />
-                    </View>
-                    <View style={S.flex}>
-                      <Text style={S.menuRowTitle}>{row.title}</Text>
-                      <Text style={S.menuRowSub}>{row.subtitle}</Text>
-                    </View>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={18}
-                      color={C.green}
-                    />
-                  </Pressable>
-                ))}
-              </View>
-            ) : null}
+                      <View style={S.menuRowIcon}>
+                        <Ionicons name={row.icon} size={21} color={C.green} />
+                      </View>
+                      <View style={S.flex}>
+                        <Text style={S.menuRowTitle}>{row.title}</Text>
+                        <Text style={S.menuRowSub}>{row.subtitle}</Text>
+                      </View>
+                      <Ionicons
+                        name="chevron-forward"
+                        size={18}
+                        color={C.green}
+                      />
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
 
             {section === "account" ? (
               <View style={S.aboutSection}>
-                <Text style={S.aboutTitle}>Konto</Text>
+                <Text style={S.aboutTitle}>{tr("Konto", "Account")}</Text>
                 {!authReady ? (
-                  <Text style={S.aboutText}>Kontrollerer innlogging …</Text>
+                  <Text style={S.aboutText}>
+                    {tr("Kontrollerer innlogging …", "Checking sign-in …")}
+                  </Text>
                 ) : session ? (
                   <>
                     <View style={S.profileCard}>
@@ -1153,8 +1220,12 @@ export function MoreMenuModal({
                           </Text>
                           <Text numberOfLines={1} style={S.profileEmail}>
                             {editableDisplayName
-                              ? session.user.email || "Innlogget konto"
-                              : "Ingen visningsnavn satt ennå"}
+                              ? session.user.email ||
+                                tr("Innlogget konto", "Signed-in account")
+                              : tr(
+                                  "Ingen visningsnavn satt ennå",
+                                  "No display name set yet",
+                                )}
                           </Text>
                         </View>
                         <View style={S.profileProviderBadge}>
@@ -1172,7 +1243,11 @@ export function MoreMenuModal({
                             />
                           )}
                           <Text style={S.profileProviderText}>
-                            {providerLabel}
+                            {providerLabel === "E-post"
+                              ? tr("E-post", "Email")
+                              : providerLabel === "Konto"
+                                ? tr("Konto", "Account")
+                                : providerLabel}
                           </Text>
                         </View>
                       </View>
@@ -1181,9 +1256,14 @@ export function MoreMenuModal({
 
                       {editingProfileName ? (
                         <View style={S.profileEditor}>
-                          <Text style={S.profileEditorLabel}>Visningsnavn</Text>
+                          <Text style={S.profileEditorLabel}>
+                            {tr("Visningsnavn", "Display name")}
+                          </Text>
                           <Text style={S.profileEditorHint}>
-                            Vises i menyen og for andre medlemmer i delte grupper.
+                            {tr(
+                              "Vises i menyen og for andre medlemmer i delt økonomisk familie.",
+                              "Shown in the menu and to other members in a shared financial family.",
+                            )}
                           </Text>
                           <TextInput
                             value={profileNameInput}
@@ -1192,7 +1272,10 @@ export function MoreMenuModal({
                               if (authError) setAuthError("");
                             }}
                             onFocus={onInputFocus}
-                            placeholder="F.eks. Ola Nordmann"
+                            placeholder={tr(
+                              "F.eks. Ola Nordmann",
+                              "e.g. Alex Taylor",
+                            )}
                             autoCapitalize="words"
                             maxLength={80}
                             returnKeyType="done"
@@ -1209,10 +1292,14 @@ export function MoreMenuModal({
                               }}
                               disabled={authBusy}
                               accessibilityRole="button"
-                              style={[S.skipConfirmSecondary, { flex: 1 }]}
+                              style={({ pressed }) => [
+                                S.secondaryButton,
+                                { flex: 1 },
+                                pressed && S.pressedSubtle,
+                              ]}
                             >
-                              <Text style={S.skipConfirmSecondaryText}>
-                                Avbryt
+                              <Text style={S.secondaryButtonText}>
+                                {tr("Avbryt", "Cancel")}
                               </Text>
                             </Pressable>
                             <Pressable
@@ -1223,19 +1310,20 @@ export function MoreMenuModal({
                                 profileNameInput.trim() === editableDisplayName
                               }
                               accessibilityRole="button"
-                              style={[
+                              style={({ pressed }) => [
                                 S.primary,
                                 { flex: 1, marginTop: 0 },
                                 (authBusy ||
                                   !profileNameInput.trim() ||
                                   profileNameInput.trim() ===
                                     editableDisplayName) && { opacity: 0.6 },
+                                pressed && S.pressedSoft,
                               ]}
                             >
                               <Text style={S.primaryText}>
                                 {authMethodBusy === "profile"
-                                  ? "Lagrer …"
-                                  : "Lagre"}
+                                  ? tr("Lagrer …", "Saving …")
+                                  : tr("Lagre", "Save")}
                               </Text>
                             </Pressable>
                           </View>
@@ -1249,7 +1337,10 @@ export function MoreMenuModal({
                             setAuthNotice("");
                           }}
                           accessibilityRole="button"
-                          style={S.profileEditToggle}
+                          style={({ pressed }) => [
+                            S.profileEditToggle,
+                            pressed && S.pressedSubtle,
+                          ]}
                         >
                           <View style={S.profileEditToggleLeft}>
                             <Ionicons
@@ -1259,8 +1350,8 @@ export function MoreMenuModal({
                             />
                             <Text style={S.profileEditToggleText}>
                               {editableDisplayName
-                                ? "Endre visningsnavn"
-                                : "Legg til visningsnavn"}
+                                ? tr("Endre visningsnavn", "Edit display name")
+                                : tr("Legg til visningsnavn", "Add display name")}
                             </Text>
                           </View>
                           <Ionicons
@@ -1272,20 +1363,10 @@ export function MoreMenuModal({
                       )}
 
                       {authNotice ? (
-                        <Text
-                          style={{
-                            color: C.green,
-                            fontSize: 12,
-                            fontWeight: "700",
-                          }}
-                        >
-                          {authNotice}
-                        </Text>
+                        <Text style={S.inlineNoticeText}>{authNotice}</Text>
                       ) : null}
                       {authError ? (
-                        <Text style={{ color: C.red, fontSize: 12 }}>
-                          {authError}
-                        </Text>
+                        <Text style={S.inlineErrorText}>{authError}</Text>
                       ) : null}
                     </View>
 
@@ -1317,8 +1398,11 @@ export function MoreMenuModal({
                               const result = await onRefreshPersonalCloud();
                               if (result) {
                                 Alert.alert(
-                                  "Synkronisering fullført",
-                                  `${result.itemCount} registreringer er oppdatert fra skyen.`,
+                                  tr("Synkronisering fullført", "Sync complete"),
+                                  tr(
+                                    `${result.itemCount} registreringer er oppdatert fra skyen.`,
+                                    `${result.itemCount} entries updated from the cloud.`,
+                                  ),
                                   [{ text: "OK" }],
                                 );
                               }
@@ -1326,7 +1410,10 @@ export function MoreMenuModal({
                               setHouseholdError(
                                 error instanceof Error
                                   ? error.message
-                                  : "Kunne ikke hente nyeste data.",
+                                  : tr(
+                                      "Kunne ikke hente nyeste data.",
+                                      "Could not fetch latest data.",
+                                    ),
                               );
                             } finally {
                               setHouseholdBusy(false);
@@ -1337,7 +1424,11 @@ export function MoreMenuModal({
                             cloudSyncStatus === "loading" ||
                             cloudSyncStatus === "uploading"
                           }
-                          style={S.cloudActionButton}
+                          accessibilityRole="button"
+                          style={({ pressed }) => [
+                            S.cloudActionButton,
+                            pressed && S.pressedSoft,
+                          ]}
                         >
                           <Ionicons
                             name="sync-outline"
@@ -1345,7 +1436,7 @@ export function MoreMenuModal({
                             color={C.green}
                           />
                           <Text style={S.reviewedButtonText}>
-                            Synkroniser nå
+                            {tr("Synkroniser nå", "Sync now")}
                           </Text>
                         </Pressable>
                       ) : (
@@ -1356,25 +1447,31 @@ export function MoreMenuModal({
                             cloudSyncStatus === "loading" ||
                             cloudSyncStatus === "uploading"
                           }
-                          style={S.cloudActionButton}
+                          accessibilityRole="button"
+                          style={({ pressed }) => [
+                            S.cloudActionButton,
+                            pressed && S.pressedSoft,
+                          ]}
                         >
                           <Ionicons
                             name="refresh-outline"
                             size={17}
                             color={C.green}
                           />
-                          <Text style={S.reviewedButtonText}>Prøv igjen</Text>
+                          <Text style={S.reviewedButtonText}>
+                            {tr("Prøv igjen", "Try again")}
+                          </Text>
                         </Pressable>
                       )}
                       <Text style={S.cloudStatusText}>
                         {cloudSyncStatus === "loading" ||
                         cloudSyncStatus === "uploading"
-                          ? "Synkroniserer …"
+                          ? tr("Synkroniserer …", "Syncing …")
                           : cloudSyncStatus === "synced"
-                            ? "Oppdatert nå"
+                            ? tr("Oppdatert nå", "Up to date")
                             : cloudSyncStatus === "error"
-                              ? "Kunne ikke synkronisere"
-                              : "Ikke aktivert"}
+                              ? tr("Kunne ikke synkronisere", "Could not sync")
+                              : tr("Ikke aktivert", "Not enabled")}
                       </Text>
                     </View>
 
@@ -1383,10 +1480,11 @@ export function MoreMenuModal({
                         onPress={confirmLogOut}
                         disabled={authBusy}
                         accessibilityRole="button"
-                        style={[
+                        style={({ pressed }) => [
                           S.accountLogoutButton,
                           authBusy &&
                             authMethodBusy !== "logout" && { opacity: 0.6 },
+                          pressed && S.pressedSubtle,
                         ]}
                       >
                         <Ionicons
@@ -1396,8 +1494,8 @@ export function MoreMenuModal({
                         />
                         <Text style={S.accountLogoutButtonText}>
                           {authMethodBusy === "logout"
-                            ? "Logger ut …"
-                            : "Logg ut"}
+                            ? tr("Logger ut …", "Signing out …")
+                            : tr("Logg ut", "Sign out")}
                         </Text>
                       </Pressable>
 
@@ -1405,11 +1503,12 @@ export function MoreMenuModal({
                         onPress={confirmAccountDeletion}
                         disabled={authBusy}
                         accessibilityRole="button"
-                        style={[
+                        style={({ pressed }) => [
                           S.aboutReset,
                           { marginTop: 0 },
                           authBusy &&
                             authMethodBusy !== "delete" && { opacity: 0.6 },
+                          pressed && S.pressedSoft,
                         ]}
                       >
                         <Ionicons
@@ -1419,8 +1518,8 @@ export function MoreMenuModal({
                         />
                         <Text style={S.aboutResetText}>
                           {authMethodBusy === "delete"
-                            ? "Sletter konto …"
-                            : "Slett konto"}
+                            ? tr("Sletter konto …", "Deleting account …")
+                            : tr("Slett konto", "Delete account")}
                         </Text>
                       </Pressable>
                     </View>
@@ -1428,40 +1527,32 @@ export function MoreMenuModal({
                 ) : (
                   <>
                     <Text style={S.aboutText}>
-                      Logg inn for sikker sikkerhetskopiering i Min sky og
-                      deling i gruppe. Data deles ikke med andre før du
-                      oppretter eller blir med i en gruppe.
+                      {tr(
+                        "Logg inn for sikker sikkerhetskopiering i Min sky og deling med økonomisk familie. Data deles ikke med andre før du oppretter eller blir med i en familie.",
+                        "Sign in for automatic cloud backup and sharing with your financial family. Nothing is shared until you create or join a family.",
+                      )}
                     </Text>
                     {Platform.OS === "ios" ? (
                       <Pressable
                         onPress={startAppleLogin}
                         disabled={authBusy}
                         accessibilityRole="button"
-                        accessibilityLabel="Fortsett med Apple"
-                        style={{
-                          minHeight: 48,
-                          borderRadius: 14,
-                          backgroundColor: "#000000",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          flexDirection: "row",
-                          gap: 9,
-                          marginTop: 12,
-                          paddingHorizontal: 18,
-                          opacity: authBusy && authMethodBusy !== "apple" ? 0.6 : 1,
-                        }}
+                        accessibilityLabel={tr(
+                          "Fortsett med Apple",
+                          "Continue with Apple",
+                        )}
+                        style={({ pressed }) => [
+                          S.authAppleButton,
+                          authBusy &&
+                            authMethodBusy !== "apple" && { opacity: 0.6 },
+                          pressed && S.pressedSoft,
+                        ]}
                       >
-                        <Ionicons name="logo-apple" size={21} color="#FFFFFF" />
-                        <Text
-                          style={{
-                            color: "#FFFFFF",
-                            fontSize: 15,
-                            fontWeight: "800",
-                          }}
-                        >
+                        <Ionicons name="logo-apple" size={21} color={C.white} />
+                        <Text style={S.authAppleButtonText}>
                           {authMethodBusy === "apple"
-                            ? "Åpner Apple …"
-                            : "Fortsett med Apple"}
+                            ? tr("Åpner Apple …", "Opening Apple …")
+                            : tr("Fortsett med Apple", "Continue with Apple")}
                         </Text>
                       </Pressable>
                     ) : null}
@@ -1470,12 +1561,16 @@ export function MoreMenuModal({
                       onPress={startGoogleLogin}
                       disabled={authBusy}
                       accessibilityRole="button"
-                      accessibilityLabel="Fortsett med Google"
-                      style={[
+                      accessibilityLabel={tr(
+                        "Fortsett med Google",
+                        "Continue with Google",
+                      )}
+                      style={({ pressed }) => [
                         S.authGoogleButton,
                         Platform.OS !== "ios" && { marginTop: 12 },
                         authBusy &&
                           authMethodBusy !== "google" && { opacity: 0.6 },
+                        pressed && S.pressedSoft,
                       ]}
                     >
                       <Image
@@ -1485,8 +1580,8 @@ export function MoreMenuModal({
                       />
                       <Text style={S.authGoogleButtonText}>
                         {authMethodBusy === "google"
-                          ? "Åpner Google …"
-                          : "Fortsett med Google"}
+                          ? tr("Åpner Google …", "Opening Google …")
+                          : tr("Fortsett med Google", "Continue with Google")}
                       </Text>
                     </Pressable>
 
@@ -1498,16 +1593,20 @@ export function MoreMenuModal({
                       }}
                       disabled={authBusy}
                       accessibilityRole="button"
-                      accessibilityLabel="Fortsett med e-post"
-                      style={[
+                      accessibilityLabel={tr(
+                        "Fortsett med e-post",
+                        "Continue with email",
+                      )}
+                      style={({ pressed }) => [
                         S.authEmailToggle,
                         authBusy &&
                           authMethodBusy !== "email" && { opacity: 0.6 },
+                        pressed && S.pressedSubtle,
                       ]}
                     >
                       <Ionicons name="mail-outline" size={19} color={C.green} />
                       <Text style={S.authEmailToggleText}>
-                        Fortsett med e-post
+                        {tr("Fortsett med e-post", "Continue with email")}
                       </Text>
                     </Pressable>
 
@@ -1516,8 +1615,10 @@ export function MoreMenuModal({
                         {!otpSent ? (
                           <>
                             <Text style={S.aboutText}>
-                              Vi sender en 6-sifret engangskode på e-post. Ingen
-                              passord å huske.
+                              {tr(
+                                "Vi sender en 6-sifret engangskode på e-post. Ingen passord å huske.",
+                                "We'll email you a 6-digit one-time code. No password to remember.",
+                              )}
                             </Text>
                             <TextInput
                               value={emailInput}
@@ -1526,7 +1627,10 @@ export function MoreMenuModal({
                                 if (authError) setAuthError("");
                               }}
                               onFocus={onInputFocus}
-                              placeholder="navn@eksempel.no"
+                              placeholder={tr(
+                                "navn@eksempel.no",
+                                "name@example.com",
+                              )}
                               keyboardType="email-address"
                               autoCapitalize="none"
                               autoCorrect={false}
@@ -1540,20 +1644,26 @@ export function MoreMenuModal({
                               onPress={() => void handleSendEmailOtp()}
                               disabled={authBusy}
                               accessibilityRole="button"
-                              style={[S.primary, { marginTop: 4 }]}
+                              style={({ pressed }) => [
+                                S.primary,
+                                { marginTop: 4 },
+                                pressed && S.pressedSoft,
+                              ]}
                             >
                               <Text style={S.primaryText}>
                                 {authMethodBusy === "email"
-                                  ? "Sender kode …"
-                                  : "Send engangskode"}
+                                  ? tr("Sender kode …", "Sending code …")
+                                  : tr("Send engangskode", "Send one-time code")}
                               </Text>
                             </Pressable>
                           </>
                         ) : (
                           <>
                             <Text style={S.aboutText}>
-                              Skriv inn den 6-sifrede koden vi sendte til{" "}
-                              {emailInput.trim().toLowerCase()}.
+                              {tr(
+                                `Skriv inn den 6-sifrede koden vi sendte til ${emailInput.trim().toLowerCase()}.`,
+                                `Enter the 6-digit code we sent to ${emailInput.trim().toLowerCase()}.`,
+                              )}
                             </Text>
                             <TextInput
                               value={otpCode}
@@ -1562,52 +1672,44 @@ export function MoreMenuModal({
                                 if (authError) setAuthError("");
                               }}
                               onFocus={onInputFocus}
-                              placeholder="6-sifret kode"
+                              placeholder={tr("6-sifret kode", "6-digit code")}
                               keyboardType="number-pad"
                               textContentType="oneTimeCode"
                               autoComplete="one-time-code"
                               maxLength={6}
                               returnKeyType="done"
                               onSubmitEditing={() => void handleVerifyEmailOtp()}
-                              style={[
-                                S.input,
-                                {
-                                  marginTop: 4,
-                                  marginBottom: 4,
-                                  letterSpacing: 6,
-                                  textAlign: "center",
-                                  fontWeight: "800",
-                                },
-                              ]}
+                              style={[S.input, S.otpInput]}
                             />
                             <Pressable
                               onPress={() => void handleVerifyEmailOtp()}
                               disabled={authBusy || otpCode.length < 6}
                               accessibilityRole="button"
-                              style={[
+                              style={({ pressed }) => [
                                 S.primary,
                                 { marginTop: 4 },
                                 otpCode.length < 6 && { opacity: 0.6 },
+                                pressed && S.pressedSoft,
                               ]}
                             >
                               <Text style={S.primaryText}>
                                 {authMethodBusy === "email"
-                                  ? "Bekrefter …"
-                                  : "Bekreft kode"}
+                                  ? tr("Bekrefter …", "Verifying …")
+                                  : tr("Bekreft kode", "Verify code")}
                               </Text>
                             </Pressable>
-                            <View
-                              style={{
-                                flexDirection: "row",
-                                justifyContent: "space-between",
-                                marginTop: 6,
-                              }}
-                            >
+                            <View style={S.otpFooterRow}>
                               <Pressable
                                 onPress={() => void handleSendEmailOtp()}
                                 disabled={authBusy}
+                                accessibilityRole="button"
+                                style={({ pressed }) =>
+                                  pressed && S.pressedSubtle
+                                }
                               >
-                                <Text style={S.link}>Send ny kode</Text>
+                                <Text style={S.link}>
+                                  {tr("Send ny kode", "Resend code")}
+                                </Text>
                               </Pressable>
                               <Pressable
                                 onPress={() => {
@@ -1617,8 +1719,14 @@ export function MoreMenuModal({
                                   setAuthNotice("");
                                 }}
                                 disabled={authBusy}
+                                accessibilityRole="button"
+                                style={({ pressed }) =>
+                                  pressed && S.pressedSubtle
+                                }
                               >
-                                <Text style={S.link}>Endre e-post</Text>
+                                <Text style={S.link}>
+                                  {tr("Endre e-post", "Change email")}
+                                </Text>
                               </Pressable>
                             </View>
                           </>
@@ -1628,24 +1736,17 @@ export function MoreMenuModal({
                   </>
                 )}
                 {!session && authNotice ? (
-                  <Text
-                    style={{
-                      color: C.green,
-                      fontSize: 12,
-                      fontWeight: "700",
-                      marginTop: 10,
-                    }}
-                  >
+                  <Text style={[S.inlineNoticeText, { marginTop: 10 }]}>
                     {authNotice}
                   </Text>
                 ) : null}
                 {!session && authError ? (
-                  <Text style={{ color: C.red, fontSize: 12, marginTop: 10 }}>
+                  <Text style={[S.inlineErrorText, { marginTop: 10 }]}>
                     {authError}
                   </Text>
                 ) : null}
                 {householdError ? (
-                  <Text style={{ color: C.red, fontSize: 12, marginTop: 10 }}>
+                  <Text style={[S.inlineErrorText, { marginTop: 10 }]}>
                     {householdError}
                   </Text>
                 ) : null}
@@ -1785,9 +1886,7 @@ export function MoreMenuModal({
                     ))}
                   </View>
                   {personError ? (
-                    <Text
-                      style={{ color: C.red, fontSize: 12, marginBottom: 8 }}
-                    >
+                    <Text style={[S.inlineErrorText, { marginBottom: 8 }]}>
                       {personError}
                     </Text>
                   ) : null}
@@ -1799,9 +1898,14 @@ export function MoreMenuModal({
                           setPersonName("");
                           setPersonError("");
                         }}
-                        style={[S.skipConfirmSecondary, { flex: 1 }]}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          S.secondaryButton,
+                          { flex: 1 },
+                          pressed && S.pressedSubtle,
+                        ]}
                       >
-                        <Text style={S.skipConfirmSecondaryText}>
+                        <Text style={S.secondaryButtonText}>
                           {tr("Avbryt", "Cancel")}
                         </Text>
                       </Pressable>
@@ -1809,7 +1913,11 @@ export function MoreMenuModal({
                     <Pressable
                       onPress={savePerson}
                       accessibilityRole="button"
-                      style={[S.primary, { flex: 1, marginTop: 0 }]}
+                      style={({ pressed }) => [
+                        S.primary,
+                        { flex: 1, marginTop: 0 },
+                        pressed && S.pressedSoft,
+                      ]}
                     >
                       <Text style={S.primaryText}>
                         {editingPersonId
@@ -1876,7 +1984,11 @@ export function MoreMenuModal({
                                 `Rediger ${person.name}`,
                                 `Edit ${person.name}`,
                               )}
-                              style={S.editMini}
+                              style={({ pressed }) => [
+                                S.editMini,
+                                { marginBottom: 0 },
+                                pressed && S.pressedSoft,
+                              ]}
                             >
                               <Ionicons
                                 name="pencil-outline"
@@ -1891,7 +2003,10 @@ export function MoreMenuModal({
                                 `Fjern ${person.name}`,
                                 `Remove ${person.name}`,
                               )}
-                              style={S.insDeleteAction}
+                              style={({ pressed }) => [
+                                S.insDeleteAction,
+                                pressed && S.pressedSoft,
+                              ]}
                             >
                               <Ionicons
                                 name="trash-outline"
@@ -1920,7 +2035,12 @@ export function MoreMenuModal({
                       </Text>
                       <Pressable
                         onPress={() => navigateSection("account")}
-                        style={[S.primary, { marginTop: 12 }]}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          S.primary,
+                          { marginTop: 12 },
+                          pressed && S.pressedSoft,
+                        ]}
                       >
                         <Text style={S.primaryText}>
                           {tr("Gå til Konto og sky", "Go to Account & cloud")}
@@ -1996,9 +2116,10 @@ export function MoreMenuModal({
                                         switchingWorkspace || householdBusy
                                       }
                                       accessibilityRole="button"
-                                      style={[
+                                      style={({ pressed }) => [
                                         S.groupActionButton,
                                         S.editButtonBorder,
+                                        pressed && S.pressedSubtle,
                                       ]}
                                     >
                                       <Ionicons
@@ -2026,9 +2147,11 @@ export function MoreMenuModal({
                                             void generateGroupCode(household.id)
                                           }
                                           disabled={householdBusy}
-                                          style={[
+                                          accessibilityRole="button"
+                                          style={({ pressed }) => [
                                             S.groupActionButton,
                                             S.editButtonBorder,
+                                            pressed && S.pressedSubtle,
                                           ]}
                                         >
                                           <Ionicons
@@ -2046,7 +2169,11 @@ export function MoreMenuModal({
                                               household.id,
                                             )
                                           }
-                                          style={S.groupActionButton}
+                                          accessibilityRole="button"
+                                          style={({ pressed }) => [
+                                            S.groupActionButton,
+                                            pressed && S.pressedSubtle,
+                                          ]}
                                         >
                                           <Ionicons
                                             name="people-outline"
@@ -2064,7 +2191,11 @@ export function MoreMenuModal({
                                               household.name,
                                             )
                                           }
-                                          style={S.groupActionButton}
+                                          accessibilityRole="button"
+                                          style={({ pressed }) => [
+                                            S.groupActionButton,
+                                            pressed && S.pressedSubtle,
+                                          ]}
                                         >
                                           <Ionicons
                                             name="pencil-outline"
@@ -2082,9 +2213,11 @@ export function MoreMenuModal({
                                               household.name,
                                             )
                                           }
-                                          style={[
+                                          accessibilityRole="button"
+                                          style={({ pressed }) => [
                                             S.groupActionButton,
                                             S.groupActionDelete,
+                                            pressed && S.pressedSubtle,
                                           ]}
                                         >
                                           <Ionicons
@@ -2110,7 +2243,11 @@ export function MoreMenuModal({
                                               household.id,
                                             )
                                           }
-                                          style={S.groupActionButton}
+                                          accessibilityRole="button"
+                                          style={({ pressed }) => [
+                                            S.groupActionButton,
+                                            pressed && S.pressedSubtle,
+                                          ]}
                                         >
                                           <Ionicons
                                             name="people-outline"
@@ -2128,9 +2265,11 @@ export function MoreMenuModal({
                                               household.name,
                                             )
                                           }
-                                          style={[
+                                          accessibilityRole="button"
+                                          style={({ pressed }) => [
                                             S.groupActionButton,
                                             S.groupActionDelete,
+                                            pressed && S.pressedSubtle,
                                           ]}
                                         >
                                           <Ionicons
@@ -2180,9 +2319,11 @@ export function MoreMenuModal({
                                             ),
                                           })
                                         }
-                                        style={[
+                                        accessibilityRole="button"
+                                        style={({ pressed }) => [
                                           S.groupSyncButton,
                                           { marginTop: 6 },
+                                          pressed && S.pressedSubtle,
                                         ]}
                                       >
                                         <Ionicons
@@ -2277,11 +2418,15 @@ export function MoreMenuModal({
                                                   ],
                                                 )
                                               }
+                                              accessibilityRole="button"
                                               accessibilityLabel={tr(
                                                 "Fjern medlem",
                                                 "Remove member",
                                               )}
-                                              style={S.insDeleteAction}
+                                              style={({ pressed }) => [
+                                                S.insDeleteAction,
+                                                pressed && S.pressedSoft,
+                                              ]}
                                             >
                                               <Ionicons
                                                 name="trash-outline"
@@ -2323,7 +2468,11 @@ export function MoreMenuModal({
                             onPress={createNewHousehold}
                             disabled={householdBusy || switchingWorkspace}
                             accessibilityRole="button"
-                            style={[S.primary, { marginTop: 4 }]}
+                            style={({ pressed }) => [
+                              S.primary,
+                              { marginTop: 4 },
+                              pressed && S.pressedSoft,
+                            ]}
                           >
                             <Text style={S.primaryText}>
                               {householdBusy
@@ -2340,7 +2489,11 @@ export function MoreMenuModal({
                       <Pressable
                         onPress={openJoinPrompt}
                         disabled={householdBusy || switchingWorkspace}
-                        style={S.joinGroupCompactButton}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          S.joinGroupCompactButton,
+                          pressed && S.pressedSubtle,
+                        ]}
                       >
                         <Ionicons
                           name="keypad-outline"
@@ -2360,21 +2513,12 @@ export function MoreMenuModal({
                         />
                       </Pressable>
                       {syncMessage ? (
-                        <Text
-                          style={{
-                            color: C.green,
-                            fontSize: 12,
-                            fontWeight: "600",
-                            marginTop: 8,
-                          }}
-                        >
+                        <Text style={[S.inlineNoticeText, { marginTop: 8 }]}>
                           {syncMessage}
                         </Text>
                       ) : null}
                       {householdError ? (
-                        <Text
-                          style={{ color: C.red, fontSize: 12, marginTop: 10 }}
-                        >
+                        <Text style={[S.inlineErrorText, { marginTop: 10 }]}>
                           {householdError}
                         </Text>
                       ) : null}
@@ -2387,25 +2531,30 @@ export function MoreMenuModal({
             {section === "privacy" ? (
               <>
                 <View style={S.aboutSection}>
-                  <Text style={S.aboutTitle}>Personvern og lagring</Text>
+                  <Text style={S.aboutTitle}>
+                    {tr("Personvern og lagring", "Privacy & storage")}
+                  </Text>
                   <Text style={S.aboutText}>
-                    Data lagres lokalt på enheten som cache. Når du er innlogget
-                    synkroniseres private data automatisk med Min sky på
-                    enhetene dine. Data du laster opp til en gruppe er
-                    tilgjengelige for gruppemedlemmene og kan redigeres av dem.
+                    {tr(
+                      "Data lagres lokalt på enheten som mellomlager. Når du er innlogget synkroniseres private data automatisk med Min sky på enhetene dine. Data i en delt økonomisk familie er tilgjengelige for medlemmene i familien og kan redigeres av dem.",
+                      "Data is cached locally on your device. When signed in, your personal data syncs automatically to My Cloud across your devices. Data in a shared financial family is accessible to and editable by its members.",
+                    )}
                   </Text>
                 </View>
 
                 <Pressable
                   onPress={exportMyData}
                   accessibilityRole="button"
-                  accessibilityLabel="Eksporter mine data"
-                  style={S.aboutPrivacyNote}
+                  accessibilityLabel={tr("Eksporter mine data", "Export my data")}
+                  style={({ pressed }) => [
+                    S.aboutPrivacyNote,
+                    pressed && S.pressedSubtle,
+                  ]}
                 >
                   <Ionicons name="share-outline" size={19} color={C.green} />
                   <View style={S.flex}>
                     <Text style={S.aboutPrivacyNoteText}>
-                      Eksporter mine data
+                      {tr("Eksporter mine data", "Export my data")}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={17} color={C.green} />
@@ -2418,8 +2567,14 @@ export function MoreMenuModal({
                     )
                   }
                   accessibilityRole="link"
-                  accessibilityLabel="Les personvernerklæringen"
-                  style={S.aboutPrivacyNote}
+                  accessibilityLabel={tr(
+                    "Les personvernerklæringen",
+                    "Read the privacy policy",
+                  )}
+                  style={({ pressed }) => [
+                    S.aboutPrivacyNote,
+                    pressed && S.pressedSubtle,
+                  ]}
                 >
                   <Ionicons
                     name="shield-checkmark-outline"
@@ -2428,7 +2583,10 @@ export function MoreMenuModal({
                   />
                   <View style={S.flex}>
                     <Text style={S.aboutPrivacyNoteText}>
-                      Les personvernerklæringen
+                      {tr(
+                        "Les personvernerklæringen",
+                        "Read the privacy policy",
+                      )}
                     </Text>
                   </View>
                   <Ionicons name="open-outline" size={17} color={C.green} />
@@ -2440,10 +2598,15 @@ export function MoreMenuModal({
                     onReset();
                   }}
                   accessibilityRole="button"
-                  style={S.aboutReset}
+                  style={({ pressed }) => [
+                    S.aboutReset,
+                    pressed && S.pressedSoft,
+                  ]}
                 >
                   <Ionicons name="trash-outline" size={18} color={C.red} />
-                  <Text style={S.aboutResetText}>Nullstill appdata</Text>
+                  <Text style={S.aboutResetText}>
+                    {tr("Nullstill appdata", "Reset app data")}
+                  </Text>
                 </Pressable>
               </>
             ) : null}
@@ -2538,15 +2701,20 @@ export function MoreMenuModal({
             {section === "about" ? (
               <>
                 <View style={S.aboutSection}>
-                  <Text style={S.aboutTitle}>Om Overs</Text>
+                  <Text style={S.aboutTitle}>
+                    {tr("Om Overs", "About Overs")}
+                  </Text>
                   <Text style={S.aboutText}>
-                    Overs hjelper deg å samle og strukturere opplysninger om
-                    inntekter, utgifter, sparing, forsikringer og abonnement.
-                    Overs gir økonomisk oversikt, ikke økonomiske anbefalinger.
+                    {tr(
+                      "Overs hjelper deg å samle og strukturere opplysninger om inntekter, utgifter, sparing, forsikringer og abonnement. Overs gir økonomisk oversikt, ikke økonomiske anbefalinger.",
+                      "Overs helps you gather and organize your income, expenses, savings, insurance, and subscriptions. Overs provides financial clarity, not financial advice.",
+                    )}
                   </Text>
                 </View>
                 <View style={S.aboutSection}>
-                  <Text style={S.aboutTitle}>Appversjon</Text>
+                  <Text style={S.aboutTitle}>
+                    {tr("Appversjon", "App version")}
+                  </Text>
                   <Text style={S.aboutText}>Overs {appVersion}</Text>
                 </View>
               </>
@@ -2617,16 +2785,30 @@ export function MoreMenuModal({
                     Keyboard.dismiss();
                     setPromptState(null);
                   }}
-                  style={[S.skipConfirmSecondary, { flex: 1 }]}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    S.secondaryButton,
+                    { flex: 1 },
+                    pressed && S.pressedSubtle,
+                  ]}
                 >
-                  <Text style={S.skipConfirmSecondaryText}>Avbryt</Text>
+                  <Text style={S.secondaryButtonText}>
+                    {tr("Avbryt", "Cancel")}
+                  </Text>
                 </Pressable>
                 <Pressable
                   onPress={() => void submitPrompt()}
-                  style={[S.primary, { flex: 1, marginTop: 0 }]}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    S.primary,
+                    { flex: 1, marginTop: 0 },
+                    pressed && S.pressedSoft,
+                  ]}
                 >
                   <Text style={S.primaryText}>
-                    {promptState.kind === "rename-group" ? "Lagre" : "Fortsett"}
+                    {promptState.kind === "rename-group"
+                      ? tr("Lagre", "Save")
+                      : tr("Fortsett", "Continue")}
                   </Text>
                 </Pressable>
               </View>

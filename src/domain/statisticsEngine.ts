@@ -247,12 +247,14 @@ function ownerLabelForSplits(
   splits: PersonSplit[] | undefined,
   people: Person[],
 ): string {
-  if (!splits || splits.length === 0) return "Felles";
+  const sharedLabel =
+    getFormattingPreferences().locale === "en" ? "Shared" : "Felles";
+  if (!splits || splits.length === 0) return sharedLabel;
   const byId = new Map(people.map((p) => [p.id, p.name]));
   const names = splits
     .map((s) => byId.get(s.personId))
     .filter((n): n is string => Boolean(n));
-  return names.length ? names.join(" • ") : "Felles";
+  return names.length ? names.join(" • ") : sharedLabel;
 }
 
 export function findDuplicateSubscriptions(
@@ -543,12 +545,19 @@ export function computeStatistics(
   const leftPct =
     baseIncome > 0 ? Math.max(0, 100 - expensePct - savingPct) : 0;
 
+  const { locale } = getFormattingPreferences();
   const incomeSentence =
     filteredIncome <= 0
-      ? "Legg til inntekt for å se hvordan inntekten fordeles."
+      ? locale === "en"
+        ? "Add income to see how your money is distributed."
+        : "Legg til inntekt for å se hvordan inntekten fordeles."
       : left < 0
-        ? `Utgifter og sparing er høyere enn inntektene denne perioden (${expensePct} % til utgifter og ${savingPct} % til sparing).`
-        : `${expensePct} % går til utgifter, ${savingPct} % til sparing og ${leftPct} % er til overs.`;
+        ? locale === "en"
+          ? `Expenses and savings exceed income this period (${fmtPct(expensePct, locale)} to expenses and ${fmtPct(savingPct, locale)} to savings).`
+          : `Utgifter og sparing er høyere enn inntektene denne perioden (${fmtPct(expensePct, locale)} til utgifter og ${fmtPct(savingPct, locale)} til sparing).`
+        : locale === "en"
+          ? `${fmtPct(expensePct, locale)} goes to expenses, ${fmtPct(savingPct, locale)} to savings, and ${fmtPct(leftPct, locale)} is left over.`
+          : `${fmtPct(expensePct, locale)} går til utgifter, ${fmtPct(savingPct, locale)} til sparing og ${fmtPct(leftPct, locale)} er til overs.`;
 
   // Categories sorted desc
   const categories: CategoryStat[] = [...categoryTotals.entries()]

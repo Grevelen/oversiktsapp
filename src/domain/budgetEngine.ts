@@ -8,7 +8,13 @@ import type {
   PersonFilter,
   PersonSplit,
 } from "./types";
-import { durationText, kr, parseDate, toMonthKey } from "./formatters";
+import {
+  durationText,
+  getFormattingPreferences,
+  kr,
+  parseDate,
+  toMonthKey,
+} from "./formatters";
 import { getBudgetShareForPerson } from "./statisticsEngine";
 
 const isItemActiveInMonth = (item: BudgetItem, monthKey: string): boolean =>
@@ -224,6 +230,8 @@ export function calculateGoalMetrics(
   goal: Goal,
   now: Date = new Date(),
 ): GoalMetrics {
+  const { locale } = getFormattingPreferences();
+  const isEn = locale === "en";
   const usesTarget = goalUsesTarget(goal.category);
   const hasTarget = goal.target > 0;
   const pct = hasTarget ? Math.round((goal.saved / goal.target) * 100) : 0;
@@ -235,15 +243,27 @@ export function calculateGoalMetrics(
 
   const forecast = !usesTarget
     ? goal.category === "Pensjon"
-      ? "Langsiktig pensjonssparing uten krav om måloppnåelse"
-      : `Fast ${goal.category.toLowerCase()}sparing uten krav om måloppnåelse`
+      ? isEn
+        ? "Long-term retirement savings without a target requirement"
+        : "Langsiktig pensjonssparing uten krav om måloppnåelse"
+      : isEn
+        ? "Fixed savings without a target requirement"
+        : `Fast ${goal.category.toLowerCase()}sparing uten krav om måloppnåelse`
     : !hasTarget
-      ? "Legg inn et målbeløp for å se prognose"
+      ? isEn
+        ? "Add a target amount to see a forecast"
+        : "Legg inn et målbeløp for å se prognose"
       : remaining <= 0
-        ? "Målet er nådd"
+        ? isEn
+          ? "Goal reached"
+          : "Målet er nådd"
         : months !== null
-          ? `Ca. ${durationText(months)} igjen med dagens sparing`
-          : "Legg inn fast månedlig sparing for å se prognose";
+          ? isEn
+            ? `About ${durationText(months, locale)} left at current pace`
+            : `Ca. ${durationText(months, locale)} igjen med dagens sparing`
+          : isEn
+            ? "Add fixed monthly savings to see a forecast"
+            : "Legg inn fast månedlig sparing for å se prognose";
 
   const targetDate = parseDate(goal.targetDate);
   const monthsToDate = targetDate
@@ -264,13 +284,21 @@ export function calculateGoalMetrics(
     !usesTarget || !hasTarget || !targetDate
       ? ""
       : remaining <= 0
-        ? "Målbeløpet er allerede nådd."
+        ? isEn
+          ? "The target amount is already reached."
+          : "Målbeløpet er allerede nådd."
         : monthsToDate <= 0
-          ? "Måldatoen er passert."
+          ? isEn
+            ? "The target date has passed."
+            : "Måldatoen er passert."
           : requiredMonthly !== null
             ? goal.monthly >= requiredMonthly
-              ? `Du ligger i rute. Minst ca. ${kr(requiredMonthly)}/mnd trengs frem til måldatoen.`
-              : `For å nå målet innen måldatoen bør du spare ca. ${kr(requiredMonthly)}/mnd. Det er ca. ${kr(requiredMonthly - goal.monthly)}/mnd mer enn dagens sparing.`
+              ? isEn
+                ? `You're on track. At least ~${kr(requiredMonthly)}/mo is needed by the target date.`
+                : `Du ligger i rute. Minst ca. ${kr(requiredMonthly)}/mnd trengs frem til måldatoen.`
+              : isEn
+                ? `To reach the goal on time, save about ${kr(requiredMonthly)}/mo (${kr(requiredMonthly - goal.monthly)}/mo more than today).`
+                : `For å nå målet innen måldatoen bør du spare ca. ${kr(requiredMonthly)}/mnd. Det er ca. ${kr(requiredMonthly - goal.monthly)}/mnd mer enn dagens sparing.`
             : "";
 
   return {

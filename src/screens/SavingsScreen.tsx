@@ -114,7 +114,7 @@ export function SavingsScreen({
         action={tr("Legg til", "Add")}
         onPress={add}
       />
-      {filteredGoals.length > 0 ? (
+      {filteredGoals.length > 1 ? (
         <SortControl
           value={sort}
           setValue={setSort}
@@ -129,7 +129,9 @@ export function SavingsScreen({
           title={
             goals.length === 0
               ? tr("Ingen sparemål ennå", "No savings goals yet")
-              : tr("Ingen treff på valgt person", "No goals for this person")
+              : personFilter === "shared"
+                ? tr("Ingen felles sparemål", "No shared savings goals")
+                : tr("Ingen treff på valgt person", "No goals for this person")
           }
           subtitle={
             goals.length === 0
@@ -147,6 +149,7 @@ export function SavingsScreen({
               ? tr("Opprett sparemål", "Create savings goal")
               : tr("Vis alle", "Show all")
           }
+          actionIcon={goals.length === 0 ? "add" : "people-outline"}
           onAction={goals.length === 0 ? add : onResetPersonFilter}
         />
       ) : (
@@ -158,7 +161,7 @@ export function SavingsScreen({
                 return (
                   getPersonSortKey(a.goal.splits, people).localeCompare(
                     getPersonSortKey(b.goal.splits, people),
-                    "nb",
+                    locale === "en" ? "en" : "nb",
                   ) || b.goal.monthly - a.goal.monthly
                 );
               }
@@ -278,9 +281,9 @@ function GoalCard({
         </ImageBackground>
       ) : (
         <View style={S.goalFallback}>
-          <Ionicons name={goalIcon(goal)} size={32} color={C.green} />
+          <Ionicons name={goalIcon(goal)} size={30} color={C.green} />
           <View style={S.flex}>
-            <Text style={S.groupTitle}>{goal.name}</Text>
+            <Text style={S.goalFallbackTitle}>{goal.name}</Text>
             <Text style={S.cardSub}>{metaParts.join(" • ")}</Text>
           </View>
         </View>
@@ -314,16 +317,13 @@ function GoalCard({
           <>
             <Progress val={Math.min(100, pct)} />
             <Text style={S.cardSub}>
-              {fmtPct(pct)} • {tr("fast", "fixed")}{" "}
-              {kr(Math.round(scaledMonthly))}/{tr("mnd", "mo")} •{" "}
+              {fmtPct(pct)} •{" "}
               {tr("lagt til i budsjettet", "included in budget")}
             </Text>
           </>
         ) : (
           <Text style={S.cardSub}>
-            {tr("Fast", "Fixed")} {kr(Math.round(scaledMonthly))}/
-            {tr("mnd", "mo")} •{" "}
-            {tr("lagt til i budsjettet", "included in budget")}
+            {tr("Lagt til i budsjettet", "Included in budget")}
           </Text>
         )}
         <View style={S.goalForecast}>
@@ -342,7 +342,7 @@ function GoalCard({
           <View style={S.goalPlan}>
             <Ionicons
               name={
-                goal.monthly >= Number(requiredMonthly || 0)
+                scaledMonthly >= Number(requiredMonthly || 0)
                   ? "checkmark-circle-outline"
                   : "calculator-outline"
               }

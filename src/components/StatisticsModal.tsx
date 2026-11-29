@@ -116,9 +116,11 @@ export function StatisticsModal({
               <Text style={S.modalTitle}>
                 {tr("Statistikk", "Statistics")}
               </Text>
-              <View style={S.statsPeriodPillWrap}>
-                <PeriodControl annual={annual} toggle={togglePeriod} />
-              </View>
+              <PeriodControl
+                annual={annual}
+                toggle={togglePeriod}
+                variant="header"
+              />
             </View>
             <Pressable
               onPress={close}
@@ -318,7 +320,11 @@ export function StatisticsModal({
                         );
                         setShowAllCategories((v) => !v);
                       }}
-                      style={S.statsMoreLink}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        S.statsMoreLink,
+                        pressed && S.pressedSubtle,
+                      ]}
                     >
                       <Text style={S.statsMoreLinkText}>
                         {showAllCategories
@@ -342,11 +348,18 @@ export function StatisticsModal({
             {/* Kort 3: Fordeling per person (kun når personer er lagt til og filter === "all") */}
             {data.people.length > 0 && personFilter === "all" ? (
               <View style={S.statsCard}>
-                <Text style={S.greenKicker}>HUSHOLDNING</Text>
-                <Text style={S.statsCardTitle}>Fordeling per person</Text>
+                <Text style={S.greenKicker}>
+                  {tr("ØKONOMISK FAMILIE", "FINANCIAL FAMILY")}
+                </Text>
+                <Text style={S.statsCardTitle}>
+                  {tr("Fordeling per person", "Breakdown by person")}
+                </Text>
                 {stats.peopleBreakdown.length === 0 ? (
                   <Text style={S.aboutText}>
-                    Ingen utgifter å fordele ennå.
+                    {tr(
+                      "Ingen utgifter å fordele ennå.",
+                      "No expenses to split yet.",
+                    )}
                   </Text>
                 ) : (
                   <View style={S.statsList}>
@@ -367,7 +380,10 @@ export function StatisticsModal({
                             }
                             accessibilityRole="button"
                             accessibilityState={{ expanded: isExpanded }}
-                            style={S.statsPersonHeader}
+                            style={({ pressed }) => [
+                              S.statsPersonHeader,
+                              pressed && S.pressedSubtle,
+                            ]}
                           >
                             <View style={S.statsCatTop}>
                               <View style={S.statsCatLeft}>
@@ -378,7 +394,9 @@ export function StatisticsModal({
                                   ]}
                                 />
                                 <Text style={S.statsRowName}>
-                                  {person.name}
+                                  {person.isShared
+                                    ? tr("Felles", "Shared")
+                                    : person.name}
                                 </Text>
                               </View>
                               <View style={S.statsPersonRight}>
@@ -407,12 +425,19 @@ export function StatisticsModal({
                               />
                             </View>
                             <Text style={S.statsPersonMeta}>
-                              {countText(person.itemCount, "post", "poster")}
+                              {countText(
+                                person.itemCount,
+                                tr("post", "item"),
+                                tr("poster", "items"),
+                              )}
                               {person.sharedItemCount > 0
-                                ? ` • inkl. ${person.sharedItemCount} delt`
+                                ? tr(
+                                    ` • inkl. ${person.sharedItemCount} delt`,
+                                    ` • incl. ${person.sharedItemCount} split`,
+                                  )
                                 : ""}
                               {person.totalIncome > 0
-                                ? ` • Inntekt: ${kr(Math.round(person.totalIncome))}`
+                                ? ` • ${tr("Inntekt", "Income")}: ${kr(Math.round(person.totalIncome))}`
                                 : ""}
                             </Text>
                           </Pressable>
@@ -421,8 +446,9 @@ export function StatisticsModal({
                             <View style={S.statsPersonDetail}>
                               {!person.isShared && person.sharedExpense > 0 ? (
                                 <Text style={S.statsSplitSummary}>
-                                  Eget: {kr(Math.round(person.directExpense))} •
-                                  Andel av delt:{" "}
+                                  {tr("Eget", "Own")}:{" "}
+                                  {kr(Math.round(person.directExpense))} •{" "}
+                                  {tr("Andel av delt", "Share of split")}:{" "}
                                   {kr(Math.round(person.sharedExpense))}
                                 </Text>
                               ) : null}
@@ -433,12 +459,14 @@ export function StatisticsModal({
                                 >
                                   <View style={S.flex}>
                                     <Text style={S.statsDetailItemName}>
-                                      {item.name}
+                                      {item.source === "subscription"
+                                        ? item.name
+                                        : trCat(item.name)}
                                     </Text>
                                     <Text style={S.statsDetailItemSub}>
-                                      {item.category}
+                                      {trCat(item.category)}
                                       {item.isSharedSplit
-                                        ? ` • ${item.share} % av ${kr(Math.round(item.fullAmount))}`
+                                        ? ` • ${fmtPct(item.share)} ${tr("av", "of")} ${kr(Math.round(item.fullAmount))}`
                                         : ""}
                                     </Text>
                                   </View>
@@ -454,12 +482,19 @@ export function StatisticsModal({
                                       showAllItems ? null : person.id,
                                     )
                                   }
-                                  style={S.statsMoreLink}
+                                  accessibilityRole="button"
+                                  style={({ pressed }) => [
+                                    S.statsMoreLink,
+                                    pressed && S.pressedSubtle,
+                                  ]}
                                 >
                                   <Text style={S.statsMoreLinkText}>
                                     {showAllItems
-                                      ? "Vis færre"
-                                      : `Vis alle (${person.expenseItems.length})`}
+                                      ? tr("Vis færre", "Show fewer")
+                                      : tr(
+                                          `Vis alle (${person.expenseItems.length})`,
+                                          `Show all (${person.expenseItems.length})`,
+                                        )}
                                   </Text>
                                 </Pressable>
                               ) : null}
@@ -475,16 +510,26 @@ export function StatisticsModal({
 
             {/* Kort 4: Løpende avtaler & mulige duplikater */}
             <View style={S.statsCard}>
-              <Text style={S.greenKicker}>FAST FORPLIKTELSE</Text>
+              <Text style={S.greenKicker}>
+                {tr("FAST FORPLIKTELSE", "RECURRING COMMITMENTS")}
+              </Text>
               <Text style={S.statsCardTitle}>
-                Løpende avtaler & duplikater
+                {tr(
+                  "Løpende avtaler & duplikater",
+                  "Recurring plans & duplicates",
+                )}
               </Text>
               <Text style={S.statsSentence}>
-                Forsikringer og abonnement utgjør{" "}
+                {tr(
+                  "Forsikringer og abonnement utgjør ",
+                  "Insurance and subscriptions total ",
+                )}
                 <Text style={S.statsBold}>
-                  {kr(Math.round(stats.recurringMonthlyTotal))}/mnd
+                  {kr(Math.round(stats.recurringMonthlyTotal))}/
+                  {tr("mnd", "mo")}
                 </Text>{" "}
-                ({kr(Math.round(stats.recurringAnnualTotal))}/år).
+                ({kr(Math.round(stats.recurringAnnualTotal))}/
+                {tr("år", "yr")}).
               </Text>
 
               {stats.duplicates.length > 0 ? (
@@ -498,7 +543,11 @@ export function StatisticsModal({
                             setExpandedDupKey(isOpen ? null : dup.key)
                           }
                           accessibilityRole="button"
-                          style={S.statsCatTop}
+                          accessibilityState={{ expanded: isOpen }}
+                          style={({ pressed }) => [
+                            S.statsCatTop,
+                            pressed && S.pressedSubtle,
+                          ]}
                         >
                           <View style={S.statsCatLeft}>
                             <Ionicons
@@ -512,7 +561,8 @@ export function StatisticsModal({
                           </View>
                           <View style={S.statsPersonRight}>
                             <Text style={S.statsDupAmount}>
-                              {kr(Math.round(dup.monthlyTotal))}/mnd
+                              {kr(Math.round(dup.monthlyTotal))}/
+                              {tr("mnd", "mo")}
                             </Text>
                             <Ionicons
                               name={isOpen ? "chevron-up" : "chevron-down"}
@@ -522,8 +572,11 @@ export function StatisticsModal({
                           </View>
                         </Pressable>
                         <Text style={S.statsDupSub}>
-                          {kr(Math.round(dup.annualTotal))}/år • Sjekk om et
-                          familieabonnement lønner seg.
+                          {kr(Math.round(dup.annualTotal))}/{tr("år", "yr")} •{" "}
+                          {tr(
+                            "Sjekk om et familieabonnement lønner seg.",
+                            "Check whether a family plan could save money.",
+                          )}
                         </Text>
                         {isOpen ? (
                           <View style={S.statsDupItems}>
@@ -533,7 +586,8 @@ export function StatisticsModal({
                                   {item.name} ({item.ownerLabel})
                                 </Text>
                                 <Text style={S.statsDetailItemAmount}>
-                                  {kr(Math.round(item.monthly))}/mnd
+                                  {kr(Math.round(item.monthly))}/
+                                  {tr("mnd", "mo")}
                                 </Text>
                               </View>
                             ))}
@@ -545,15 +599,21 @@ export function StatisticsModal({
                 </View>
               ) : stats.topRecurring.length > 0 ? (
                 <View style={S.statsList}>
-                  <Text style={S.statsSubhead}>Dyreste faste avtaler</Text>
+                  <Text style={S.statsSubhead}>
+                    {tr("Dyreste faste avtaler", "Largest recurring plans")}
+                  </Text>
                   {stats.topRecurring.map((item) => (
                     <View key={item.id} style={S.statsDetailItemRow}>
                       <View style={S.flex}>
-                        <Text style={S.statsDetailItemName}>{item.name}</Text>
+                        <Text style={S.statsDetailItemName}>
+                          {item.kind === "insurance"
+                            ? trCat(item.name)
+                            : item.name}
+                        </Text>
                         <Text style={S.statsDetailItemSub}>
                           {item.kind === "insurance"
-                            ? "Forsikring"
-                            : "Abonnement"}
+                            ? tr("Forsikring", "Insurance")
+                            : tr("Abonnement", "Subscription")}
                           {data.people.length > 0
                             ? ` • ${item.ownerLabel}`
                             : ""}
@@ -576,12 +636,17 @@ export function StatisticsModal({
                   onOpenPeople();
                 }}
                 accessibilityRole="button"
-                style={S.statsPeopleHint}
+                style={({ pressed }) => [
+                  S.statsPeopleHint,
+                  pressed && S.pressedSubtle,
+                ]}
               >
                 <Ionicons name="people-outline" size={17} color={C.green} />
                 <Text style={S.statsPeopleHintText}>
-                  Deler du økonomi? Legg til personer for å se fordeling per
-                  person.
+                  {tr(
+                    "Deler du økonomi? Legg til personer i økonomisk familie for å se fordeling per person.",
+                    "Sharing finances? Add people in Financial family to see per-person breakdown.",
+                  )}
                 </Text>
                 <Ionicons name="chevron-forward" size={16} color={C.green} />
               </Pressable>

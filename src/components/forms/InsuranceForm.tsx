@@ -1,31 +1,29 @@
+import { useRef } from "react";
 import {
-  Keyboard,
-  Platform,
+  LayoutAnimation,
   Pressable,
   Text,
   TextInput,
   View,
   type NativeSyntheticEvent,
+  type TextInputInstance,
 } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import type {
   CustomCategories,
   InsuredValueUnit,
   Period,
 } from "../../domain/types";
-import { INSURANCE_PROVIDERS } from "../../domain/catalogs";
+import { INSURANCE_PROVIDERS, insIcon } from "../../domain/catalogs";
 import {
   getInsuranceTypes,
   isPlaceholderCategory,
   matchCategoryInput,
 } from "../../domain/categoryMatcher";
 import {
-  dateText,
   groupDigits,
   kr,
   num,
-  parseDate,
   periodToMonthly,
 } from "../../domain/formatters";
 import { useI18n } from "../../i18n";
@@ -33,14 +31,15 @@ import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { getTextSuggestions, TextSuggestions } from "../Common";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
+import { FormDateField } from "./FormDateField";
 
 export function InsuranceForm({
   fields,
   setField,
   insurancePeriod,
   setInsurancePeriod,
-  moreInsurance,
-  setMoreInsurance,
+  moreOpen,
+  setMoreOpen,
   insuredValueUnit,
   setInsuredValueUnit,
   customInsuranceSelected,
@@ -57,8 +56,8 @@ export function InsuranceForm({
   setField: (key: string, value: string) => void;
   insurancePeriod: Period;
   setInsurancePeriod: (period: Period) => void;
-  moreInsurance: boolean;
-  setMoreInsurance: (v: boolean) => void;
+  moreOpen: boolean;
+  setMoreOpen: (v: boolean) => void;
   insuredValueUnit: InsuredValueUnit;
   setInsuredValueUnit: (unit: InsuredValueUnit) => void;
   customInsuranceSelected: boolean;
@@ -71,7 +70,11 @@ export function InsuranceForm({
   onSaveCustomCategory?: (label: string) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
 }) {
-  const { currency, trCat } = useI18n();
+  const { currency, tr, trCat } = useI18n();
+  const nameInputRef = useRef<TextInputInstance>(null);
+  const providerInputRef = useRef<TextInputInstance>(null);
+  const amountInputRef = useRef<TextInputInstance>(null);
+
   const insuranceTypes = getInsuranceTypes(customCategories);
   const suggestionGroups: [string, string[]][] = [
     ["Forsikringer", insuranceTypes],
@@ -91,8 +94,10 @@ export function InsuranceForm({
 
   return (
     <>
-      <Text style={S.formLabel}>Type forsikring</Text>
-      <View style={S.suggestionWrap}>
+      <Text style={S.formLabel}>
+        {tr("Type forsikring", "Insurance type")}
+      </Text>
+      <View style={S.categoryGrid}>
         {insuranceTypes.map((t) => {
           const isPlaceholder = isPlaceholderCategory(t);
           const isMatched = !isPlaceholder && exactMatch?.label === t;
@@ -108,11 +113,38 @@ export function InsuranceForm({
               onPress={() => {
                 setCustomInsuranceSelected(isPlaceholder);
                 setField("name", isPlaceholder ? "" : t);
+                if (isPlaceholder) {
+                  nameInputRef.current?.focus();
+                } else if (!fields.provider) {
+                  providerInputRef.current?.focus();
+                } else if (!fields.monthly) {
+                  amountInputRef.current?.focus();
+                }
               }}
-              style={[S.suggestionChip, isSelected && S.suggestionChipOn]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              style={({ pressed }) => [
+                S.categoryChoice,
+                isSelected && S.categoryChoiceOn,
+                pressed && S.pressedSubtle,
+              ]}
             >
+              <View style={[S.categoryIcon, isSelected && S.categoryIconOn]}>
+                <Ionicons
+                  name={
+                    isPlaceholder
+                      ? "ellipsis-horizontal-outline"
+                      : insIcon(t)
+                  }
+                  size={17}
+                  color={isSelected ? C.white : C.green}
+                />
+              </View>
               <Text
-                style={[S.suggestionText, isSelected && S.suggestionTextOn]}
+                style={[
+                  S.categoryChoiceText,
+                  isSelected && S.categoryChoiceTextOn,
+                ]}
               >
                 {trCat(t)}
               </Text>
@@ -125,6 +157,7 @@ export function InsuranceForm({
       </View>
 
       <TextInput
+        ref={nameInputRef}
         key="category-input"
         value={fields.name || ""}
         onChangeText={(v) => {
@@ -137,8 +170,12 @@ export function InsuranceForm({
           setField("name", v);
         }}
         onFocus={onInputFocus}
-        returnKeyType="done"
-        placeholder="Velg over eller skriv inn her"
+        returnKeyType="next"
+        onSubmitEditing={() => providerInputRef.current?.focus()}
+        placeholder={tr(
+          "Velg over eller skriv inn her",
+          "Choose above or type here",
+        )}
         style={S.input}
       />
 
@@ -149,6 +186,11 @@ export function InsuranceForm({
         onSelect={({ label }) => {
           setCustomInsuranceSelected(false);
           setField("name", label);
+          if (!fields.provider) {
+            providerInputRef.current?.focus();
+          } else if (!fields.monthly) {
+            amountInputRef.current?.focus();
+          }
         }}
       />
 
@@ -169,51 +211,75 @@ export function InsuranceForm({
         />
       ) : null}
 
-      <Text style={S.formLabel}>Forsikringsselskap</Text>
+      <Text style={S.formLabel}>
+        {tr("Forsikringsselskap", "Insurance provider")}
+      </Text>
       <View style={S.suggestionWrap}>
-        {INSURANCE_PROVIDERS.map((t) => (
-          <Pressable
-            key={t}
-            onPress={() => setField("provider", t === "Annet selskap" ? "" : t)}
-            style={[
-              S.suggestionChip,
-              fields.provider === t && S.suggestionChipOn,
-            ]}
-          >
-            <Text
-              style={[
-                S.suggestionText,
-                fields.provider === t && S.suggestionTextOn,
+        {INSURANCE_PROVIDERS.map((t) => {
+          const isOther = t === "Annet selskap";
+          const selected = !isOther && fields.provider === t;
+          return (
+            <Pressable
+              key={t}
+              onPress={() => {
+                setField("provider", isOther ? "" : t);
+                if (isOther) {
+                  providerInputRef.current?.focus();
+                } else if (!fields.monthly) {
+                  amountInputRef.current?.focus();
+                }
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              style={({ pressed }) => [
+                S.suggestionChip,
+                selected && S.suggestionChipOn,
+                pressed && S.pressedSubtle,
               ]}
             >
-              {t}
-            </Text>
-          </Pressable>
-        ))}
+              <Text
+                style={[S.suggestionText, selected && S.suggestionTextOn]}
+              >
+                {isOther ? tr("Annet selskap", "Other provider") : t}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       <TextInput
+        ref={providerInputRef}
         value={fields.provider || ""}
         onChangeText={(v) => setField("provider", v)}
         onFocus={onInputFocus}
-        returnKeyType="done"
-        placeholder="Velg over eller skriv inn her"
+        returnKeyType="next"
+        onSubmitEditing={() => amountInputRef.current?.focus()}
+        placeholder={tr(
+          "Velg over eller skriv inn her",
+          "Choose above or type here",
+        )}
         style={S.input}
       />
 
-      <Text style={S.formLabel}>Premien gjelder</Text>
+      <Text style={S.formLabel}>{tr("Premien gjelder", "Billing period")}</Text>
       <View style={S.chips}>
         {(
           [
-            ["month", "Per måned"],
-            ["quarter", "Per kvartal"],
-            ["year", "Per år"],
+            ["month", tr("Per måned", "Per month")],
+            ["quarter", tr("Per kvartal", "Per quarter")],
+            ["year", tr("Per år", "Per year")],
           ] as const
         ).map(([v, l]) => (
           <Pressable
             key={v}
             onPress={() => setInsurancePeriod(v)}
-            style={[S.chip, insurancePeriod === v && S.chipOn]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: insurancePeriod === v }}
+            style={({ pressed }) => [
+              S.chip,
+              insurancePeriod === v && S.chipOn,
+              pressed && S.pressedSubtle,
+            ]}
           >
             <Text style={[S.chipText, insurancePeriod === v && S.chipTextOn]}>
               {l}
@@ -223,53 +289,67 @@ export function InsuranceForm({
       </View>
 
       <TextInput
+        ref={amountInputRef}
         value={fields.monthly || ""}
         onChangeText={(v) => setField("monthly", groupDigits(v))}
         onFocus={onInputFocus}
         placeholder={
           insurancePeriod === "quarter"
-            ? "Premie per kvartal"
+            ? tr("Premie per kvartal", "Premium per quarter")
             : insurancePeriod === "year"
-              ? "Premie per år"
-              : "Premie per måned"
+              ? tr("Premie per år", "Premium per year")
+              : tr("Premie per måned", "Premium per month")
         }
         keyboardType="decimal-pad"
+        returnKeyType="done"
         style={S.input}
       />
 
       {num(fields.monthly) > 0 &&
       (insurancePeriod === "quarter" || insurancePeriod === "year") ? (
         <Text style={S.periodPreviewText}>
-          = {kr(Math.round(periodToMonthly(num(fields.monthly), insurancePeriod)))}/mnd
+          = {kr(Math.round(periodToMonthly(num(fields.monthly), insurancePeriod)))}/
+          {tr("mnd", "mo")}
         </Text>
       ) : null}
 
-      <TextInput
-        value={fields.note || ""}
-        onChangeText={(v) => setField("note", v)}
-        onFocus={onInputFocus}
-        returnKeyType="done"
-        placeholder="Notat (valgfritt)"
-        style={S.input}
-      />
-
       <Pressable
-        onPress={() => setMoreInsurance(!moreInsurance)}
-        style={S.moreButton}
+        onPress={() => {
+          LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+          setMoreOpen(!moreOpen);
+        }}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: moreOpen }}
+        style={({ pressed }) => [S.extraToggle, pressed && S.pressedSubtle]}
       >
-        <Text style={S.moreButtonText}>
-          {moreInsurance ? "Skjul detaljer" : "Flere detaljer"}
+        <Text style={S.extraToggleText}>
+          {moreOpen
+            ? tr("Skjul flere detaljer", "Hide more details")
+            : tr("Flere detaljer (valgfritt)", "More details (optional)")}
         </Text>
+        <Ionicons
+          name={moreOpen ? "chevron-up" : "chevron-down"}
+          size={17}
+          color={C.green}
+        />
       </Pressable>
 
-      {moreInsurance ? (
+      {moreOpen ? (
         <>
+          <TextInput
+            value={fields.note || ""}
+            onChangeText={(v) => setField("note", v)}
+            onFocus={onInputFocus}
+            returnKeyType="done"
+            placeholder={tr("Notat (valgfritt)", "Note (optional)")}
+            style={S.input}
+          />
           <TextInput
             value={fields.bonus || ""}
             onChangeText={(v) => setField("bonus", v)}
             onFocus={onInputFocus}
             returnKeyType="done"
-            placeholder="Bonus"
+            placeholder={tr("Bonus", "No-claims bonus")}
             style={S.input}
           />
           <TextInput
@@ -277,17 +357,25 @@ export function InsuranceForm({
             onChangeText={(v) => setField("coverageType", v)}
             onFocus={onInputFocus}
             returnKeyType="done"
-            placeholder="Dekningstype"
+            placeholder={tr("Dekningstype", "Coverage type")}
             style={S.input}
           />
-          <Text style={S.formLabel}>Forsikringssum</Text>
+          <Text style={S.formLabel}>
+            {tr("Forsikringssum", "Insured value")}
+          </Text>
           {currency === "NOK" ? (
             <View style={S.chips}>
               {(["kr", "G"] as InsuredValueUnit[]).map((v) => (
                 <Pressable
                   key={v}
                   onPress={() => setInsuredValueUnit(v)}
-                  style={[S.chip, insuredValueUnit === v && S.chipOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: insuredValueUnit === v }}
+                  style={({ pressed }) => [
+                    S.chip,
+                    insuredValueUnit === v && S.chipOn,
+                    pressed && S.pressedSubtle,
+                  ]}
                 >
                   <Text
                     style={[S.chipText, insuredValueUnit === v && S.chipTextOn]}
@@ -303,83 +391,62 @@ export function InsuranceForm({
             onChangeText={(v) => setField("insuredValue", groupDigits(v))}
             onFocus={onInputFocus}
             placeholder={
-              insuredValueUnit === "G"
-                ? "Antall G"
-                : "Forsikringssum i kroner"
+              currency === "NOK" && insuredValueUnit === "G"
+                ? tr("Antall G", "Number of G")
+                : currency === "NOK"
+                  ? tr("Forsikringssum i kroner", "Insured value (NOK)")
+                  : tr(
+                      `Forsikringssum (${currency})`,
+                      `Insured value (${currency})`,
+                    )
             }
             keyboardType="decimal-pad"
+            returnKeyType="done"
             style={S.input}
           />
           <TextInput
             value={fields.deductible || ""}
             onChangeText={(v) => setField("deductible", groupDigits(v))}
             onFocus={onInputFocus}
-            placeholder="Egenandel"
+            placeholder={tr("Egenandel", "Deductible")}
             keyboardType="decimal-pad"
+            returnKeyType="done"
             style={S.input}
           />
 
-          <Text style={S.formLabel}>Tegningsdato</Text>
-          <Pressable
-            onPress={() => {
-              Keyboard.dismiss();
+          <FormDateField
+            label={tr("Tegningsdato", "Start date")}
+            value={fields.startDate}
+            placeholder={tr("Velg tegningsdato", "Choose start date")}
+            accessibilityLabel={tr("Velg tegningsdato", "Choose start date")}
+            open={showStartDate}
+            onOpen={() => {
+              setShowExpiryDate(false);
               setShowStartDate(true);
             }}
-            accessibilityRole="button"
-            accessibilityLabel="Velg tegningsdato"
-            style={S.datePickerButton}
-          >
-            <Text
-              style={
-                fields.startDate ? S.datePickerValue : S.datePickerPlaceholder
-              }
-            >
-              {fields.startDate || "Velg tegningsdato"}
-            </Text>
-            <Ionicons name="calendar-outline" size={21} color={C.green} />
-          </Pressable>
-          {showStartDate ? (
-            <DateTimePicker
-              value={parseDate(fields.startDate) || new Date()}
-              mode="date"
-              display={Platform.OS === "ios" ? "spinner" : "default"}
-              onValueChange={(_, d) => {
-                if (d) setField("startDate", dateText(d));
-              }}
-              onDismiss={() => setShowStartDate(false)}
-            />
-          ) : null}
+            onClose={() => setShowStartDate(false)}
+            onChange={(d) => setField("startDate", d)}
+          />
 
-          <Text style={S.formLabel}>Fornyelses-/utløpsdato</Text>
-          <Pressable
-            onPress={() => {
-              Keyboard.dismiss();
+          <FormDateField
+            label={tr("Fornyelses-/utløpsdato", "Renewal / expiry date")}
+            value={fields.expiryDate}
+            placeholder={tr(
+              "Velg fornyelses-/utløpsdato",
+              "Choose renewal / expiry date",
+            )}
+            accessibilityLabel={tr(
+              "Velg fornyelses- eller utløpsdato",
+              "Choose renewal or expiry date",
+            )}
+            open={showExpiryDate}
+            onOpen={() => {
+              setShowStartDate(false);
               setShowExpiryDate(true);
             }}
-            accessibilityRole="button"
-            accessibilityLabel="Velg fornyelses- eller utløpsdato"
-            style={S.datePickerButton}
-          >
-            <Text
-              style={
-                fields.expiryDate ? S.datePickerValue : S.datePickerPlaceholder
-              }
-            >
-              {fields.expiryDate || "Velg fornyelses-/utløpsdato"}
-            </Text>
-            <Ionicons name="calendar-outline" size={21} color={C.green} />
-          </Pressable>
-          {showExpiryDate ? (
-            <DateTimePicker
-              value={parseDate(fields.expiryDate) || new Date()}
-              mode="date"
-              display={Platform.OS === "ios" ? "spinner" : "default"}
-              onValueChange={(_, d) => {
-                if (d) setField("expiryDate", dateText(d));
-              }}
-              onDismiss={() => setShowExpiryDate(false)}
-            />
-          ) : null}
+            onClose={() => setShowExpiryDate(false)}
+            onChange={(d) => setField("expiryDate", d)}
+          />
         </>
       ) : null}
     </>
