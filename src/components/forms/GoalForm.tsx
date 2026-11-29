@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   LayoutAnimation,
   Pressable,
@@ -28,6 +28,7 @@ export function GoalForm({
   showDate,
   setShowDate,
   onInputFocus,
+  personPicker,
 }: {
   fields: Record<string, string>;
   setField: (key: string, value: string) => void;
@@ -38,6 +39,7 @@ export function GoalForm({
   showDate: boolean;
   setShowDate: (v: boolean) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
+  personPicker?: ReactNode;
 }) {
   const { tr, trGoalCat } = useI18n();
   const monthlyInputRef = useRef<TextInputInstance>(null);
@@ -116,6 +118,8 @@ export function GoalForm({
         returnKeyType="done"
         style={S.input}
       />
+
+      {personPicker}
 
       <Pressable
         onPress={() => {

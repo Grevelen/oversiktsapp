@@ -84,6 +84,9 @@ type UseCloudSyncParams = {
     overrideData?: AppData,
   ) => Promise<AppData>;
   removeHouseholdLocalCache: (householdId: string) => Promise<void>;
+  purgeAllHouseholdCaches: () => Promise<void>;
+  getLocalStorageOwner: () => Promise<string | null>;
+  setLocalStorageOwner: (userId: string | null) => Promise<void>;
   updateWorkspaceName: (householdId: string, nextName: string) => Promise<void>;
   onConflictOverwrite?: (overwrittenLocal: AppData) => void;
   onAccessRevoked?: (householdName: string) => void;
@@ -98,6 +101,9 @@ export function useCloudSync({
   setDataForWorkspace,
   switchWorkspaceLocal,
   removeHouseholdLocalCache,
+  purgeAllHouseholdCaches,
+  getLocalStorageOwner,
+  setLocalStorageOwner,
   updateWorkspaceName,
   onConflictOverwrite,
   onAccessRevoked,
@@ -175,12 +181,18 @@ export function useCloudSync({
     void refreshHouseholds();
   }, [ready, authReady, session?.user.id, refreshHouseholds]);
 
-  // Safety invariant: only return to personal when auth is confirmed signed-out (never during cold boot).
+  // Safety invariant: when auth is confirmed signed-out (never during cold boot),
+  // return to personal workspace and purge all shared household caches from device.
   useEffect(() => {
-    if (ready && authReady && !session && workspace.kind === "household") {
+    if (!ready || !authReady || session) return;
+    if (workspace.kind === "household") {
       workspaceEpochRef.current += 1;
       clearPendingSyncState();
-      void switchWorkspaceLocal({ kind: "personal" });
+      void switchWorkspaceLocal({ kind: "personal" }).finally(() => {
+        void purgeAllHouseholdCaches();
+      });
+    } else {
+      void purgeAllHouseholdCaches();
     }
   }, [
     ready,
@@ -189,6 +201,7 @@ export function useCloudSync({
     workspace.kind,
     clearPendingSyncState,
     switchWorkspaceLocal,
+    purgeAllHouseholdCaches,
   ]);
 
   const applyRemoteRecord = useCallback(
@@ -361,7 +374,16 @@ export function useCloudSync({
 
     const loadInitial = async (): Promise<CloudDataRecord> => {
       if (workspace.kind === "personal") {
-        return bootstrapPersonalCloud(latestDataRef.current);
+        const localOwner = await getLocalStorageOwner();
+        const isDifferentUser =
+          localOwner !== null && localOwner !== session.user.id;
+        if (isDifferentUser) {
+          await purgeAllHouseholdCaches();
+        }
+        const initialPayload = isDifferentUser ? seed : latestDataRef.current;
+        const record = await bootstrapPersonalCloud(initialPayload);
+        await setLocalStorageOwner(session.user.id);
+        return record;
       }
       const prefetched = prefetchedRecordRef.current;
       if (prefetched && prefetched.householdId === workspace.householdId) {
@@ -434,6 +456,9 @@ export function useCloudSync({
     applyRemoteRecord,
     clearPendingSyncState,
     handleRevokedHousehold,
+    getLocalStorageOwner,
+    purgeAllHouseholdCaches,
+    setLocalStorageOwner,
   ]);
 
   // Debounced, serialized upload whenever local data diverges from last synced snapshot.
@@ -754,10 +779,21 @@ export function useCloudSync({
     const targetEpoch = workspaceEpochRef.current;
     setCloudSyncStatus("loading");
     try {
-      const record =
-        targetWs.kind === "personal"
-          ? await bootstrapPersonalCloud(latestDataRef.current)
-          : await loadHouseholdData(targetWs.householdId);
+      let record: CloudDataRecord;
+      if (targetWs.kind === "personal") {
+        const localOwner = await getLocalStorageOwner();
+        const isDifferentUser =
+          localOwner !== null && localOwner !== session.user.id;
+        if (isDifferentUser) {
+          await purgeAllHouseholdCaches();
+        }
+        record = await bootstrapPersonalCloud(
+          isDifferentUser ? seed : latestDataRef.current,
+        );
+        await setLocalStorageOwner(session.user.id);
+      } else {
+        record = await loadHouseholdData(targetWs.householdId);
+      }
       applyRemoteRecord(record, targetKey, targetEpoch);
     } catch (error: unknown) {
       if (
@@ -771,7 +807,14 @@ export function useCloudSync({
       }
       throw error;
     }
-  }, [session, applyRemoteRecord, handleRevokedHousehold]);
+  }, [
+    session,
+    applyRemoteRecord,
+    handleRevokedHousehold,
+    getLocalStorageOwner,
+    purgeAllHouseholdCaches,
+    setLocalStorageOwner,
+  ]);
 
   const pullToRefresh = useCallback(async () => {
     if (refreshing) return;

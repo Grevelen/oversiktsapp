@@ -1,5 +1,6 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import type { AppData } from "../domain/types";
+import { getFormattingPreferences } from "../domain/formatters";
 import { migrateAppData } from "../domain/migrations";
 import { supabase } from "./supabase";
 
@@ -148,25 +149,13 @@ export async function createGroupInviteCode(
 }
 
 export async function acceptGroupInviteCode(code: string): Promise<string> {
-  // Prefer the rate-limited RPC from migration 0007, falling back cleanly if
-  // the remote Supabase instance hasn't applied migration 0007 yet.
   const { data, error } = await supabase.rpc("redeem_group_invite_code", {
     raw_code: code,
   });
 
-  if (error) {
-    const missingRpc =
-      error.code === "PGRST202" ||
-      error.message?.includes("redeem_group_invite_code");
-    if (!missingRpc) throw error;
+  if (error) throw error;
 
-    const fallback = await supabase.rpc("accept_group_invite_code", {
-      raw_code: code,
-    });
-    if (fallback.error) throw fallback.error;
-    return fallback.data as string;
-  }
-
+  const isEn = getFormattingPreferences().locale === "en";
   const result = data as
     | { status: "ok"; household_id: string }
     | { status: "invalid" }
@@ -181,10 +170,16 @@ export async function acceptGroupInviteCode(code: string): Promise<string> {
       Math.ceil((result.retry_after_seconds ?? 900) / 60),
     );
     throw new Error(
-      `For mange feil forsøk. Prøv igjen om ca. ${minutes} min.`,
+      isEn
+        ? `Too many failed attempts. Try again in about ${minutes} min.`
+        : `For mange feil forsøk. Prøv igjen om ca. ${minutes} min.`,
     );
   }
-  throw new Error("Gruppekoden er ugyldig eller utløpt.");
+  throw new Error(
+    isEn
+      ? "The invite code is invalid or expired."
+      : "Invitasjonskoden er ugyldig eller utløpt.",
+  );
 }
 
 export async function renameGroup(

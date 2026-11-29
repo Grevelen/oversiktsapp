@@ -9,7 +9,9 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { ActiveWorkspace, AppData } from "../domain/types";
 import {
+  HOUSEHOLD_STORAGE_PREFIX,
   STORAGE_KEY,
+  STORAGE_OWNER_KEY,
   WORKSPACE_STORAGE_KEY,
   householdStorageKey,
   migrateAppData,
@@ -166,23 +168,57 @@ export function useAppStorage() {
     );
   }, []);
 
+  const purgeAllHouseholdCaches = useCallback(async () => {
+    try {
+      const keys = await AsyncStorage.getAllKeys();
+      const householdKeys = keys.filter((k) =>
+        k.startsWith(HOUSEHOLD_STORAGE_PREFIX),
+      );
+      if (householdKeys.length > 0) {
+        await AsyncStorage.multiRemove(householdKeys);
+      }
+    } catch {}
+  }, []);
+
+  const getLocalStorageOwner = useCallback(async (): Promise<string | null> => {
+    try {
+      const raw = await AsyncStorage.getItem(STORAGE_OWNER_KEY);
+      return raw && raw.trim() ? raw.trim() : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const setLocalStorageOwner = useCallback(
+    async (userId: string | null): Promise<void> => {
+      try {
+        if (userId) {
+          await AsyncStorage.setItem(STORAGE_OWNER_KEY, userId);
+        } else {
+          await AsyncStorage.removeItem(STORAGE_OWNER_KEY);
+        }
+      } catch {}
+    },
+    [],
+  );
+
   const clearLocalStorage = useCallback(async () => {
-    const key = storageKeyFor(stateRef.current.workspace);
+    const current = stateRef.current.workspace;
+    const key = storageKeyFor(current);
     await AsyncStorage.removeItem(key).catch(() => {});
+    if (current.kind === "personal") {
+      await AsyncStorage.removeItem(STORAGE_OWNER_KEY).catch(() => {});
+    }
     setState((prev) => ({ ...prev, data: seed }));
   }, []);
 
   const resetToPersonalOnAccountDelete = useCallback(async () => {
-    const current = stateRef.current.workspace;
-    if (current.kind === "household") {
-      await AsyncStorage.removeItem(
-        householdStorageKey(current.householdId),
-      ).catch(() => {});
-    }
+    await purgeAllHouseholdCaches();
     await AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
+    await AsyncStorage.removeItem(STORAGE_OWNER_KEY).catch(() => {});
     await AsyncStorage.removeItem(WORKSPACE_STORAGE_KEY).catch(() => {});
     setState({ workspace: { kind: "personal" }, data: seed });
-  }, []);
+  }, [purgeAllHouseholdCaches]);
 
   return {
     workspace: state.workspace,
@@ -192,6 +228,9 @@ export function useAppStorage() {
     switchWorkspaceLocal,
     updateWorkspaceName,
     removeHouseholdLocalCache,
+    purgeAllHouseholdCaches,
+    getLocalStorageOwner,
+    setLocalStorageOwner,
     ready,
     clearLocalStorage,
     resetToPersonalOnAccountDelete,

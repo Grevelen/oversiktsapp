@@ -100,6 +100,9 @@ export default function App() {
     switchWorkspaceLocal,
     updateWorkspaceName,
     removeHouseholdLocalCache,
+    purgeAllHouseholdCaches,
+    getLocalStorageOwner,
+    setLocalStorageOwner,
     ready,
     clearLocalStorage,
     resetToPersonalOnAccountDelete,
@@ -207,6 +210,9 @@ export default function App() {
     setDataForWorkspace,
     switchWorkspaceLocal,
     removeHouseholdLocalCache,
+    purgeAllHouseholdCaches,
+    getLocalStorageOwner,
+    setLocalStorageOwner,
     updateWorkspaceName,
     onConflictOverwrite: handleCloudConflict,
     onAccessRevoked: handleAccessRevoked,
@@ -253,7 +259,12 @@ export default function App() {
     }));
 
   const resetInsights = () =>
-    setData((d) => ({ ...d, dismissedInsights: [] }));
+    setData((d) => ({
+      ...d,
+      dismissedInsights: (d.dismissedInsights || []).filter(
+        (id) => id === "family-form-prompt",
+      ),
+    }));
 
   const resetUiState = useCallback(() => {
     setTab("Oversikt");
@@ -835,6 +846,14 @@ export default function App() {
             editing={!!editId}
             activeMonthKey={activeMonthKey}
             people={data.people}
+            familyPromptDismissed={(data.dismissedInsights || []).includes(
+              "family-form-prompt",
+            )}
+            onOpenFamilySetup={() => {
+              setMenuInitialSection("family");
+              setAboutOpen(true);
+            }}
+            onDismissFamilyPrompt={() => dismissInsight("family-form-prompt")}
             customCategories={data.customCategories}
             onSaveCustomCategory={saveCustomCategory}
             close={closeForm}

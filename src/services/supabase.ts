@@ -14,11 +14,45 @@ if (!url || !anonKey) {
 }
 
 // SecureStore has a ~2048-byte limit per key on mobile; Supabase session JSON
-// frequently exceeds this. Chunking keeps tokens in SecureStore without hitting
-// the size limit, while falling back to AsyncStorage on Web.
-const CHUNK_SIZE = 1800;
+// frequently exceeds this. Splitting by UTF-8 byte length keeps multi-byte
+// characters safely under the limit, while WHEN_UNLOCKED_THIS_DEVICE_ONLY
+// prevents auth tokens from migrating into iCloud/device backups.
+const CHUNK_BYTE_LIMIT = 1600;
+const SECURE_STORE_OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+};
 const chunkCountKey = (key: string) => `${key}__chunks`;
 const chunkKey = (key: string, index: number) => `${key}__chunk_${index}`;
+
+function utf8ByteLength(ch: string): number {
+  const code = ch.codePointAt(0) ?? 0;
+  if (code <= 0x7f) return 1;
+  if (code <= 0x7ff) return 2;
+  if (code <= 0xffff) return 3;
+  return 4;
+}
+
+function splitByUtf8Bytes(value: string, maxBytes: number): string[] {
+  const chunks: string[] = [];
+  let current = "";
+  let currentBytes = 0;
+
+  for (const ch of value) {
+    const chBytes = utf8ByteLength(ch);
+    if (currentBytes + chBytes > maxBytes && current.length > 0) {
+      chunks.push(current);
+      current = ch;
+      currentBytes = chBytes;
+    } else {
+      current += ch;
+      currentBytes += chBytes;
+    }
+  }
+  if (current.length > 0 || chunks.length === 0) {
+    chunks.push(current);
+  }
+  return chunks;
+}
 
 const storage = {
   async getItem(key: string): Promise<string | null> {
@@ -46,19 +80,40 @@ const storage = {
       await AsyncStorage.setItem(key, value);
       return;
     }
-    await storage.removeItem(key);
-    if (value.length <= CHUNK_SIZE) {
-      await SecureStore.setItemAsync(key, value);
+    const prevCountRaw = await SecureStore.getItemAsync(chunkCountKey(key));
+    const prevCount = prevCountRaw ? Number.parseInt(prevCountRaw, 10) : 0;
+    const chunks = splitByUtf8Bytes(value, CHUNK_BYTE_LIMIT);
+
+    if (chunks.length === 1) {
+      await SecureStore.setItemAsync(key, chunks[0], SECURE_STORE_OPTIONS);
+      await SecureStore.deleteItemAsync(chunkCountKey(key)).catch(() => {});
+      if (Number.isFinite(prevCount) && prevCount > 0) {
+        for (let i = 0; i < prevCount; i += 1) {
+          await SecureStore.deleteItemAsync(chunkKey(key, i)).catch(() => {});
+        }
+      }
       return;
     }
-    const count = Math.ceil(value.length / CHUNK_SIZE);
-    for (let i = 0; i < count; i += 1) {
+
+    // Write new chunks before updating count so an interrupted write avoids leaving an empty session.
+    for (let i = 0; i < chunks.length; i += 1) {
       await SecureStore.setItemAsync(
         chunkKey(key, i),
-        value.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE),
+        chunks[i],
+        SECURE_STORE_OPTIONS,
       );
     }
-    await SecureStore.setItemAsync(chunkCountKey(key), String(count));
+    await SecureStore.setItemAsync(
+      chunkCountKey(key),
+      String(chunks.length),
+      SECURE_STORE_OPTIONS,
+    );
+    await SecureStore.deleteItemAsync(key).catch(() => {});
+    if (Number.isFinite(prevCount) && prevCount > chunks.length) {
+      for (let i = chunks.length; i < prevCount; i += 1) {
+        await SecureStore.deleteItemAsync(chunkKey(key, i)).catch(() => {});
+      }
+    }
   },
 
   async removeItem(key: string): Promise<void> {
@@ -71,12 +126,12 @@ const storage = {
       const count = Number.parseInt(countRaw, 10);
       if (Number.isFinite(count) && count > 0) {
         for (let i = 0; i < count; i += 1) {
-          await SecureStore.deleteItemAsync(chunkKey(key, i));
+          await SecureStore.deleteItemAsync(chunkKey(key, i)).catch(() => {});
         }
       }
-      await SecureStore.deleteItemAsync(chunkCountKey(key));
+      await SecureStore.deleteItemAsync(chunkCountKey(key)).catch(() => {});
     }
-    await SecureStore.deleteItemAsync(key);
+    await SecureStore.deleteItemAsync(key).catch(() => {});
   },
 };
 

@@ -15,8 +15,16 @@ const GOOGLE_IOS_CLIENT_ID =
 const GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 
+function safeDecodeComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 function extractParamsFromCallbackUrl(url: string): Record<string, string> {
-  const params: Record<string, string> = {};
+  const params = Object.create(null) as Record<string, string>;
   const queryStart = url.indexOf("?");
   const hashStart = url.indexOf("#");
 
@@ -29,9 +37,16 @@ function extractParamsFromCallbackUrl(url: string): Record<string, string> {
   for (const segment of [queryPart, hashPart]) {
     if (!segment) continue;
     for (const pair of segment.split("&")) {
-      const [rawKey, rawVal] = pair.split("=");
+      if (!pair) continue;
+      const eqIdx = pair.indexOf("=");
+      const rawKey = eqIdx >= 0 ? pair.slice(0, eqIdx) : pair;
+      const rawVal = eqIdx >= 0 ? pair.slice(eqIdx + 1) : "";
       if (!rawKey) continue;
-      params[decodeURIComponent(rawKey)] = decodeURIComponent(rawVal || "");
+      const key = safeDecodeComponent(rawKey);
+      if (key === "__proto__" || key === "constructor" || key === "prototype") {
+        continue;
+      }
+      params[key] = safeDecodeComponent(rawVal);
     }
   }
   return params;
@@ -97,11 +112,19 @@ export function onAuthStateChange(callback: (session: Session | null) => void) {
 }
 
 export async function signInWithApple(): Promise<Session | null> {
+  const rawNonce = bytesToBase64Url(Crypto.getRandomBytes(32));
+  const hashedNonce = await Crypto.digestStringAsync(
+    Crypto.CryptoDigestAlgorithm.SHA256,
+    rawNonce,
+    { encoding: Crypto.CryptoEncoding.HEX },
+  );
+
   const credential = await AppleAuthentication.signInAsync({
     requestedScopes: [
       AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
       AppleAuthentication.AppleAuthenticationScope.EMAIL,
     ],
+    nonce: hashedNonce,
   });
 
   if (!credential.identityToken) {
@@ -111,6 +134,7 @@ export async function signInWithApple(): Promise<Session | null> {
   const { data, error } = await supabase.auth.signInWithIdToken({
     provider: "apple",
     token: credential.identityToken,
+    nonce: rawNonce,
   });
   if (error) throw error;
 
@@ -270,15 +294,6 @@ export async function signInWithGoogle(): Promise<Session | null> {
     const exchanged = await supabase.auth.exchangeCodeForSession(params.code);
     if (exchanged.error) throw exchanged.error;
     return exchanged.data.session;
-  }
-
-  if (params.access_token && params.refresh_token) {
-    const sessionRes = await supabase.auth.setSession({
-      access_token: params.access_token,
-      refresh_token: params.refresh_token,
-    });
-    if (sessionRes.error) throw sessionRes.error;
-    return sessionRes.data.session;
   }
 
   throw new Error("Mottok ingen gyldig innloggingskode fra Google.");

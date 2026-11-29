@@ -21,17 +21,81 @@ export function PersonSplitPicker({
   onChange,
   onInputFocus,
   onExpandSplit,
+  familyPromptDismissed,
+  onOpenFamilySetup,
+  onDismissFamilyPrompt,
 }: {
   people: Person[];
   splits: PersonSplit[];
   onChange: (next: PersonSplit[]) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
   onExpandSplit?: () => void;
+  familyPromptDismissed?: boolean;
+  onOpenFamilySetup?: () => void;
+  onDismissFamilyPrompt?: () => void;
 }) {
   const { tr } = useI18n();
   const [customOpen, setCustomOpen] = useState(false);
 
-  if (people.length === 0) return null;
+  if (people.length === 0) {
+    if (familyPromptDismissed) return null;
+    return (
+      <View style={S.familyHintCard}>
+        <View style={S.familyHintRow}>
+          <View style={S.familyHintIcon}>
+            <Ionicons name="people-outline" size={17} color={C.green} />
+          </View>
+          <View style={S.flex}>
+            <Text style={S.familyHintTitle}>
+              {tr("Deler du økonomi med noen?", "Sharing finances with someone?")}
+            </Text>
+            <Text style={S.familyHintText}>
+              {tr(
+                "Legg til samboer, barn eller familie for å knytte poster per person.",
+                "Add a partner, children, or family to assign items per person.",
+              )}
+            </Text>
+          </View>
+        </View>
+        <View style={S.familyHintActions}>
+          {onOpenFamilySetup ? (
+            <Pressable
+              onPress={onOpenFamilySetup}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.familyHintPrimary,
+                pressed && S.pressedSubtle,
+              ]}
+            >
+              <Ionicons name="add" size={14} color={C.green} />
+              <Text style={S.familyHintPrimaryText}>
+                {tr("Sett opp familie", "Set up family")}
+              </Text>
+            </Pressable>
+          ) : null}
+          {onDismissFamilyPrompt ? (
+            <Pressable
+              onPress={() => {
+                LayoutAnimation.configureNext(
+                  LayoutAnimation.Presets.easeInEaseOut,
+                );
+                onDismissFamilyPrompt();
+              }}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.familyHintDismiss,
+                pressed && S.pressedSubtle,
+              ]}
+            >
+              <Text style={S.familyHintDismissText}>
+                {tr("Kun for meg selv", "Just for myself")}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
 
   const selectedIds = splits.map((s) => s.personId);
   const isSharedFelles = splits.length === 0;

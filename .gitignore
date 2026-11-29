@@ -6,4 +6,10 @@ web-build/
 .env.*
 !.env.example
 *.zip
+*.p8
+*.p12
+*.pem
+*.key
+*.jks
+*.keystore
 admini/

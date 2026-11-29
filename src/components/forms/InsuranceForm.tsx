@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   LayoutAnimation,
   Pressable,
@@ -51,6 +51,7 @@ export function InsuranceForm({
   customCategories,
   onSaveCustomCategory,
   onInputFocus,
+  personPicker,
 }: {
   fields: Record<string, string>;
   setField: (key: string, value: string) => void;
@@ -69,6 +70,7 @@ export function InsuranceForm({
   customCategories?: CustomCategories;
   onSaveCustomCategory?: (label: string) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
+  personPicker?: ReactNode;
 }) {
   const { currency, tr, trCat } = useI18n();
   const nameInputRef = useRef<TextInputInstance>(null);
@@ -312,6 +314,8 @@ export function InsuranceForm({
           {tr("mnd", "mo")}
         </Text>
       ) : null}
+
+      {personPicker}
 
       <Pressable
         onPress={() => {

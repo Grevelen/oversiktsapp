@@ -68,6 +68,9 @@ export function ItemFormModal({
   editing,
   activeMonthKey,
   people,
+  familyPromptDismissed,
+  onOpenFamilySetup,
+  onDismissFamilyPrompt,
   customCategories,
   onSaveCustomCategory,
   close,
@@ -82,6 +85,9 @@ export function ItemFormModal({
   editing: boolean;
   activeMonthKey: string;
   people: Person[];
+  familyPromptDismissed?: boolean;
+  onOpenFamilySetup?: () => void;
+  onDismissFamilyPrompt?: () => void;
   customCategories?: CustomCategories;
   onSaveCustomCategory?: (kind: CustomCategoryKind, label: string) => void;
   close: () => void;
@@ -636,120 +642,147 @@ export function ItemFormModal({
             onScroll={handleScroll}
             scrollEventThrottle={16}
           >
-            {kind === "income" ? (
-              <IncomeForm
-                fields={fields}
-                setField={setField}
-                incomeGroup={incomeGroup}
-                setIncomeGroup={setIncomeGroup}
-                incomePeriod={incomePeriod}
-                setIncomePeriod={setIncomePeriod}
-                moreOpen={moreDetailsOpen}
-                setMoreOpen={setMoreDetailsOpen}
-                showDate={showIncomeDate}
-                setShowDate={setShowIncomeDate}
-                customCategories={customCategories}
-                onSaveCustomCategory={
-                  onSaveCustomCategory
-                    ? (label) => onSaveCustomCategory("income", label)
-                    : undefined
-                }
-                onInputFocus={onInputFocus}
-              />
-            ) : null}
+            {(() => {
+              const personPickerNode = (
+                <PersonSplitPicker
+                  people={people}
+                  splits={splits}
+                  onChange={setSplits}
+                  onInputFocus={onInputFocus}
+                  onExpandSplit={() => scrollToEnd(80)}
+                  familyPromptDismissed={familyPromptDismissed}
+                  onOpenFamilySetup={
+                    onOpenFamilySetup
+                      ? () => {
+                          Keyboard.dismiss();
+                          close();
+                          onOpenFamilySetup();
+                        }
+                      : undefined
+                  }
+                  onDismissFamilyPrompt={onDismissFamilyPrompt}
+                />
+              );
 
-            {kind === "expense" ? (
-              <ExpenseForm
-                fields={fields}
-                setField={setField}
-                mergeFields={mergeFields}
-                expenseGroup={expenseGroup}
-                setExpenseGroup={setExpenseGroup}
-                subscriptionGroup={subscriptionGroup}
-                setSubscriptionGroup={setSubscriptionGroup}
-                expensePeriod={expensePeriod}
-                setExpensePeriod={setExpensePeriod}
-                moreOpen={moreDetailsOpen}
-                setMoreOpen={setMoreDetailsOpen}
-                showDate={showExpenseDate}
-                setShowDate={setShowExpenseDate}
-                customCategories={customCategories}
-                onSaveCustomCategory={onSaveCustomCategory}
-                onInputFocus={onInputFocus}
-              />
-            ) : null}
-
-            {kind === "insurance" ? (
-              <InsuranceForm
-                fields={fields}
-                setField={setField}
-                insurancePeriod={insurancePeriod}
-                setInsurancePeriod={setInsurancePeriod}
-                moreOpen={moreDetailsOpen}
-                setMoreOpen={setMoreDetailsOpen}
-                insuredValueUnit={insuredValueUnit}
-                setInsuredValueUnit={setInsuredValueUnit}
-                customInsuranceSelected={customInsuranceSelected}
-                setCustomInsuranceSelected={setCustomInsuranceSelected}
-                showStartDate={showInsuranceStartDate}
-                setShowStartDate={setShowInsuranceStartDate}
-                showExpiryDate={showInsuranceExpiryDate}
-                setShowExpiryDate={setShowInsuranceExpiryDate}
-                customCategories={customCategories}
-                onSaveCustomCategory={
-                  onSaveCustomCategory
-                    ? (label) => onSaveCustomCategory("insurance", label)
-                    : undefined
-                }
-                onInputFocus={onInputFocus}
-              />
-            ) : null}
-
-            {kind === "subscription" ? (
-              <SubscriptionForm
-                fields={fields}
-                setField={setField}
-                mergeFields={mergeFields}
-                subscriptionGroup={subscriptionGroup}
-                setSubscriptionGroup={setSubscriptionGroup}
-                subscriptionPeriod={subscriptionPeriod}
-                setSubscriptionPeriod={setSubscriptionPeriod}
-                moreOpen={moreDetailsOpen}
-                setMoreOpen={setMoreDetailsOpen}
-                showDate={showSubscriptionDate}
-                setShowDate={setShowSubscriptionDate}
-                customCategories={customCategories}
-                onSaveCustomCategory={
-                  onSaveCustomCategory
-                    ? (label) => onSaveCustomCategory("subscription", label)
-                    : undefined
-                }
-                onInputFocus={onInputFocus}
-                onTargetFocus={onTargetFocus}
-              />
-            ) : null}
-
-            {kind === "goal" ? (
-              <GoalForm
-                fields={fields}
-                setField={setField}
-                category={goalCategory}
-                setCategory={setGoalCategory}
-                moreOpen={moreDetailsOpen}
-                setMoreOpen={setMoreDetailsOpen}
-                showDate={showGoalDate}
-                setShowDate={setShowGoalDate}
-                onInputFocus={onInputFocus}
-              />
-            ) : null}
-
-            <PersonSplitPicker
-              people={people}
-              splits={splits}
-              onChange={setSplits}
-              onInputFocus={onInputFocus}
-              onExpandSplit={() => scrollToEnd(80)}
-            />
+              if (kind === "income") {
+                return (
+                  <IncomeForm
+                    fields={fields}
+                    setField={setField}
+                    incomeGroup={incomeGroup}
+                    setIncomeGroup={setIncomeGroup}
+                    incomePeriod={incomePeriod}
+                    setIncomePeriod={setIncomePeriod}
+                    moreOpen={moreDetailsOpen}
+                    setMoreOpen={setMoreDetailsOpen}
+                    showDate={showIncomeDate}
+                    setShowDate={setShowIncomeDate}
+                    customCategories={customCategories}
+                    onSaveCustomCategory={
+                      onSaveCustomCategory
+                        ? (label) => onSaveCustomCategory("income", label)
+                        : undefined
+                    }
+                    onInputFocus={onInputFocus}
+                    personPicker={personPickerNode}
+                  />
+                );
+              }
+              if (kind === "expense") {
+                return (
+                  <ExpenseForm
+                    fields={fields}
+                    setField={setField}
+                    mergeFields={mergeFields}
+                    expenseGroup={expenseGroup}
+                    setExpenseGroup={setExpenseGroup}
+                    subscriptionGroup={subscriptionGroup}
+                    setSubscriptionGroup={setSubscriptionGroup}
+                    expensePeriod={expensePeriod}
+                    setExpensePeriod={setExpensePeriod}
+                    moreOpen={moreDetailsOpen}
+                    setMoreOpen={setMoreDetailsOpen}
+                    showDate={showExpenseDate}
+                    setShowDate={setShowExpenseDate}
+                    customCategories={customCategories}
+                    onSaveCustomCategory={onSaveCustomCategory}
+                    onInputFocus={onInputFocus}
+                    personPicker={personPickerNode}
+                  />
+                );
+              }
+              if (kind === "insurance") {
+                return (
+                  <InsuranceForm
+                    fields={fields}
+                    setField={setField}
+                    insurancePeriod={insurancePeriod}
+                    setInsurancePeriod={setInsurancePeriod}
+                    moreOpen={moreDetailsOpen}
+                    setMoreOpen={setMoreDetailsOpen}
+                    insuredValueUnit={insuredValueUnit}
+                    setInsuredValueUnit={setInsuredValueUnit}
+                    customInsuranceSelected={customInsuranceSelected}
+                    setCustomInsuranceSelected={setCustomInsuranceSelected}
+                    showStartDate={showInsuranceStartDate}
+                    setShowStartDate={setShowInsuranceStartDate}
+                    showExpiryDate={showInsuranceExpiryDate}
+                    setShowExpiryDate={setShowInsuranceExpiryDate}
+                    customCategories={customCategories}
+                    onSaveCustomCategory={
+                      onSaveCustomCategory
+                        ? (label) => onSaveCustomCategory("insurance", label)
+                        : undefined
+                    }
+                    onInputFocus={onInputFocus}
+                    personPicker={personPickerNode}
+                  />
+                );
+              }
+              if (kind === "subscription") {
+                return (
+                  <SubscriptionForm
+                    fields={fields}
+                    setField={setField}
+                    mergeFields={mergeFields}
+                    subscriptionGroup={subscriptionGroup}
+                    setSubscriptionGroup={setSubscriptionGroup}
+                    subscriptionPeriod={subscriptionPeriod}
+                    setSubscriptionPeriod={setSubscriptionPeriod}
+                    moreOpen={moreDetailsOpen}
+                    setMoreOpen={setMoreDetailsOpen}
+                    showDate={showSubscriptionDate}
+                    setShowDate={setShowSubscriptionDate}
+                    customCategories={customCategories}
+                    onSaveCustomCategory={
+                      onSaveCustomCategory
+                        ? (label) => onSaveCustomCategory("subscription", label)
+                        : undefined
+                    }
+                    onInputFocus={onInputFocus}
+                    onTargetFocus={onTargetFocus}
+                    personPicker={personPickerNode}
+                  />
+                );
+              }
+              if (kind === "goal") {
+                return (
+                  <GoalForm
+                    fields={fields}
+                    setField={setField}
+                    category={goalCategory}
+                    setCategory={setGoalCategory}
+                    moreOpen={moreDetailsOpen}
+                    setMoreOpen={setMoreDetailsOpen}
+                    showDate={showGoalDate}
+                    setShowDate={setShowGoalDate}
+                    onInputFocus={onInputFocus}
+                    personPicker={personPickerNode}
+                  />
+                );
+              }
+              return null;
+            })()}
           </ScrollView>
 
           <View style={S.formFooterBar}>

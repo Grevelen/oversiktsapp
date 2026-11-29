@@ -23,10 +23,12 @@ import {
 
 export const DATA_VERSION = 8;
 export const STORAGE_KEY = "@oversiktsapp/v061";
+export const STORAGE_OWNER_KEY = "@oversiktsapp/storageOwner";
 export const WORKSPACE_STORAGE_KEY = "@oversiktsapp/activeWorkspace";
+export const HOUSEHOLD_STORAGE_PREFIX = "@oversiktsapp/household/";
 
 export function householdStorageKey(householdId: string): string {
-  return `@oversiktsapp/household/${householdId}`;
+  return `${HOUSEHOLD_STORAGE_PREFIX}${householdId}`;
 }
 
 export function workspaceKey(ws: ActiveWorkspace): string {

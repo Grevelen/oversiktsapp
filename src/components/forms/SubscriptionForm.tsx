@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   LayoutAnimation,
   Pressable,
@@ -46,6 +46,7 @@ export function SubscriptionForm({
   onSaveCustomCategory,
   onInputFocus,
   onTargetFocus,
+  personPicker,
 }: {
   fields: Record<string, string>;
   setField: (key: string, value: string) => void;
@@ -62,6 +63,7 @@ export function SubscriptionForm({
   onSaveCustomCategory?: (label: string) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
   onTargetFocus?: (target: unknown) => void;
+  personPicker?: ReactNode;
 }) {
   const { tr, trCat } = useI18n();
   const autoOpenedRef = useRef(false);
@@ -302,6 +304,8 @@ export function SubscriptionForm({
           {tr("mnd", "mo")}
         </Text>
       ) : null}
+
+      {personPicker}
 
       <Pressable
         onPress={() => {

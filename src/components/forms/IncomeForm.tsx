@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   LayoutAnimation,
   Pressable,
@@ -46,6 +46,7 @@ export function IncomeForm({
   customCategories,
   onSaveCustomCategory,
   onInputFocus,
+  personPicker,
 }: {
   fields: Record<string, string>;
   setField: (key: string, value: string) => void;
@@ -60,6 +61,7 @@ export function IncomeForm({
   customCategories?: CustomCategories;
   onSaveCustomCategory?: (label: string) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
+  personPicker?: ReactNode;
 }) {
   const { tr, trCat } = useI18n();
   const autoOpenedRef = useRef(false);
@@ -332,6 +334,8 @@ export function IncomeForm({
           onChange={(d) => setField("date", d)}
         />
       ) : null}
+
+      {personPicker}
 
       <Pressable
         onPress={() => {
