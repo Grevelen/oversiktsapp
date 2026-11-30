@@ -57,7 +57,7 @@ function extractHouseholds(
     if (info && info.id) {
       result.push({
         id: info.id,
-        name: info.name || trSync("Husholdning", "Household"),
+        name: info.name || trSync("Budsjett", "Budget"),
         role: row.role,
       });
     }
@@ -638,8 +638,8 @@ export function useCloudSync({
       if (!trimmed) {
         throw new Error(
           trSync(
-            "Skriv inn et navn på husholdningen.",
-            "Enter a name for the household.",
+            "Skriv inn et navn på budsjettet.",
+            "Enter a name for the budget.",
           ),
         );
       }
@@ -687,15 +687,21 @@ export function useCloudSync({
         const householdId = await acceptGroupInviteCode(code);
         const updatedList = await refreshHouseholds();
         const matched = updatedList.find((h) => h.id === householdId);
-        const name = matched?.name || trSync("Husholdning", "Household");
+        const name = matched?.name || trSync("Budsjett", "Budget");
 
         const record = await loadHouseholdData(householdId);
-        prefetchedRecordRef.current = { householdId, record };
+        const joinedRecord = record.payload.onboardingComplete
+          ? record
+          : {
+              ...record,
+              payload: { ...record.payload, onboardingComplete: true },
+            };
+        prefetchedRecordRef.current = { householdId, record: joinedRecord };
         workspaceEpochRef.current += 1;
         clearPendingSyncState();
         await switchWorkspaceLocal(
           { kind: "household", householdId, name },
-          record.payload,
+          joinedRecord.payload,
         );
         return { householdId, name };
       } finally {

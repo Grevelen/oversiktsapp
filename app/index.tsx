@@ -34,6 +34,7 @@ import { workspaceKey } from "../src/domain/migrations";
 import { calculateBudget } from "../src/domain/budgetEngine";
 import { getVisibleInsights } from "../src/domain/insightsEngine";
 import {
+  addPersonWithAutoSelf,
   normalizeSplits,
   removePersonFromData,
 } from "../src/domain/peopleEngine";
@@ -47,7 +48,11 @@ import {
 } from "../src/domain/formatters";
 import { I18nProvider } from "../src/i18n";
 import { translateCategory } from "../src/i18n/translations";
-import { getSession, onAuthStateChange } from "../src/services/authService";
+import {
+  getEditableDisplayName,
+  getSession,
+  onAuthStateChange,
+} from "../src/services/authService";
 import {
   maybeRequestStoreReview,
   recordActiveAppDay,
@@ -100,6 +105,9 @@ export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [menuInitialSection, setMenuInitialSection] =
     useState<MoreMenuSection>("menu");
+  const [joinCodeIntent, setJoinCodeIntent] = useState<
+    "join-now" | "after-login" | null
+  >(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [annualView, setAnnualView] = useState(false);
@@ -141,6 +149,23 @@ export default function App() {
     (nb: string, en: string) => (activeLocale === "en" ? en : nb),
     [activeLocale],
   );
+
+  const selfName = useMemo(() => {
+    const raw = getEditableDisplayName(session).trim();
+    const first = raw.split(/\s+/)[0] || "";
+    return first || tr("Meg", "Me");
+  }, [session, tr]);
+
+  const openJoinWithCodeFromOnboarding = useCallback(() => {
+    if (session) {
+      setMenuInitialSection("family");
+      setJoinCodeIntent("join-now");
+    } else {
+      setMenuInitialSection("account");
+      setJoinCodeIntent("after-login");
+    }
+    setAboutOpen(true);
+  }, [session]);
 
   const validPersonIds = useMemo(
     () => new Set(data.people.map((p) => p.id)),
@@ -356,6 +381,7 @@ export default function App() {
     setUndo(null);
     setNotice(null);
     setAboutOpen(false);
+    setJoinCodeIntent(null);
     setStatsOpen(false);
     setQuickAddOpen(false);
     setCloudStatusOpen(false);
@@ -371,12 +397,12 @@ export default function App() {
   const resetAppData = () =>
     Alert.alert(
       workspace.kind === "household"
-        ? tr("Nullstill delt husholdning?", "Reset shared household?")
+        ? tr("Nullstill budsjett?", "Reset budget?")
         : tr("Nullstill appdata?", "Reset app data?"),
       workspace.kind === "household"
         ? tr(
-            `Dette sletter alle registrerte data i «${workspace.name}» for alle medlemmer i husholdningen.`,
-            `This deletes all recorded data in “${workspace.name}” for everyone in the household.`,
+            `Dette sletter alle registrerte data i «${workspace.name}» for alle som har tilgang til budsjettet.`,
+            `This deletes all recorded data in “${workspace.name}” for everyone with access to this budget.`,
           )
         : personalCloudEnabled
           ? tr(
@@ -1094,7 +1120,15 @@ export default function App() {
   };
 
   const addPerson = (person: Person) =>
-    setData((d) => ({ ...d, people: [...d.people, person] }));
+    setData((d) => {
+      const { people } = addPersonWithAutoSelf(
+        d.people,
+        person,
+        selfName,
+        uid("p"),
+      );
+      return { ...d, people };
+    });
 
   const updatePerson = (person: Person) =>
     setData((d) => ({
@@ -1136,6 +1170,7 @@ export default function App() {
             title={tab}
             annual={annualView}
             togglePeriod={togglePeriod}
+            onboardingComplete={data.onboardingComplete}
             people={data.people}
             personFilter={activePersonFilter}
             onChangePersonFilter={setActivePersonFilter}
@@ -1192,6 +1227,7 @@ export default function App() {
                 openStatistics={() => setStatsOpen(true)}
                 openQuickAdd={() => setQuickAddOpen(true)}
                 openAdd={openAdd}
+                onJoinWithCode={openJoinWithCodeFromOnboarding}
                 go={setTab}
               />
             )}
@@ -1307,8 +1343,12 @@ export default function App() {
             close={() => {
               setAboutOpen(false);
               setMenuInitialSection("menu");
+              setJoinCodeIntent(null);
             }}
             initialSection={menuInitialSection}
+            selfName={selfName}
+            joinCodeIntent={joinCodeIntent}
+            onClearJoinCodeIntent={() => setJoinCodeIntent(null)}
             onOpenStatistics={() => setStatsOpen(true)}
             onReset={resetAppData}
             onAccountDeleted={handleAccountDeleted}
@@ -1370,6 +1410,8 @@ export default function App() {
             activePersonFilter={activePersonFilter}
             activeWorkspace={workspace}
             availableWorkspaces={availableWorkspaces}
+            onboardingComplete={data.onboardingComplete}
+            selfName={selfName}
             people={data.people}
             onAddPerson={addPerson}
             onOpenFamilySetup={() => {

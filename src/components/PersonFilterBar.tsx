@@ -1,5 +1,7 @@
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import type { Person, PersonFilter } from "../domain/types";
+import { isDepartment } from "../domain/peopleEngine";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
@@ -44,6 +46,7 @@ export function PersonFilterBar({
 
       {people.map((person) => {
         const active = value === person.id;
+        const dept = isDepartment(person);
         return (
           <Pressable
             key={person.id}
@@ -56,13 +59,21 @@ export function PersonFilterBar({
               pressed && S.pressedSubtle,
             ]}
           >
-            <View
-              style={[
-                S.personDot,
-                { backgroundColor: person.color },
-                active && S.personDotActive,
-              ]}
-            />
+            {dept ? (
+              <Ionicons
+                name="briefcase-outline"
+                size={12}
+                color={active ? C.white : person.color}
+              />
+            ) : (
+              <View
+                style={[
+                  S.personDot,
+                  { backgroundColor: person.color },
+                  active && S.personDotActive,
+                ]}
+              />
+            )}
             <Text
               style={[S.personFilterText, active && S.personFilterTextOn]}
             >

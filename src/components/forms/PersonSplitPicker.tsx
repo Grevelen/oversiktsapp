@@ -8,12 +8,13 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import type { Person, PersonSplit } from "../../domain/types";
+import type { Person, PersonKind, PersonSplit } from "../../domain/types";
 import { fmtPct, uid } from "../../domain/formatters";
 import {
   PERSON_COLORS,
   equalSplits,
   formatSplitsSummary,
+  isDepartment,
   nextPersonColor,
 } from "../../domain/peopleEngine";
 import { useI18n } from "../../i18n";
@@ -24,6 +25,7 @@ import { InfoTipButton } from "../InfoTip";
 export function PersonSplitPicker({
   people,
   splits,
+  selfName,
   onChange,
   onAddPerson,
   onInputFocus,
@@ -33,6 +35,7 @@ export function PersonSplitPicker({
 }: {
   people: Person[];
   splits: PersonSplit[];
+  selfName?: string;
   onChange: (next: PersonSplit[]) => void;
   onAddPerson?: (person: Person) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
@@ -45,6 +48,7 @@ export function PersonSplitPicker({
   const [infoOpen, setInfoOpen] = useState(false);
   const [addingPerson, setAddingPerson] = useState(false);
   const [newPersonName, setNewPersonName] = useState("");
+  const [newPersonKind, setNewPersonKind] = useState<PersonKind>("person");
   const [newPersonColor, setNewPersonColor] = useState(PERSON_COLORS[0]);
   const [newPersonError, setNewPersonError] = useState("");
 
@@ -53,6 +57,7 @@ export function PersonSplitPicker({
   const isSharedFelles = splits.length === 0;
   const totalPercent = splits.reduce((acc, s) => acc + s.share, 0);
   const remainingPercent = 100 - totalPercent;
+  const effectiveSelfName = selfName?.trim() || tr("Meg", "Me");
 
   const statusSummary = !hasPeople
     ? tr("Kun meg", "Just me")
@@ -72,6 +77,7 @@ export function PersonSplitPicker({
   const openInlineAddPerson = () => {
     setInfoOpen(false);
     setNewPersonName("");
+    setNewPersonKind("person");
     setNewPersonColor(nextPersonColor(people));
     setNewPersonError("");
     setAddingPerson(true);
@@ -97,8 +103,8 @@ export function PersonSplitPicker({
     if (duplicate) {
       setNewPersonError(
         tr(
-          "Det finnes allerede en person med dette navnet.",
-          "A person with this name already exists.",
+          "Det finnes allerede en med dette navnet.",
+          "An entry with this name already exists.",
         ),
       );
       return;
@@ -108,6 +114,7 @@ export function PersonSplitPicker({
       id: uid("p"),
       name: trimmed,
       color: newPersonColor,
+      kind: newPersonKind,
     };
     onAddPerson(created);
     onChange(equalSplits([...selectedIds, created.id]));
@@ -159,8 +166,8 @@ export function PersonSplitPicker({
             open={infoOpen}
             onPress={toggleInfo}
             accessibilityLabel={tr(
-              "Informasjon om tilknytning per person",
-              "Information about assigning per person",
+              "Informasjon om tilknytning til person eller avdeling",
+              "Information about assigning to a person or department",
             )}
           />
         </View>
@@ -196,7 +203,7 @@ export function PersonSplitPicker({
                 color={C.green}
               />
               <Text style={S.personAddChipText}>
-                {tr("Legg til person", "Add person")}
+                {tr("Legg til person / avdeling", "Add person / dept")}
               </Text>
             </Pressable>
           ) : null}
@@ -223,6 +230,7 @@ export function PersonSplitPicker({
           {people.map((person) => {
             const active = selectedIds.includes(person.id);
             const share = splits.find((s) => s.personId === person.id)?.share;
+            const dept = isDepartment(person);
             return (
               <Pressable
                 key={person.id}
@@ -236,13 +244,21 @@ export function PersonSplitPicker({
                   pressed && S.pressedSubtle,
                 ]}
               >
-                <View
-                  style={[
-                    S.personDot,
-                    { backgroundColor: person.color },
-                    active && S.personDotActive,
-                  ]}
-                />
+                {dept ? (
+                  <Ionicons
+                    name="briefcase-outline"
+                    size={12}
+                    color={active ? C.white : person.color}
+                  />
+                ) : (
+                  <View
+                    style={[
+                      S.personDot,
+                      { backgroundColor: person.color },
+                      active && S.personDotActive,
+                    ]}
+                  />
+                )}
                 <Text style={[S.chipText, active && S.chipTextOn]}>
                   {person.name}
                   {active && splits.length > 1 && share !== undefined
@@ -258,8 +274,8 @@ export function PersonSplitPicker({
               accessibilityRole="button"
               accessibilityState={{ expanded: addingPerson }}
               accessibilityLabel={tr(
-                "Legg til ny person",
-                "Add new person",
+                "Legg til person eller avdeling",
+                "Add person or department",
               )}
               style={({ pressed }) => [
                 S.personAddChip,
@@ -280,8 +296,49 @@ export function PersonSplitPicker({
       {addingPerson ? (
         <View style={S.inlinePersonComposer}>
           <Text style={S.inlinePersonComposerTitle}>
-            {tr("Ny person i budsjettet", "New person in budget")}
+            {tr("Legg til i budsjettet", "Add to budget")}
           </Text>
+          <View style={S.chips}>
+            {(
+              [
+                {
+                  kind: "person" as const,
+                  icon: "person-outline" as const,
+                  label: tr("Person", "Person"),
+                },
+                {
+                  kind: "department" as const,
+                  icon: "briefcase-outline" as const,
+                  label: tr("Avdeling", "Department"),
+                },
+              ] as const
+            ).map((opt) => {
+              const active = newPersonKind === opt.kind;
+              return (
+                <Pressable
+                  key={opt.kind}
+                  onPress={() => setNewPersonKind(opt.kind)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={({ pressed }) => [
+                    S.chip,
+                    { flexDirection: "row", alignItems: "center", gap: 6 },
+                    active && S.chipOn,
+                    pressed && S.pressedSubtle,
+                  ]}
+                >
+                  <Ionicons
+                    name={opt.icon}
+                    size={13}
+                    color={active ? C.white : C.green}
+                  />
+                  <Text style={[S.chipText, active && S.chipTextOn]}>
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
           <TextInput
             value={newPersonName}
             onChangeText={(v) => {
@@ -293,9 +350,27 @@ export function PersonSplitPicker({
             autoCapitalize="words"
             returnKeyType="done"
             onSubmitEditing={handleCreatePerson}
-            placeholder={tr("Navn (f.eks. Ola eller Kari)", "Name (e.g. Alex or Sara)")}
+            placeholder={
+              newPersonKind === "department"
+                ? tr(
+                    "Avdeling (f.eks. Drift, Salg eller IT)",
+                    "Department (e.g. Ops, Sales, or IT)",
+                  )
+                : tr(
+                    "Navn (f.eks. Sara eller Ola)",
+                    "Name (e.g. Sara or Alex)",
+                  )
+            }
             style={[S.input, { marginBottom: 0 }]}
           />
+          {!hasPeople && newPersonKind === "person" ? (
+            <Text style={S.cardSub}>
+              {tr(
+                `«${effectiveSelfName}» legges også til automatisk.`,
+                `“${effectiveSelfName}” will also be added automatically.`,
+              )}
+            </Text>
+          ) : null}
           <View style={[S.personColorRow, { marginVertical: 2 }]}>
             {PERSON_COLORS.map((color) => (
               <Pressable
@@ -354,41 +429,41 @@ export function PersonSplitPicker({
           <Text style={S.personInfoTitle}>
             {hasPeople
               ? tr("Slik fungerer fordeling", "How assignment works")
-              : tr("Budsjett per person", "Per-person budgeting")}
+              : tr("Personer og avdelinger", "People & departments")}
           </Text>
           {hasPeople ? (
             <View style={{ gap: 4 }}>
               <Text style={S.personInfoText}>
                 <Text style={S.statsBold}>{tr("Felles", "Shared")}: </Text>
                 {tr(
-                  "vises i alle budsjettene og som egen linje i Statistikk.",
-                  "appears in every budget and as its own line in Statistics.",
+                  "vises for hele budsjettet og som egen linje i Statistikk.",
+                  "appears across the whole budget and as its own line in Statistics.",
                 )}
               </Text>
               <Text style={S.personInfoText}>
                 <Text style={S.statsBold}>
-                  {tr("Én person", "One person")}:{" "}
+                  {tr("Én person / avdeling", "One person / dept")}:{" "}
                 </Text>
                 {tr(
-                  "vises i personens eget budsjett og fordeling i Statistikk.",
-                  "appears in that person's budget and Statistics breakdown.",
+                  "vises i filtrert oversikt og i fordelingen under Statistikk.",
+                  "appears in the filtered view and in the Statistics breakdown.",
                 )}
               </Text>
               <Text style={S.personInfoText}>
                 <Text style={S.statsBold}>
-                  {tr("Flere personer", "Multiple people")}:{" "}
+                  {tr("Flere", "Multiple")}:{" "}
                 </Text>
                 {tr(
                   "velg flere navn for lik eller egendefinert prosentfordeling.",
-                  "select multiple names for an equal or custom percentage split.",
+                  "select multiple entries for an equal or custom percentage split.",
                 )}
               </Text>
             </View>
           ) : (
             <Text style={S.personInfoText}>
               {tr(
-                "Bruker du Overs alene, trenger du ikke endre noe — alle poster teller i ditt budsjett. Legger du til partner, barn eller andre i husholdningen, kan du knytte poster per person og se fordeling i Statistikk.",
-                "If you use Overs alone, no setup is needed — all items count in your budget. Add a partner, children, or others to your household to assign items per person and view the breakdown in Statistics.",
+                "Bruker du Overs alene, trenger du ikke endre noe — alle poster teller i ditt budsjett. Legg til personer (f.eks. familie) eller avdelinger (f.eks. bedrift) for å knytte poster og se fordeling i Statistikk.",
+                "If you use Overs alone, no setup is needed — all items count in your budget. Add people (e.g. family) or departments (e.g. business) to assign items and view the breakdown in Statistics.",
               )}
             </Text>
           )}
@@ -421,8 +496,8 @@ export function PersonSplitPicker({
               >
                 <Text style={[S.familyHintDismissText, { color: C.green }]}>
                   {hasPeople
-                    ? tr("Administrer husholdning", "Manage household")
-                    : tr("Sett opp husholdning", "Set up household")}
+                    ? tr("Administrer budsjetter", "Manage budgets")
+                    : tr("Åpne budsjetter", "Open budgets")}
                 </Text>
               </Pressable>
             ) : null}
@@ -463,12 +538,20 @@ export function PersonSplitPicker({
                 return (
                   <View key={entry.personId} style={S.splitRow}>
                     <View style={S.splitRowLabel}>
-                      <View
-                        style={[
-                          S.personDot,
-                          { backgroundColor: person.color },
-                        ]}
-                      />
+                      {isDepartment(person) ? (
+                        <Ionicons
+                          name="briefcase-outline"
+                          size={13}
+                          color={person.color}
+                        />
+                      ) : (
+                        <View
+                          style={[
+                            S.personDot,
+                            { backgroundColor: person.color },
+                          ]}
+                        />
+                      )}
                       <Text style={S.cardTitle}>{person.name}</Text>
                     </View>
                     <View

@@ -15,6 +15,53 @@ export function nextPersonColor(existing: Person[]): string {
   return PERSON_COLORS[existing.length % PERSON_COLORS.length];
 }
 
+export function isDepartment(person?: Person | null): boolean {
+  return person?.kind === "department";
+}
+
+/**
+ * Adds a person or department to a budget.
+ * When adding the very first *person* (not department), automatically creates
+ * a "self" entry (e.g. "Meg" or the user's first name) alongside it unless
+ * the created person already has the same name.
+ */
+export function addPersonWithAutoSelf(
+  existing: Person[],
+  created: Person,
+  selfName: string,
+  selfId: string,
+): { people: Person[]; selfCreated: Person | null } {
+  const normalizedCreated: Person = {
+    ...created,
+    name: created.name.trim(),
+    kind: created.kind === "department" ? "department" : "person",
+  };
+
+  if (existing.length === 0 && normalizedCreated.kind !== "department") {
+    const cleanSelf = selfName.trim() || "Meg";
+    if (normalizedCreated.name.toLowerCase() !== cleanSelf.toLowerCase()) {
+      const selfColor =
+        PERSON_COLORS.find((c) => c !== normalizedCreated.color) ||
+        PERSON_COLORS[0];
+      const selfPerson: Person = {
+        id: selfId,
+        name: cleanSelf,
+        color: selfColor,
+        kind: "person",
+      };
+      return {
+        people: [selfPerson, normalizedCreated],
+        selfCreated: selfPerson,
+      };
+    }
+  }
+
+  return {
+    people: [...existing, normalizedCreated],
+    selfCreated: null,
+  };
+}
+
 /**
  * Creates integer-percentage equal splits that always sum to 100.
  * Example: 2 people -> [50, 50], 3 people -> [34, 33, 33].

@@ -78,6 +78,8 @@ export function ItemFormModal({
   activePersonFilter,
   activeWorkspace,
   availableWorkspaces,
+  onboardingComplete = true,
+  selfName,
   people,
   onAddPerson,
   onOpenFamilySetup,
@@ -99,6 +101,8 @@ export function ItemFormModal({
   activePersonFilter?: PersonFilter;
   activeWorkspace?: ActiveWorkspace;
   availableWorkspaces?: ActiveWorkspace[];
+  onboardingComplete?: boolean;
+  selfName?: string;
   people: Person[];
   onAddPerson?: (person: Person) => void;
   onOpenFamilySetup?: () => void;
@@ -910,7 +914,7 @@ export function ItemFormModal({
                   ? ws.name
                   : tr("Mitt budsjett", "My budget");
 
-              const personPickerNode = (
+              const personPickerNode = onboardingComplete ? (
                 <>
                   {workspaceOptions ? (
                     <View style={S.personSection}>
@@ -943,7 +947,7 @@ export function ItemFormModal({
                               <Ionicons
                                 name={
                                   ws.kind === "household"
-                                    ? "home-outline"
+                                    ? "layers-outline"
                                     : "person-outline"
                                 }
                                 size={14}
@@ -981,6 +985,7 @@ export function ItemFormModal({
                       key={pickerResetKey}
                       people={people}
                       splits={splits}
+                      selfName={selfName}
                       onChange={setSplits}
                       onAddPerson={onAddPerson}
                       onInputFocus={onInputFocus}
@@ -998,7 +1003,7 @@ export function ItemFormModal({
                     />
                   ) : null}
                 </>
-              );
+              ) : null;
 
               if (kind === "income") {
                 return (

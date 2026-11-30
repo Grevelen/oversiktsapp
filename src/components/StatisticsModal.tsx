@@ -352,14 +352,26 @@ export function StatisticsModal({
               )}
             </View>
 
-            {/* Kort 3: Fordeling per person (kun når personer er lagt til og filter === "all") */}
-            {data.people.length > 0 && personFilter === "all" ? (
+            {/* Kort 3: Fordeling per person / avdeling (kun når personer/avdelinger er lagt til og filter === "all") */}
+            {data.people.length > 0 && personFilter === "all" ? (() => {
+              const hasDepts = data.people.some((p) => p.kind === "department");
+              const hasPersons = data.people.some((p) => p.kind !== "department");
+              const breakdownTitle =
+                hasDepts && hasPersons
+                  ? tr(
+                      "Fordeling per person og avdeling",
+                      "Breakdown by person & department",
+                    )
+                  : hasDepts
+                    ? tr("Fordeling per avdeling", "Breakdown by department")
+                    : tr("Fordeling per person", "Breakdown by person");
+              return (
               <View style={S.statsCard}>
                 <Text style={S.greenKicker}>
-                  {tr("HUSHOLDNING", "HOUSEHOLD")}
+                  {tr("FORDELING", "BREAKDOWN")}
                 </Text>
                 <Text style={S.statsCardTitle}>
-                  {tr("Fordeling per person", "Breakdown by person")}
+                  {breakdownTitle}
                 </Text>
                 {stats.peopleBreakdown.length === 0 ? (
                   <Text style={S.aboutText}>
@@ -511,7 +523,8 @@ export function StatisticsModal({
                   </View>
                 )}
               </View>
-            ) : null}
+              );
+            })() : null}
 
             {/* Kort 4: Løpende avtaler */}
             <View style={S.statsCard}>
@@ -648,8 +661,8 @@ export function StatisticsModal({
                 <Ionicons name="people-outline" size={17} color={C.green} />
                 <Text style={S.statsPeopleHintText}>
                   {tr(
-                    "Deler du økonomi? Legg til personer under Husholdning for å se fordeling per person.",
-                    "Sharing finances? Add people under Household to see per-person breakdown.",
+                    "Deler du økonomi eller har flere avdelinger? Legg til under Budsjetter for å se fordeling.",
+                    "Sharing finances or tracking departments? Add them under Budgets to see a breakdown.",
                   )}
                 </Text>
                 <Ionicons name="chevron-forward" size={16} color={C.green} />

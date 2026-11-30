@@ -541,8 +541,8 @@ export async function deleteCurrentAccount(
     ) {
       throw new Error(
         trAuth(
-          "Du eier en husholdning med andre medlemmer. Fjern medlemmene eller slett husholdningen under Husholdning før du sletter kontoen.",
-          "You own a household with other members. Remove the members or delete the household under Household before deleting your account.",
+          "Du eier et delt budsjett med andre medlemmer. Fjern medlemmene eller slett budsjettet under Budsjetter før du sletter kontoen.",
+          "You own a shared budget with other members. Remove the members or delete the budget under Budgets before deleting your account.",
         ),
       );
     }

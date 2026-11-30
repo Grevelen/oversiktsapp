@@ -53,10 +53,13 @@ export type CloudSyncStatus =
   | "synced"
   | "error";
 
+export type PersonKind = "person" | "department";
+
 export type Person = {
   id: string;
   name: string;
   color: string;
+  kind?: PersonKind;
   linkedUserId?: string;
 };
 

@@ -39,6 +39,7 @@ export function OverviewScreen({
   openStatistics,
   openQuickAdd,
   openAdd,
+  onJoinWithCode,
   go,
 }: {
   annual: boolean;
@@ -57,6 +58,7 @@ export function OverviewScreen({
   openStatistics: () => void;
   openQuickAdd: () => void;
   openAdd: (kind: Exclude<FormKind, null>) => void;
+  onJoinWithCode: () => void;
   go: (t: Tab) => void;
 }) {
   const { tr } = useI18n();
@@ -208,6 +210,32 @@ export function OverviewScreen({
             </Text>
           </Pressable>
         )}
+        <View style={[S.onboardingRow, { marginTop: 14 }]}>
+          <Pressable
+            onPress={onJoinWithCode}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              S.onboardingMain,
+              pressed && S.pressedSubtle,
+            ]}
+          >
+            <View style={S.onboardingNumber}>
+              <Ionicons name="keypad-outline" size={18} color={C.green} />
+            </View>
+            <View style={S.flex}>
+              <Text style={S.cardTitle}>
+                {tr("Har du en invitasjonskode?", "Have an invite code?")}
+              </Text>
+              <Text style={S.cardSub}>
+                {tr(
+                  "Bli med i et delt budsjett med en gang.",
+                  "Join a shared budget right away.",
+                )}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={C.muted} />
+          </Pressable>
+        </View>
         <Modal
           visible={showSkipIntroConfirm}
           transparent

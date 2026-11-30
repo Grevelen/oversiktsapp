@@ -165,10 +165,10 @@ export function CloudStatusModal({
                 {signedIn
                   ? activeWorkspace.kind === "household"
                     ? tr(
-                        `HUSHOLDNING · ${activeWorkspace.name.toUpperCase()}`,
-                        `HOUSEHOLD · ${activeWorkspace.name.toUpperCase()}`,
+                        `BUDSJETT · ${activeWorkspace.name.toUpperCase()}`,
+                        `BUDGET · ${activeWorkspace.name.toUpperCase()}`,
                       )
-                    : tr("MIN SKY · PRIVAT", "MY CLOUD · PERSONAL")
+                    : tr("MIN SKY · MITT BUDSJETT", "MY CLOUD · MY BUDGET")
                   : tr("LAGRING", "STORAGE")}
               </Text>
               <View style={[S.personHeaderLeft, { flexShrink: 1 }]}>
@@ -306,7 +306,7 @@ export function CloudStatusModal({
               ]}
             >
               <Text style={S.sheetSecondaryActionText}>
-                {tr("Administrer husholdning", "Manage household")}
+                {tr("Administrer budsjetter", "Manage budgets")}
               </Text>
             </Pressable>
           ) : null}

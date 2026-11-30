@@ -19,6 +19,7 @@ import type {
   Tab,
 } from "../domain/types";
 import type { FamilyWorkspaceSummary } from "../hooks/useCloudSync";
+import { isDepartment } from "../domain/peopleEngine";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
@@ -28,6 +29,7 @@ export function Header({
   title,
   annual,
   togglePeriod,
+  onboardingComplete = true,
   people,
   personFilter,
   onChangePersonFilter,
@@ -45,6 +47,7 @@ export function Header({
   title: Tab;
   annual: boolean;
   togglePeriod: () => void;
+  onboardingComplete?: boolean;
   people: Person[];
   personFilter: PersonFilter;
   onChangePersonFilter: (next: PersonFilter) => void;
@@ -62,6 +65,15 @@ export function Header({
   const insets = useSafeAreaInsets();
   const { tr, trTab } = useI18n();
   const [scopeOpen, setScopeOpen] = useState(false);
+
+  const hasDepartments = people.some((p) => isDepartment(p));
+  const hasPeople = people.some((p) => !isDepartment(p));
+  const peopleSectionHeading =
+    hasDepartments && hasPeople
+      ? tr("PERSONER OG AVDELINGER", "PEOPLE & DEPARTMENTS")
+      : hasDepartments
+        ? tr("AVDELINGER", "DEPARTMENTS")
+        : tr("PERSONER", "PEOPLE");
 
   const handleSelectWorkspace = async (next: ActiveWorkspace) => {
     setScopeOpen(false);
@@ -197,8 +209,8 @@ export function Header({
                 "Menu and settings",
               )}
               accessibilityHint={tr(
-                "Åpner menyen for statistikk, konto, husholdning, språk og innstillinger",
-                "Opens the menu for statistics, account, household, language, and settings",
+                "Åpner menyen for statistikk, konto, budsjetter, språk og innstillinger",
+                "Opens the menu for statistics, account, budgets, language, and settings",
               )}
               style={({ pressed }) => [S.avatar, pressed && S.pressedSoft]}
             >
@@ -207,209 +219,226 @@ export function Header({
           </View>
         </View>
 
-        <View style={S.headerContextRow}>
-          {people.length === 0 ? (
-            <Pressable
-              onPress={() => setScopeOpen(true)}
-              hitSlop={{ top: 4, bottom: 6, left: 4, right: 8 }}
-              accessibilityRole="button"
-              accessibilityLabel={tr(
-                `Aktivt budsjett: ${scopeLabel}`,
-                `Active budget: ${scopeLabel}`,
-              )}
-              accessibilityHint={tr(
-                "Bytt hvem sitt budsjett du ser, eller administrer husholdning",
-                "Switch whose budget you are viewing, or manage household",
-              )}
-              style={({ pressed }) => [
-                S.headerScopePill,
-                isFiltered && S.headerScopePillFiltered,
-                pressed && S.pressedSoft,
-              ]}
-            >
-              <Ionicons
-                name={scopeIcon}
-                size={13}
-                color={isFiltered ? C.green : C.sub}
-              />
-              <Text
-                numberOfLines={1}
-                style={[
-                  S.headerScopeText,
-                  isFiltered && S.headerScopeTextFiltered,
+        {onboardingComplete ? (
+          <View style={S.headerContextRow}>
+            {people.length === 0 ? (
+              <Pressable
+                onPress={() => setScopeOpen(true)}
+                hitSlop={{ top: 4, bottom: 6, left: 4, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel={tr(
+                  `Aktivt budsjett: ${scopeLabel}`,
+                  `Active budget: ${scopeLabel}`,
+                )}
+                accessibilityHint={tr(
+                  "Bytt budsjett eller administrer personer og avdelinger",
+                  "Switch budget or manage people and departments",
+                )}
+                style={({ pressed }) => [
+                  S.headerScopePill,
+                  isFiltered && S.headerScopePillFiltered,
+                  pressed && S.pressedSoft,
                 ]}
               >
-                {scopeLabel}
-              </Text>
-              <Ionicons
-                name="chevron-down"
-                size={13}
-                color={isFiltered ? C.green : C.muted}
-              />
-            </Pressable>
-          ) : (
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 6,
-                flex: 1,
-              }}
-            >
-              {activeWorkspace.kind === "household" ||
-              (signedIn && households.length > 0) ? (
-                <Pressable
-                  onPress={() => setScopeOpen(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel={tr(
-                    `Husholdning: ${workspaceLabel}`,
-                    `Household: ${workspaceLabel}`,
-                  )}
-                  style={({ pressed }) => [
-                    S.headerScopePill,
-                    activeWorkspace.kind === "household" &&
-                      S.headerScopePillFiltered,
-                    pressed && S.pressedSoft,
+                <Ionicons
+                  name={scopeIcon}
+                  size={13}
+                  color={isFiltered ? C.green : C.sub}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    S.headerScopeText,
+                    isFiltered && S.headerScopeTextFiltered,
                   ]}
                 >
-                  <Ionicons
-                    name={
-                      activeWorkspace.kind === "household"
-                        ? "home-outline"
-                        : "person-outline"
-                    }
-                    size={13}
-                    color={
-                      activeWorkspace.kind === "household" ? C.green : C.sub
-                    }
-                  />
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      S.headerScopeText,
-                      activeWorkspace.kind === "household" &&
-                        S.headerScopeTextFiltered,
-                    ]}
-                  >
-                    {workspaceLabel}
-                  </Text>
-                  <Ionicons
-                    name="chevron-down"
-                    size={12}
-                    color={
-                      activeWorkspace.kind === "household" ? C.green : C.muted
-                    }
-                  />
-                </Pressable>
-              ) : null}
-
-              <ScrollView
-                horizontal
-                style={{ flex: 1 }}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={S.headerPeopleScroll}
+                  {scopeLabel}
+                </Text>
+                <Ionicons
+                  name="chevron-down"
+                  size={13}
+                  color={isFiltered ? C.green : C.muted}
+                />
+              </Pressable>
+            ) : (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  flex: 1,
+                }}
               >
-                <Pressable
-                  onPress={() => onChangePersonFilter("all")}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: personFilter === "all" }}
-                  style={({ pressed }) => [
-                    S.headerQuickChip,
-                    personFilter === "all" && S.headerQuickChipOn,
-                    pressed && S.pressedSubtle,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      S.headerQuickChipText,
-                      personFilter === "all" && S.headerQuickChipTextOn,
+                {activeWorkspace.kind === "household" ||
+                (signedIn && households.length > 0) ? (
+                  <Pressable
+                    onPress={() => setScopeOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr(
+                      `Budsjett: ${workspaceLabel}`,
+                      `Budget: ${workspaceLabel}`,
+                    )}
+                    style={({ pressed }) => [
+                      S.headerScopePill,
+                      activeWorkspace.kind === "household" &&
+                        S.headerScopePillFiltered,
+                      pressed && S.pressedSoft,
                     ]}
                   >
-                    {tr("Felles", "All")}
-                  </Text>
-                </Pressable>
-
-                {people.map((person) => {
-                  const active = personFilter === person.id;
-                  return (
-                    <Pressable
-                      key={person.id}
-                      onPress={() => onChangePersonFilter(person.id)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      style={({ pressed }) => [
-                        S.headerQuickChip,
-                        active && S.headerQuickChipOn,
-                        pressed && S.pressedSubtle,
+                    <Ionicons
+                      name={
+                        activeWorkspace.kind === "household"
+                          ? "layers-outline"
+                          : "person-outline"
+                      }
+                      size={13}
+                      color={
+                        activeWorkspace.kind === "household" ? C.green : C.sub
+                      }
+                    />
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        S.headerScopeText,
+                        activeWorkspace.kind === "household" &&
+                          S.headerScopeTextFiltered,
                       ]}
                     >
-                      <View
-                        style={[
-                          S.headerScopeDot,
-                          { backgroundColor: person.color },
-                          active && S.personDotActive,
-                        ]}
-                      />
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          S.headerQuickChipText,
-                          active && S.headerQuickChipTextOn,
-                        ]}
-                      >
-                        {person.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                      {workspaceLabel}
+                    </Text>
+                    <Ionicons
+                      name="chevron-down"
+                      size={12}
+                      color={
+                        activeWorkspace.kind === "household"
+                          ? C.green
+                          : C.muted
+                      }
+                    />
+                  </Pressable>
+                ) : null}
 
-                {personFilter === "shared" ? (
+                <ScrollView
+                  horizontal
+                  style={{ flex: 1 }}
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={S.headerPeopleScroll}
+                >
                   <Pressable
                     onPress={() => onChangePersonFilter("all")}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: true }}
+                    accessibilityState={{ selected: personFilter === "all" }}
                     style={({ pressed }) => [
                       S.headerQuickChip,
-                      S.headerQuickChipOn,
+                      personFilter === "all" && S.headerQuickChipOn,
                       pressed && S.pressedSubtle,
                     ]}
                   >
                     <Text
                       style={[
                         S.headerQuickChipText,
-                        S.headerQuickChipTextOn,
+                        personFilter === "all" && S.headerQuickChipTextOn,
                       ]}
                     >
-                      {tr("Kun fellesposter", "Shared only")}
+                      {tr("Felles", "All")}
                     </Text>
                   </Pressable>
-                ) : null}
-              </ScrollView>
 
-              {!(
-                activeWorkspace.kind === "household" ||
-                (signedIn && households.length > 0)
-              ) ? (
-                <Pressable
-                  onPress={() => setScopeOpen(true)}
-                  hitSlop={4}
-                  accessibilityRole="button"
-                  accessibilityLabel={tr(
-                    "Administrer husholdning",
-                    "Manage household",
-                  )}
-                  style={({ pressed }) => [
-                    S.headerQuickChip,
-                    { paddingHorizontal: 8 },
-                    pressed && S.pressedSubtle,
-                  ]}
-                >
-                  <Ionicons name="options-outline" size={14} color={C.green} />
-                </Pressable>
-              ) : null}
-            </View>
-          )}
-        </View>
+                  {people.map((person) => {
+                    const active = personFilter === person.id;
+                    const dept = isDepartment(person);
+                    return (
+                      <Pressable
+                        key={person.id}
+                        onPress={() => onChangePersonFilter(person.id)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        style={({ pressed }) => [
+                          S.headerQuickChip,
+                          active && S.headerQuickChipOn,
+                          pressed && S.pressedSubtle,
+                        ]}
+                      >
+                        {dept ? (
+                          <Ionicons
+                            name="briefcase-outline"
+                            size={11}
+                            color={active ? C.white : person.color}
+                          />
+                        ) : (
+                          <View
+                            style={[
+                              S.headerScopeDot,
+                              { backgroundColor: person.color },
+                              active && S.personDotActive,
+                            ]}
+                          />
+                        )}
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            S.headerQuickChipText,
+                            active && S.headerQuickChipTextOn,
+                          ]}
+                        >
+                          {person.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+
+                  {personFilter === "shared" ? (
+                    <Pressable
+                      onPress={() => onChangePersonFilter("all")}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: true }}
+                      style={({ pressed }) => [
+                        S.headerQuickChip,
+                        S.headerQuickChipOn,
+                        pressed && S.pressedSubtle,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          S.headerQuickChipText,
+                          S.headerQuickChipTextOn,
+                        ]}
+                      >
+                        {tr("Kun fellesposter", "Shared only")}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </ScrollView>
+
+                {!(
+                  activeWorkspace.kind === "household" ||
+                  (signedIn && households.length > 0)
+                ) ? (
+                  <Pressable
+                    onPress={() => setScopeOpen(true)}
+                    hitSlop={4}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr(
+                      "Administrer budsjetter",
+                      "Manage budgets",
+                    )}
+                    style={({ pressed }) => [
+                      S.headerQuickChip,
+                      { paddingHorizontal: 8 },
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Ionicons
+                      name="options-outline"
+                      size={14}
+                      color={C.green}
+                    />
+                  </Pressable>
+                ) : null}
+              </View>
+            )}
+          </View>
+        ) : null}
       </View>
 
       <Modal
@@ -433,7 +462,7 @@ export function Header({
             <SheetHandle />
             <View style={S.sortSheetHead}>
               <Text style={S.sortSheetTitle}>
-                {tr("Hvem sitt budsjett?", "Whose budget?")}
+                {tr("Budsjett og visning", "Budget & view")}
               </Text>
               <Pressable
                 onPress={() => setScopeOpen(false)}
@@ -455,7 +484,7 @@ export function Header({
               {signedIn && households.length > 0 ? (
                 <View style={{ marginBottom: 10 }}>
                   <Text style={S.scopeSectionLabel}>
-                    {tr("HUSHOLDNING", "HOUSEHOLD")}
+                    {tr("BUDSJETTER", "BUDGETS")}
                   </Text>
                   <Pressable
                     onPress={() =>
@@ -489,7 +518,7 @@ export function Header({
                             S.sortOptionTextOn,
                         ]}
                       >
-                        {tr("Privat", "Personal")}
+                        {tr("Mitt budsjett", "My budget")}
                       </Text>
                     </View>
                     {activeWorkspace.kind === "personal" ? (
@@ -522,7 +551,7 @@ export function Header({
                       >
                         <View style={S.scopeOptionLeft}>
                           <Ionicons
-                            name="home-outline"
+                            name="layers-outline"
                             size={17}
                             color={active ? C.green : C.sub}
                           />
@@ -559,12 +588,12 @@ export function Header({
                       />
                       <View style={S.flex}>
                         <Text style={[S.sortOptionText, S.sortOptionTextOn]}>
-                          {tr("Mitt budsjett", "My budget")}
+                          {workspaceLabel}
                         </Text>
                         <Text style={S.scopeOptionSub}>
                           {tr(
-                            "Legg til personer under Husholdning for å se hvert enkelt budsjett.",
-                            "Add people under Household to view individual budgets.",
+                            "Legg til personer eller avdelinger under Budsjetter for å filtrere oversikten.",
+                            "Add people or departments under Budgets to filter the overview.",
                           )}
                         </Text>
                       </View>
@@ -575,7 +604,7 @@ export function Header({
               ) : (
                 <View>
                   <Text style={S.scopeSectionLabel}>
-                    {tr("BUDSJETT PER PERSON", "BUDGET PER PERSON")}
+                    {peopleSectionHeading}
                   </Text>
                   <Pressable
                     onPress={() => {
@@ -607,8 +636,8 @@ export function Header({
                         </Text>
                         <Text style={S.scopeOptionSub}>
                           {tr(
-                            "Hele husholdningen samlet",
-                            "Combined household overview",
+                            "Hele budsjettet samlet",
+                            "Entire budget combined",
                           )}
                         </Text>
                       </View>
@@ -620,6 +649,7 @@ export function Header({
 
                   {people.map((person) => {
                     const active = personFilter === person.id;
+                    const dept = isDepartment(person);
                     return (
                       <Pressable
                         key={person.id}
@@ -636,17 +666,25 @@ export function Header({
                         ]}
                       >
                         <View style={S.scopeOptionLeft}>
-                          <View
-                            style={[
-                              S.headerScopeDot,
-                              {
-                                width: 12,
-                                height: 12,
-                                borderRadius: 6,
-                                backgroundColor: person.color,
-                              },
-                            ]}
-                          />
+                          {dept ? (
+                            <Ionicons
+                              name="briefcase-outline"
+                              size={16}
+                              color={person.color}
+                            />
+                          ) : (
+                            <View
+                              style={[
+                                S.headerScopeDot,
+                                {
+                                  width: 12,
+                                  height: 12,
+                                  borderRadius: 6,
+                                  backgroundColor: person.color,
+                                },
+                              ]}
+                            />
+                          )}
                           <View style={S.flex}>
                             <Text
                               style={[
@@ -657,10 +695,15 @@ export function Header({
                               {person.name}
                             </Text>
                             <Text style={S.scopeOptionSub}>
-                              {tr(
-                                "Egne poster + alle felles poster",
-                                "Own items + all shared items",
-                              )}
+                              {dept
+                                ? tr(
+                                    "Poster for avdelingen + felles",
+                                    "Department items + shared",
+                                  )
+                                : tr(
+                                    "Egne poster + alle felles poster",
+                                    "Own items + all shared items",
+                                  )}
                             </Text>
                           </View>
                         </View>
@@ -690,7 +733,7 @@ export function Header({
                   >
                     <View style={S.scopeOptionLeft}>
                       <Ionicons
-                        name="home-outline"
+                        name="layers-outline"
                         size={17}
                         color={personFilter === "shared" ? C.green : C.sub}
                       />
@@ -734,9 +777,9 @@ export function Header({
                 pressed && S.pressedSoft,
               ]}
             >
-              <Ionicons name="people-outline" size={16} color={C.green} />
+              <Ionicons name="layers-outline" size={16} color={C.green} />
               <Text style={S.sheetSecondaryActionText}>
-                {tr("Administrer husholdning", "Manage household")}
+                {tr("Administrer budsjetter", "Manage budgets")}
               </Text>
             </Pressable>
           </View>

@@ -1,9 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  addPersonWithAutoSelf,
   countItemsForPerson,
   equalSplits,
   formatSplitsSummary,
+  isDepartment,
   normalizeSplits,
   removePersonFromData,
 } from "../src/domain/peopleEngine";
@@ -168,5 +170,52 @@ describe("peopleEngine", () => {
     assert.deepEqual(after.subscriptions[0].splits, [
       { personId: "p2", share: 100 },
     ]);
+  });
+
+  it("auto-creates self entry when adding the first person, but not for departments or duplicates", () => {
+    const firstPerson = {
+      id: "p-sara",
+      name: "Sara",
+      color: "#0C624E",
+      kind: "person" as const,
+    };
+    const res = addPersonWithAutoSelf([], firstPerson, "Henrik", "p-self");
+    assert.equal(res.people.length, 2);
+    assert.equal(res.selfCreated?.id, "p-self");
+    assert.equal(res.selfCreated?.name, "Henrik");
+    assert.notEqual(res.selfCreated?.color, firstPerson.color);
+    assert.equal(res.people[0].name, "Henrik");
+    assert.equal(res.people[1].name, "Sara");
+
+    // Duplicate self name should not create two entries
+    const sameName = addPersonWithAutoSelf(
+      [],
+      { id: "p1", name: "Meg", color: "#0C624E", kind: "person" },
+      "Meg",
+      "p-self",
+    );
+    assert.equal(sameName.people.length, 1);
+    assert.equal(sameName.selfCreated, null);
+
+    // First department should NOT auto-create self
+    const firstDept = addPersonWithAutoSelf(
+      [],
+      { id: "d1", name: "Drift", color: "#2E5E8C", kind: "department" },
+      "Henrik",
+      "p-self",
+    );
+    assert.equal(firstDept.people.length, 1);
+    assert.equal(firstDept.selfCreated, null);
+    assert.equal(isDepartment(firstDept.people[0]), true);
+
+    // Subsequent person should NOT create another self
+    const second = addPersonWithAutoSelf(
+      res.people,
+      { id: "p-emma", name: "Emma", color: "#A8453C", kind: "person" },
+      "Henrik",
+      "p-self-2",
+    );
+    assert.equal(second.people.length, 3);
+    assert.equal(second.selfCreated, null);
   });
 });

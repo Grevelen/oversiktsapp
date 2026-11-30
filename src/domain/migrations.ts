@@ -51,7 +51,7 @@ export function parseStoredWorkspace(raw: string | null): ActiveWorkspace {
         name:
           typeof parsed.name === "string" && parsed.name.trim()
             ? parsed.name.trim()
-            : "Husholdning",
+            : "Budsjett",
       };
     }
   } catch {}
@@ -108,6 +108,12 @@ export function migrateAppData(input: unknown): AppData {
       ...p,
       name: p.name.trim(),
       color: p.color || PERSON_COLORS[index % PERSON_COLORS.length],
+      kind:
+        p.kind === "department"
+          ? ("department" as const)
+          : p.kind === "person"
+            ? ("person" as const)
+            : undefined,
     }))
     .filter((p) => p.name.length > 0);
   const validPersonIds = new Set(people.map((p) => p.id));

@@ -142,4 +142,19 @@ describe("migrations", () => {
       "household:hh-123",
     );
   });
+
+  it("preserves person and department kinds during migration", () => {
+    const migrated = migrateAppData({
+      people: [
+        { id: "p1", name: "  Sara ", color: "#0C624E", kind: "person" },
+        { id: "d1", name: "Drift", color: "#2E5E8C", kind: "department" },
+        { id: "p2", name: "Legacy", color: "#A8453C" },
+      ],
+    });
+    assert.equal(migrated.people.length, 3);
+    assert.equal(migrated.people[0].name, "Sara");
+    assert.equal(migrated.people[0].kind, "person");
+    assert.equal(migrated.people[1].kind, "department");
+    assert.equal(migrated.people[2].kind, undefined);
+  });
 });
