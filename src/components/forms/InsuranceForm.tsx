@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   Keyboard,
   Pressable,
@@ -29,6 +29,8 @@ import { InfoSectionHeader } from "../InfoTip";
 import { AmountHeroField } from "./AmountHeroField";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
 import { FormDateField } from "./FormDateField";
+
+const TOP_INSURANCE_COUNT = 6;
 
 export function InsuranceForm({
   fields,
@@ -73,8 +75,26 @@ export function InsuranceForm({
   const nameInputRef = useRef<TextInputInstance>(null);
   const providerInputRef = useRef<TextInputInstance>(null);
   const amountInputRef = useRef<TextInputInstance>(null);
+  const [showAllTypes, setShowAllTypes] = useState(false);
+  const [providerOpen, setProviderOpen] = useState(false);
 
   const insuranceTypes = getInsuranceTypes(customCategories);
+  const customCount = customCategories?.insurance?.length || 0;
+  const visibleLimit = TOP_INSURANCE_COUNT + customCount;
+  const placeholderType = insuranceTypes.find((t) => isPlaceholderCategory(t));
+  const nonPlaceholderTypes = insuranceTypes.filter(
+    (t) => !isPlaceholderCategory(t),
+  );
+  const hasMoreTypes = nonPlaceholderTypes.length > visibleLimit;
+  const displayedTypes =
+    showAllTypes || !hasMoreTypes
+      ? insuranceTypes
+      : [
+          ...nonPlaceholderTypes.slice(0, visibleLimit),
+          ...(placeholderType ? [placeholderType] : []),
+        ];
+  const hiddenTypeCount = Math.max(0, nonPlaceholderTypes.length - visibleLimit);
+
   const suggestionGroups: [string, string[]][] = [
     ["Forsikringer", insuranceTypes],
   ];
@@ -111,62 +131,141 @@ export function InsuranceForm({
       <Text style={S.formLabel}>
         {tr("Type forsikring", "Insurance type")}
       </Text>
-      <View style={S.categoryGrid}>
-        {insuranceTypes.map((t) => {
-          const isPlaceholder = isPlaceholderCategory(t);
-          const isMatched = !isPlaceholder && exactMatch?.label === t;
-          const isOtherSelected =
-            isPlaceholder &&
-            customInsuranceSelected &&
-            inputState.status !== "matched";
-          const isSelected = isMatched || isOtherSelected;
+      {exactMatch ? (
+        <View style={S.categorySelectedRow}>
+          <Pressable
+            onPress={() => {
+              setCustomInsuranceSelected(false);
+              setField("name", "");
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: true }}
+            accessibilityHint={tr(
+              "Trykk for å bytte forsikringstype",
+              "Tap to change insurance type",
+            )}
+            style={({ pressed }) => [
+              S.categoryChoice,
+              S.categoryChoiceOn,
+              pressed && S.pressedSoft,
+            ]}
+          >
+            <View style={[S.categoryIcon, S.categoryIconOn]}>
+              <Ionicons
+                name={insIcon(exactMatch.label)}
+                size={17}
+                color={C.white}
+              />
+            </View>
+            <Text style={[S.categoryChoiceText, S.categoryChoiceTextOn]}>
+              {trCat(exactMatch.label)}
+            </Text>
+            <Ionicons name="checkmark" size={16} color={C.white} />
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setCustomInsuranceSelected(false);
+              setField("name", "");
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              S.categoryBackBottom,
+              { marginTop: 0, marginBottom: 0 },
+              pressed && S.pressedSubtle,
+            ]}
+          >
+            <Text style={S.categoryBackText}>
+              {tr("Bytt type", "Change")}
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <>
+          <View style={S.categoryGrid}>
+            {displayedTypes.map((t) => {
+              const isPlaceholder = isPlaceholderCategory(t);
+              const isOtherSelected =
+                isPlaceholder &&
+                customInsuranceSelected &&
+                inputState.status !== "matched";
 
-          return (
+              return (
+                <Pressable
+                  key={t}
+                  onPress={() => {
+                    setCustomInsuranceSelected(isPlaceholder);
+                    setField("name", isPlaceholder ? "" : trCat(t));
+                    if (isPlaceholder) {
+                      nameInputRef.current?.focus();
+                    } else {
+                      Keyboard.dismiss();
+                    }
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isOtherSelected }}
+                  style={({ pressed }) => [
+                    S.categoryChoice,
+                    isOtherSelected && S.categoryChoiceOn,
+                    pressed && S.pressedSubtle,
+                  ]}
+                >
+                  <View
+                    style={[
+                      S.categoryIcon,
+                      isOtherSelected && S.categoryIconOn,
+                    ]}
+                  >
+                    <Ionicons
+                      name={
+                        isPlaceholder
+                          ? "ellipsis-horizontal-outline"
+                          : insIcon(t)
+                      }
+                      size={17}
+                      color={isOtherSelected ? C.white : C.green}
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      S.categoryChoiceText,
+                      isOtherSelected && S.categoryChoiceTextOn,
+                    ]}
+                  >
+                    {trCat(t)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {hasMoreTypes ? (
             <Pressable
-              key={t}
-              onPress={() => {
-                setCustomInsuranceSelected(isPlaceholder);
-                setField("name", isPlaceholder ? "" : trCat(t));
-                if (isPlaceholder) {
-                  nameInputRef.current?.focus();
-                } else {
-                  Keyboard.dismiss();
-                }
-              }}
+              onPress={() => setShowAllTypes((v) => !v)}
               accessibilityRole="button"
-              accessibilityState={{ selected: isSelected }}
+              accessibilityState={{ expanded: showAllTypes }}
               style={({ pressed }) => [
-                S.categoryChoice,
-                isSelected && S.categoryChoiceOn,
+                S.categoryBackBottom,
+                { marginTop: 8, marginBottom: 6 },
                 pressed && S.pressedSubtle,
               ]}
             >
-              <View style={[S.categoryIcon, isSelected && S.categoryIconOn]}>
-                <Ionicons
-                  name={
-                    isPlaceholder
-                      ? "ellipsis-horizontal-outline"
-                      : insIcon(t)
-                  }
-                  size={17}
-                  color={isSelected ? C.white : C.green}
-                />
-              </View>
-              <Text
-                style={[
-                  S.categoryChoiceText,
-                  isSelected && S.categoryChoiceTextOn,
-                ]}
-              >
-                {trCat(t)}
+              <Ionicons
+                name={showAllTypes ? "chevron-up" : "chevron-down"}
+                size={15}
+                color={C.green}
+              />
+              <Text style={S.categoryBackText}>
+                {showAllTypes
+                  ? tr("Vis færre typer", "Show fewer types")
+                  : tr(
+                      `Vis alle typer (+${hiddenTypeCount})`,
+                      `Show all types (+${hiddenTypeCount})`,
+                    )}
               </Text>
-              {isMatched ? (
-                <Ionicons name="checkmark" size={16} color={C.white} />
-              ) : null}
             </Pressable>
-          );
-        })}
-      </View>
+          ) : null}
+        </>
+      )}
 
       <TextInput
         ref={nameInputRef}
@@ -224,56 +323,98 @@ export function InsuranceForm({
       <Text style={S.formLabel}>
         {tr("Forsikringsselskap", "Insurance provider")}
       </Text>
-      <View style={S.suggestionWrap}>
-        {INSURANCE_PROVIDERS.map((t) => {
-          const isOther = t === "Annet selskap";
-          const selected = !isOther && fields.provider === t;
-          return (
-            <Pressable
-              key={t}
-              onPress={() => {
-                setField("provider", isOther ? "" : t);
-                if (isOther) {
-                  providerInputRef.current?.focus();
-                } else if (!fields.monthly) {
-                  amountInputRef.current?.focus();
-                } else {
-                  Keyboard.dismiss();
-                }
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-              style={({ pressed }) => [
-                S.suggestionChip,
-                selected && S.suggestionChipOn,
-                pressed && S.pressedSubtle,
-              ]}
-            >
-              <Text
-                style={[S.suggestionText, selected && S.suggestionTextOn]}
-              >
-                {isOther ? tr("Annet selskap", "Other provider") : t}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <TextInput
-        ref={providerInputRef}
-        value={fields.provider || ""}
-        onChangeText={(v) => setField("provider", v)}
-        onFocus={onInputFocus}
-        returnKeyType={fields.monthly ? "done" : "next"}
-        onSubmitEditing={() => {
-          if (!fields.monthly) amountInputRef.current?.focus();
+      <Pressable
+        onPress={() => {
+          Keyboard.dismiss();
+          setProviderOpen((v) => !v);
         }}
-        placeholder={tr(
-          "Velg over eller skriv inn her",
-          "Choose above or type here",
-        )}
-        style={S.input}
-      />
+        accessibilityRole="button"
+        accessibilityState={{ expanded: providerOpen }}
+        style={({ pressed }) => [
+          S.extraToggle,
+          { marginTop: 0, marginBottom: providerOpen ? 10 : 8 },
+          pressed && S.pressedSubtle,
+        ]}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+          <View style={S.categoryIcon}>
+            <Ionicons name="business-outline" size={16} color={C.green} />
+          </View>
+          <Text
+            numberOfLines={1}
+            style={[
+              S.extraToggleText,
+              {
+                color: fields.provider ? C.ink : C.sub,
+                fontWeight: fields.provider ? "700" : "500",
+              },
+            ]}
+          >
+            {fields.provider ||
+              tr("Velg selskap (valgfritt)", "Choose provider (optional)")}
+          </Text>
+        </View>
+        <Ionicons
+          name={providerOpen ? "chevron-up" : "chevron-down"}
+          size={17}
+          color={C.green}
+        />
+      </Pressable>
+
+      {providerOpen ? (
+        <View style={[S.personInfoCard, { marginTop: 0, marginBottom: 10 }]}>
+          <View style={S.suggestionWrap}>
+            {INSURANCE_PROVIDERS.map((t) => {
+              const isOther = t === "Annet selskap";
+              const selected = !isOther && fields.provider === t;
+              return (
+                <Pressable
+                  key={t}
+                  onPress={() => {
+                    setField("provider", isOther ? "" : t);
+                    if (isOther) {
+                      setTimeout(() => providerInputRef.current?.focus(), 60);
+                    } else {
+                      setProviderOpen(false);
+                      if (!fields.monthly) {
+                        amountInputRef.current?.focus();
+                      } else {
+                        Keyboard.dismiss();
+                      }
+                    }
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  style={({ pressed }) => [
+                    S.suggestionChip,
+                    selected && S.suggestionChipOn,
+                    pressed && S.pressedSubtle,
+                  ]}
+                >
+                  <Text
+                    style={[S.suggestionText, selected && S.suggestionTextOn]}
+                  >
+                    {isOther ? tr("Annet selskap", "Other provider") : t}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <TextInput
+            ref={providerInputRef}
+            value={fields.provider || ""}
+            onChangeText={(v) => setField("provider", v)}
+            onFocus={onInputFocus}
+            returnKeyType="done"
+            onSubmitEditing={() => setProviderOpen(false)}
+            placeholder={tr(
+              "Eller skriv inn eget selskap",
+              "Or type another provider",
+            )}
+            style={[S.input, { marginTop: 6, marginBottom: 0 }]}
+          />
+        </View>
+      ) : null}
 
       {personPicker}
 

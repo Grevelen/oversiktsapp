@@ -142,8 +142,7 @@ export function TextSuggestions({
           : tr("Forslag", "Suggestions")}
       </Text>
       <View style={S.liveSuggestionsRow}>
-        {matches.map((suggestion, index) => {
-          const isTop = index === 0;
+        {matches.map((suggestion) => {
           const baseLabel = trCat(suggestion.label);
           const isDuplicate =
             (labelCounts.get(baseLabel.toLowerCase()) || 0) > 1;
@@ -162,27 +161,15 @@ export function TextSuggestions({
               )}
               style={({ pressed }) => [
                 S.liveSuggestionChip,
-                isTop && S.liveSuggestionChipTop,
                 pressed && S.pressedSoft,
               ]}
             >
               <Ionicons
-                name={
-                  isTop
-                    ? "checkmark-circle-outline"
-                    : "return-down-forward-outline"
-                }
-                size={isTop ? 16 : 14}
+                name="return-down-forward-outline"
+                size={14}
                 color={C.green}
               />
-              <Text
-                style={[
-                  S.liveSuggestionText,
-                  isTop && S.liveSuggestionTextTop,
-                ]}
-              >
-                {displayLabel}
-              </Text>
+              <Text style={S.liveSuggestionText}>{displayLabel}</Text>
             </Pressable>
           );
         })}
