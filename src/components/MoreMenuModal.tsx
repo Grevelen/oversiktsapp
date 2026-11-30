@@ -17,6 +17,7 @@ import {
   type TextInputInstance,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as AppleAuthentication from "expo-apple-authentication";
 import Constants from "expo-constants";
 import { Ionicons } from "@expo/vector-icons";
 import type { Session } from "@supabase/supabase-js";
@@ -359,7 +360,7 @@ export function MoreMenuModal({
             setAuthError("");
             setAuthNotice("");
             try {
-              await deleteCurrentAccount();
+              await deleteCurrentAccount(session);
               await onAccountDeleted();
               close();
             } catch (error) {
@@ -1561,28 +1562,27 @@ export function MoreMenuModal({
                 ) : (
                   <>
                     {Platform.OS === "ios" ? (
-                      <Pressable
-                        onPress={startAppleLogin}
-                        disabled={authBusy}
-                        accessibilityRole="button"
-                        accessibilityLabel={tr(
-                          "Fortsett med Apple",
-                          "Continue with Apple",
-                        )}
-                        style={({ pressed }) => [
-                          S.authAppleButton,
-                          authBusy &&
-                            authMethodBusy !== "apple" && { opacity: 0.6 },
-                          pressed && S.pressedSoft,
-                        ]}
-                      >
-                        <Ionicons name="logo-apple" size={21} color={C.white} />
-                        <Text style={S.authAppleButtonText}>
-                          {authMethodBusy === "apple"
-                            ? tr("Åpner Apple …", "Opening Apple …")
-                            : tr("Fortsett med Apple", "Continue with Apple")}
-                        </Text>
-                      </Pressable>
+                      <AppleAuthentication.AppleAuthenticationButton
+                        buttonType={
+                          AppleAuthentication.AppleAuthenticationButtonType
+                            .CONTINUE
+                        }
+                        buttonStyle={
+                          AppleAuthentication.AppleAuthenticationButtonStyle
+                            .BLACK
+                        }
+                        cornerRadius={14}
+                        style={{
+                          width: "100%",
+                          height: 48,
+                          marginTop: 12,
+                          opacity:
+                            authBusy && authMethodBusy !== "apple" ? 0.6 : 1,
+                        }}
+                        onPress={() => {
+                          if (!authBusy) void startAppleLogin();
+                        }}
+                      />
                     ) : null}
 
                     <Pressable
@@ -2357,8 +2357,8 @@ export function MoreMenuModal({
                                         onPress={() =>
                                           void Share.share({
                                             message: tr(
-                                              `Bli med i husholdningen «${household.name}» i Overs. Invitasjonskode: ${inviteCode.slice(0, 4)} ${inviteCode.slice(4)}`,
-                                              `Join our household “${household.name}” in Overs. Invite code: ${inviteCode.slice(0, 4)} ${inviteCode.slice(4)}`,
+                                              `Bli med i husholdningen «${household.name}» i Overs.\nInvitasjonskode: ${inviteCode.slice(0, 4)} ${inviteCode.slice(4)}\nLast ned Overs: https://apps.apple.com/no/app/id6829312788`,
+                                              `Join our household “${household.name}” in Overs.\nInvite code: ${inviteCode.slice(0, 4)} ${inviteCode.slice(4)}\nDownload Overs: https://apps.apple.com/no/app/id6829312788`,
                                             ),
                                           })
                                         }
@@ -2762,6 +2762,38 @@ export function MoreMenuModal({
                     )}
                   </Text>
                 </View>
+                <Pressable
+                  onPress={() =>
+                    void Linking.openURL(
+                      `mailto:hei@oversfinance.no?subject=${encodeURIComponent(
+                        tr(
+                          `Tilbakemelding Overs ${appVersion}`,
+                          `Feedback Overs ${appVersion}`,
+                        ),
+                      )}`,
+                    )
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={tr(
+                    "Send tilbakemelding eller forslag",
+                    "Send feedback or suggestions",
+                  )}
+                  style={({ pressed }) => [
+                    S.aboutPrivacyNote,
+                    pressed && S.pressedSubtle,
+                  ]}
+                >
+                  <Ionicons name="mail-outline" size={19} color={C.green} />
+                  <View style={S.flex}>
+                    <Text style={S.aboutPrivacyNoteText}>
+                      {tr(
+                        "Send tilbakemelding eller forslag",
+                        "Send feedback or suggestions",
+                      )}
+                    </Text>
+                  </View>
+                  <Ionicons name="open-outline" size={17} color={C.green} />
+                </Pressable>
                 <View style={S.aboutSection}>
                   <Text style={S.aboutTitle}>
                     {tr("Appversjon", "App version")}

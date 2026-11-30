@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Platform,
@@ -43,6 +43,10 @@ import {
 import { I18nProvider } from "../src/i18n";
 import { translateCategory } from "../src/i18n/translations";
 import { getSession, onAuthStateChange } from "../src/services/authService";
+import {
+  maybeRequestStoreReview,
+  recordActiveAppDay,
+} from "../src/services/storeReview";
 import { useAppStorage } from "../src/hooks/useAppStorage";
 import { useCloudSync } from "../src/hooks/useCloudSync";
 import { C } from "../src/theme/colors";
@@ -75,6 +79,7 @@ export default function App() {
   );
   const [form, setForm] = useState<FormKind>(null);
   const [formSessionId, setFormSessionId] = useState(0);
+  const savedInFormRef = useRef(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [duplicateDraft, setDuplicateDraft] = useState<BudgetItem | null>(null);
   const [undo, setUndo] = useState<{
@@ -140,6 +145,21 @@ export default function App() {
     setUndo(null);
     setNotice(null);
   }, [activeWorkspaceKey]);
+
+  // Track active days for gentle App Store review eligibility (never prompts before 2+ days & 5+ items).
+  useEffect(() => {
+    void recordActiveAppDay();
+  }, []);
+
+  // Gently prompt for an App Store review after a form closes following a save.
+  useEffect(() => {
+    if (form !== null || !savedInFormRef.current) return;
+    savedInFormRef.current = false;
+    const timer = setTimeout(() => {
+      void maybeRequestStoreReview(data);
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [form, data]);
 
   // Reset activePersonFilter if no people exist or the selected person is deleted / missing after workspace switch.
   useEffect(() => {
@@ -446,6 +466,7 @@ export default function App() {
     });
 
   const notifyIfHiddenByFilter = (splits: BudgetItem["splits"]) => {
+    savedInFormRef.current = true;
     if (activePersonFilter === "all") return;
     const share = getBudgetShareForPerson(
       splits,

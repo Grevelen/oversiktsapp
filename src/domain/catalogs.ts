@@ -2,7 +2,7 @@ import type { Goal, GoalCategory, Icon, SortMode, Tab } from "./types";
 
 export const TABS: { name: Tab; icon: Icon }[] = [
   { name: "Oversikt", icon: "home-outline" },
-  { name: "Budsjett", icon: "wallet-outline" },
+  { name: "Budsjett", icon: "document-text-outline" },
   { name: "Forsikringer", icon: "shield-checkmark-outline" },
   { name: "Abonnement", icon: "repeat-outline" },
   { name: "Sparing", icon: "flag-outline" },

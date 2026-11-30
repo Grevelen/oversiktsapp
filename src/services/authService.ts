@@ -460,8 +460,93 @@ export async function signOut(): Promise<void> {
   if (error) throw error;
 }
 
-export async function deleteCurrentAccount(): Promise<void> {
+function isAppleSignedInSession(session: Session | null): boolean {
+  if (!session) return false;
+  if (session.user.app_metadata?.provider === "apple") return true;
+  if (
+    Array.isArray(session.user.identities) &&
+    session.user.identities.some((identity) => identity.provider === "apple")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export async function deleteCurrentAccount(
+  session?: Session | null,
+): Promise<void> {
+  const activeSession = session ?? (await getSession());
+
+  // Apple App Review Guideline 5.1.1(v) / TN3194: revoke Sign in with Apple tokens before account deletion.
+  if (Platform.OS === "ios" && isAppleSignedInSession(activeSession)) {
+    let authorizationCode: string | null = null;
+    try {
+      const credential = await AppleAuthentication.signInAsync({
+        requestedScopes: [],
+      });
+      authorizationCode = credential.authorizationCode;
+    } catch (error: unknown) {
+      const code =
+        typeof error === "object" && error && "code" in error
+          ? String((error as { code?: unknown }).code)
+          : "";
+      if (code === "ERR_REQUEST_CANCELED") {
+        throw new Error(
+          trAuth(
+            "Kontosletting ble avbrutt.",
+            "Account deletion was cancelled.",
+          ),
+        );
+      }
+      throw new Error(
+        trAuth(
+          "Kunne ikke bekrefte med Apple før sletting. Prøv igjen.",
+          "Could not verify with Apple before deleting your account. Please try again.",
+        ),
+      );
+    }
+
+    if (authorizationCode) {
+      const { error: revokeError } = await supabase.functions.invoke(
+        "revoke-apple-token",
+        {
+          body: { authorizationCode },
+        },
+      );
+      if (revokeError) {
+        const raw = revokeError.message || "";
+        // Allow deletion to proceed cleanly in dev/TestFlight only if the function is not deployed yet (404).
+        const isNotDeployed =
+          raw.includes("404") ||
+          raw.toLowerCase().includes("not found") ||
+          raw.toLowerCase().includes("not configured");
+        if (!isNotDeployed) {
+          throw new Error(
+            trAuth(
+              "Kunne ikke koble fra Apple-innloggingen akkurat nå. Prøv igjen.",
+              "Could not revoke Sign in with Apple right now. Please try again.",
+            ),
+          );
+        }
+      }
+    }
+  }
+
   const { error } = await supabase.rpc("delete_current_account");
-  if (error) throw error;
+  if (error) {
+    if (
+      error.message
+        ?.toLowerCase()
+        .includes("transfer or remove group members before deleting account")
+    ) {
+      throw new Error(
+        trAuth(
+          "Du eier en husholdning med andre medlemmer. Fjern medlemmene eller slett husholdningen under Husholdning før du sletter kontoen.",
+          "You own a household with other members. Remove the members or delete the household under Household before deleting your account.",
+        ),
+      );
+    }
+    throw error;
+  }
   await supabase.auth.signOut({ scope: "local" });
 }

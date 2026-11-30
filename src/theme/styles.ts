@@ -2320,22 +2320,6 @@ export const S = StyleSheet.create({
     color: C.dark,
     lineHeight: 17,
   },
-  authAppleButton: {
-    minHeight: 48,
-    borderRadius: 14,
-    backgroundColor: C.appleBlack,
-    alignItems: "center",
-    justifyContent: "center",
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 12,
-    paddingHorizontal: 18,
-  },
-  authAppleButtonText: {
-    color: C.white,
-    fontSize: 15,
-    fontWeight: "800",
-  },
   authGoogleButton: {
     minHeight: 48,
     borderRadius: 14,

@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import type { Icon, Tab } from "../domain/types";
 import { TABS } from "../domain/catalogs";
 import { useI18n } from "../i18n";
@@ -8,7 +8,7 @@ import { S } from "../theme/styles";
 
 const ACTIVE_TAB_ICONS: Record<Tab, Icon> = {
   Oversikt: "home",
-  Budsjett: "wallet",
+  Budsjett: "document-text",
   Forsikringer: "shield-checkmark",
   Abonnement: "repeat",
   Sparing: "flag",
@@ -41,11 +41,19 @@ export function NavBar({
               pressed && S.pressedSubtle,
             ]}
           >
-            <Ionicons
-              name={isActive ? ACTIVE_TAB_ICONS[item.name] : item.icon}
-              size={21}
-              color={isActive ? C.green : C.muted}
-            />
+            {item.name === "Budsjett" ? (
+              <MaterialCommunityIcons
+                name={isActive ? "file-table" : "file-table-outline"}
+                size={22}
+                color={isActive ? C.green : C.muted}
+              />
+            ) : (
+              <Ionicons
+                name={isActive ? ACTIVE_TAB_ICONS[item.name] : item.icon}
+                size={21}
+                color={isActive ? C.green : C.muted}
+              />
+            )}
             <Text
               numberOfLines={1}
               adjustsFontSizeToFit
