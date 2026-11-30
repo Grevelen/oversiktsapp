@@ -155,9 +155,6 @@ export function IncomeForm({
                 onPress={() => {
                   autoOpenedRef.current = false;
                   setIncomeGroup(group);
-                  if (group === "Annet") {
-                    setTimeout(() => categoryInputRef.current?.focus(), 60);
-                  }
                 }}
                 accessibilityRole="button"
                 style={({ pressed }) => [

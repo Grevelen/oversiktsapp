@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import {
+  Keyboard,
   Pressable,
   Text,
   TextInput,
@@ -9,7 +10,11 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { GoalCategory } from "../../domain/types";
-import { GOAL_CATEGORIES, goalIcon } from "../../domain/catalogs";
+import {
+  GOAL_CATEGORIES,
+  GOAL_SUGGESTIONS,
+  goalIcon,
+} from "../../domain/catalogs";
 import { goalUsesTargetDate } from "../../domain/budgetEngine";
 import { groupDigits } from "../../domain/formatters";
 import { useI18n } from "../../i18n";
@@ -41,8 +46,10 @@ export function GoalForm({
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
   personPicker?: ReactNode;
 }) {
-  const { tr, trGoalCat } = useI18n();
+  const { tr, trCat, trGoalCat } = useI18n();
   const monthlyInputRef = useRef<TextInputInstance>(null);
+  const suggestions = GOAL_SUGGESTIONS[category] || [];
+  const currentNameLower = (fields.name || "").trim().toLowerCase();
 
   return (
     <>
@@ -99,6 +106,50 @@ export function GoalForm({
         })}
       </View>
 
+      {suggestions.length > 0 ? (
+        <View style={[S.expenseOptionList, { marginTop: 10, marginBottom: 8 }]}>
+          {suggestions.map((item) => {
+            const displayLabel = trCat(item);
+            const selected =
+              currentNameLower.length > 0 &&
+              (currentNameLower === displayLabel.toLowerCase() ||
+                currentNameLower === item.toLowerCase());
+            return (
+              <Pressable
+                key={item}
+                onPress={() => {
+                  setField("name", displayLabel);
+                  if (!fields.monthly) {
+                    monthlyInputRef.current?.focus();
+                  } else {
+                    Keyboard.dismiss();
+                  }
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                style={({ pressed }) => [
+                  S.expenseOption,
+                  selected && S.expenseOptionOn,
+                  pressed && S.pressedSubtle,
+                ]}
+              >
+                <Text
+                  style={[
+                    S.expenseOptionText,
+                    selected && S.expenseOptionTextOn,
+                  ]}
+                >
+                  {displayLabel}
+                </Text>
+                {selected ? (
+                  <Ionicons name="checkmark" size={14} color={C.white} />
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+
       <TextInput
         value={fields.name || ""}
         onChangeText={(v) => setField("name", v)}
@@ -110,25 +161,30 @@ export function GoalForm({
         placeholder={
           category === "Buffer"
             ? tr("Navn (f.eks. Bufferkonto)", "Name (e.g. Emergency fund)")
-            : category === "Fond"
+            : category === "Sparekonto"
               ? tr(
-                  "Navn (f.eks. Globalt indeksfond)",
-                  "Name (e.g. Global index fund)",
+                  "Navn (f.eks. Høyrentekonto eller BSU)",
+                  "Name (e.g. High-yield account or BSU)",
                 )
-              : category === "Aksjer"
+              : category === "Fond"
                 ? tr(
-                    "Navn (f.eks. Aksjesparekonto)",
-                    "Name (e.g. Stock portfolio)",
+                    "Navn (f.eks. Globalt indeksfond)",
+                    "Name (e.g. Global index fund)",
                   )
-                : category === "Pensjon"
+                : category === "Aksjer"
                   ? tr(
-                      "Navn (f.eks. Egen pensjonskonto)",
-                      "Name (e.g. Retirement account)",
+                      "Navn (f.eks. Enkeltaksjer eller ETF)",
+                      "Name (e.g. Individual stocks or ETF)",
                     )
-                  : tr(
-                      "Navn på sparemål (f.eks. Ferietur)",
-                      "Goal name (e.g. Vacation)",
-                    )
+                  : category === "Pensjon"
+                    ? tr(
+                        "Navn (f.eks. IPS eller privat pensjon)",
+                        "Name (e.g. IPS or private pension)",
+                      )
+                    : tr(
+                        "Navn på sparemål (f.eks. Egenkapital bolig)",
+                        "Goal name (e.g. Home down payment)",
+                      )
         }
         style={S.input}
       />

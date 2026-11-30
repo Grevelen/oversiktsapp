@@ -103,13 +103,13 @@ describe("migrations", () => {
     const data = migrateAppData({
       dataVersion: 6,
       customCategories: {
-        income: ["  Feriepenger ", "feriepenger", "Barnetrygd", ""],
+        income: ["  Styrehonorar ", "styrehonorar", "Barnetrygd", ""],
         expense: ["Kaffe"],
       },
     });
     assert.equal(data.dataVersion, DATA_VERSION);
     assert.deepEqual(data.customCategories, {
-      income: ["Feriepenger"],
+      income: ["Styrehonorar"],
       expense: ["Kaffe"],
       insurance: [],
       subscription: [],

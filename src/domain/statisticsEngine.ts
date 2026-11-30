@@ -96,6 +96,8 @@ const CATEGORY_COLORS: Record<string, string> = {
   Abonnement: "#2B7A78",
   Barn: "#B35C2E",
   Gjeld: "#A8453C",
+  "Helse og personlig": "#4E6B4C",
+  "Fritid og reise": "#3B6E8C",
   "Helse og fritid": "#4E6B4C",
   Annet: "#66716C",
   Egne: "#5A6B8C",

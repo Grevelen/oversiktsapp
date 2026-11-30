@@ -238,7 +238,9 @@ export function calculateBudget(
 export const goalUsesTarget = (_category: GoalCategory): boolean => true;
 
 export const goalUsesTargetDate = (category: GoalCategory): boolean =>
-  category === "Sparemål" || category === "Buffer";
+  category === "Sparemål" ||
+  category === "Buffer" ||
+  category === "Sparekonto";
 
 export type GoalMetrics = {
   usesTarget: boolean;

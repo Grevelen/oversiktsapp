@@ -13,6 +13,7 @@ export type Tab =
 export type GoalCategory =
   | "Sparemål"
   | "Buffer"
+  | "Sparekonto"
   | "Fond"
   | "Aksjer"
   | "Pensjon";

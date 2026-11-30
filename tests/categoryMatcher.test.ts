@@ -17,9 +17,16 @@ describe("categoryMatcher", () => {
     const inc = matchCategoryInput("income", "  barnetrygd ");
     assert.equal(inc.status, "matched");
     if (inc.status === "matched") {
-      assert.equal(inc.match.group, "Trygd");
+      assert.equal(inc.match.group, "Familie og studier");
       assert.equal(inc.match.label, "Barnetrygd");
       assert.equal(inc.match.isCustom, false);
+    }
+
+    const aap = matchCategoryInput("income", "AAP / arbeidsavklaring");
+    assert.equal(aap.status, "matched");
+    if (aap.status === "matched") {
+      assert.equal(aap.match.group, "Trygd og pensjon");
+      assert.equal(aap.match.label, "AAP / arbeidsavklaring");
     }
 
     const exp = matchCategoryInput("expense", "boliglan");
@@ -32,7 +39,7 @@ describe("categoryMatcher", () => {
     const sub = matchCategoryInput("subscription", "SPOTIFY");
     assert.equal(sub.status, "matched");
     if (sub.status === "matched") {
-      assert.equal(sub.match.group, "Musikk");
+      assert.equal(sub.match.group, "Lyd og musikk");
       assert.equal(sub.match.label, "Spotify");
     }
 
@@ -76,7 +83,7 @@ describe("categoryMatcher", () => {
     assert.equal(expSub.status, "matched");
     if (expSub.status === "matched") {
       assert.equal(expSub.match.group, "Abonnement");
-      assert.equal(expSub.match.subGroup, "Musikk");
+      assert.equal(expSub.match.subGroup, "Lyd og musikk");
       assert.equal(expSub.match.label, "Spotify");
     }
   });
@@ -85,9 +92,14 @@ describe("categoryMatcher", () => {
     const mobil = matchCategoryInput("subscription", "Telenor", undefined, {
       preferredGroup: "Mobil",
     });
-    const internet = matchCategoryInput("subscription", "Telenor", undefined, {
-      preferredGroup: "Internett",
-    });
+    const internet = matchCategoryInput(
+      "subscription",
+      "Telenor bredbånd",
+      undefined,
+      {
+        preferredGroup: "Internett",
+      },
+    );
     assert.equal(mobil.status, "matched");
     assert.equal(internet.status, "matched");
     if (mobil.status === "matched" && internet.status === "matched") {
@@ -97,11 +109,11 @@ describe("categoryMatcher", () => {
 
     const expCloud = matchCategoryInput("expense", "Google One", undefined, {
       preferredGroup: "Abonnement",
-      preferredSubGroup: "Skylagring",
+      preferredSubGroup: "Sky, KI og apper",
     });
     assert.equal(expCloud.status, "matched");
     if (expCloud.status === "matched") {
-      assert.equal(expCloud.match.subGroup, "Skylagring");
+      assert.equal(expCloud.match.subGroup, "Sky, KI og apper");
     }
   });
 
@@ -124,44 +136,53 @@ describe("categoryMatcher", () => {
   });
 
   it("adds, deduplicates, merges, and matches saved custom categories", () => {
-    let custom = addCustomCategory(undefined, "income", "  Feriepenger ");
+    let custom = addCustomCategory(undefined, "income", "  Styrehonorar ");
     // Duplicate (case-insensitive) and built-in are ignored
-    custom = addCustomCategory(custom, "income", "feriepenger");
+    custom = addCustomCategory(custom, "income", "styrehonorar");
     custom = addCustomCategory(custom, "income", "Barnetrygd");
-    assert.deepEqual(custom.income, ["Feriepenger"]);
+    assert.deepEqual(custom.income, ["Styrehonorar"]);
 
     const incomeGroups = getIncomeGroups(custom);
     assert.equal(incomeGroups[0][0], CUSTOM_CATEGORY_GROUP);
-    assert.deepEqual(incomeGroups[0][1], ["Feriepenger"]);
+    assert.deepEqual(incomeGroups[0][1], ["Styrehonorar"]);
 
-    const matched = matchCategoryInput("income", "feriepenger", custom);
+    const matched = matchCategoryInput("income", "styrehonorar", custom);
     assert.equal(matched.status, "matched");
     if (matched.status === "matched") {
       assert.equal(matched.match.group, CUSTOM_CATEGORY_GROUP);
-      assert.equal(matched.match.label, "Feriepenger");
+      assert.equal(matched.match.label, "Styrehonorar");
       assert.equal(matched.match.isCustom, true);
     }
 
-    custom = addCustomCategory(custom, "insurance", "Båtforsikring");
+    custom = addCustomCategory(custom, "insurance", "Campingvognforsikring");
     const insTypes = getInsuranceTypes(custom);
-    assert.ok(insTypes.indexOf("Båtforsikring") >= 0);
+    assert.ok(insTypes.indexOf("Campingvognforsikring") >= 0);
     assert.ok(
-      insTypes.indexOf("Båtforsikring") < insTypes.indexOf("Annen forsikring"),
+      insTypes.indexOf("Campingvognforsikring") <
+        insTypes.indexOf("Annen forsikring"),
     );
 
     custom = addCustomCategory(custom, "expense", "Kaffe");
     assert.equal(getExpenseGroups(custom)[0][0], CUSTOM_CATEGORY_GROUP);
 
-    custom = addCustomCategory(custom, "subscription", "ChatGPT");
+    custom = addCustomCategory(custom, "subscription", "Perplexity Pro");
     assert.equal(getSubscriptionGroups(custom)[0][0], CUSTOM_CATEGORY_GROUP);
   });
 
   it("sanitizes malformed customCategories input cleanly", () => {
     const cleaned = normalizeCustomCategories({
-      income: ["  Bonus  ", "Feriepenger", "feriepenger", "", 42, "Annen inntekt"],
+      income: [
+        "  Bonus  ",
+        "Feriepenger",
+        "Styrehonorar",
+        "styrehonorar",
+        "",
+        42,
+        "Annen inntekt",
+      ],
       expense: null,
     });
-    assert.deepEqual(cleaned.income, ["Feriepenger"]);
+    assert.deepEqual(cleaned.income, ["Styrehonorar"]);
     assert.deepEqual(cleaned.expense, []);
     assert.deepEqual(cleaned.insurance, []);
     assert.deepEqual(cleaned.subscription, []);

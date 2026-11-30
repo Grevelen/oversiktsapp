@@ -335,6 +335,22 @@ export function ExpenseForm({
               )}
             </View>
 
+            {(expenseGroup === "Forsikringer" ||
+              expenseGroup === "Abonnement") &&
+            expensePeriod !== "once" ? (
+              <Text style={[S.cardSub, { marginBottom: 8 }]}>
+                {expenseGroup === "Forsikringer"
+                  ? tr(
+                      "Lagres automatisk i Forsikringer-fanen og inngår i budsjettet.",
+                      "Saved automatically in the Insurance tab and included in your budget.",
+                    )
+                  : tr(
+                      "Lagres automatisk i Abonnement-fanen og inngår i budsjettet.",
+                      "Saved automatically in the Subscriptions tab and included in your budget.",
+                    )}
+              </Text>
+            ) : null}
+
             {expenseGroup === "Abonnement" ? (
               !subscriptionGroup ? (
                 <View style={S.categoryGrid}>
