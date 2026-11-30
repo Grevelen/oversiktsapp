@@ -248,16 +248,13 @@ export function MoreMenuModal({
     close();
   };
 
+  const onClearJoinCodeIntentRef = useRef(onClearJoinCodeIntent);
+  onClearJoinCodeIntentRef.current = onClearJoinCodeIntent;
+  const sessionUserId = session?.user.id ?? null;
+
   useEffect(() => {
     if (visible) {
       setSection(initialSection);
-      if (joinCodeIntent === "join-now" && session) {
-        closeAfterJoinRef.current = true;
-        setSection("family");
-        setPromptValue("");
-        setPromptState({ kind: "join-group", initialValue: "" });
-        onClearJoinCodeIntent?.();
-      }
     } else {
       Keyboard.dismiss();
       setSection("menu");
@@ -277,17 +274,21 @@ export function MoreMenuModal({
       setAuthError("");
       setAuthNotice("");
     }
-  }, [visible, initialSection, joinCodeIntent, session, onClearJoinCodeIntent]);
+  }, [visible, initialSection]);
 
   useEffect(() => {
-    if (visible && session && joinCodeIntent === "after-login") {
+    if (
+      visible &&
+      sessionUserId &&
+      (joinCodeIntent === "join-now" || joinCodeIntent === "after-login")
+    ) {
       closeAfterJoinRef.current = true;
       setSection("family");
       setPromptValue("");
       setPromptState({ kind: "join-group", initialValue: "" });
-      onClearJoinCodeIntent?.();
+      onClearJoinCodeIntentRef.current?.();
     }
-  }, [visible, session, joinCodeIntent, onClearJoinCodeIntent]);
+  }, [visible, sessionUserId, joinCodeIntent]);
 
   useEffect(() => {
     if (session) {
@@ -310,8 +311,6 @@ export function MoreMenuModal({
       setPersonColor(nextPersonColor(localData.people));
     }
   }, [localData.people.length, editingPersonId]);
-
-  const sessionUserId = session?.user.id ?? null;
 
   const refreshHouseholdsList = useCallback(async () => {
     if (!sessionUserId) return;

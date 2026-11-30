@@ -156,6 +156,8 @@ export default function App() {
     return first || tr("Meg", "Me");
   }, [session, tr]);
 
+  const clearJoinCodeIntent = useCallback(() => setJoinCodeIntent(null), []);
+
   const openJoinWithCodeFromOnboarding = useCallback(() => {
     if (session) {
       setMenuInitialSection("family");
@@ -1348,7 +1350,7 @@ export default function App() {
             initialSection={menuInitialSection}
             selfName={selfName}
             joinCodeIntent={joinCodeIntent}
-            onClearJoinCodeIntent={() => setJoinCodeIntent(null)}
+            onClearJoinCodeIntent={clearJoinCodeIntent}
             onOpenStatistics={() => setStatsOpen(true)}
             onReset={resetAppData}
             onAccountDeleted={handleAccountDeleted}
