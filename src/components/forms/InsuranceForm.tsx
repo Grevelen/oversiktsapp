@@ -1,7 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import {
   Keyboard,
-  LayoutAnimation,
   Pressable,
   Text,
   TextInput,
@@ -280,7 +279,6 @@ export function InsuranceForm({
 
       <Pressable
         onPress={() => {
-          LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
           setMoreOpen(!moreOpen);
         }}
         accessibilityRole="button"

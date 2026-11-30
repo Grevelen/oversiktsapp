@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { LayoutAnimation, Modal, Pressable, Text, View } from "react-native";
+import { Modal, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type {
   AppData,
@@ -82,14 +82,23 @@ export function BudgetScreen({
     expense: false,
     saving: false,
   });
+  const [editSections, setEditSections] = useState({
+    income: false,
+    expense: false,
+    saving: false,
+  });
+  const [openSwipeRowId, setOpenSwipeRowId] = useState<string | null>(null);
   const [selectedTarget, setSelectedTarget] = useState<{
     section: "income" | "expense" | "saving";
     id: string;
   } | null>(null);
 
   useEffect(() => {
+    setOpenSwipeRowId(null);
+  }, [monthKey, personFilter, annual]);
+
+  useEffect(() => {
     if (!openSectionRequest) return;
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setOpenSections((current) => ({
       ...current,
       [openSectionRequest.section]: true,
@@ -97,8 +106,22 @@ export function BudgetScreen({
   }, [openSectionRequest]);
 
   const toggleSection = (section: "income" | "expense" | "saving") => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setOpenSections((current) => ({
+    setOpenSwipeRowId(null);
+    setOpenSections((current) => {
+      const nextOpen = !current[section];
+      if (!nextOpen) {
+        setEditSections((e) => ({ ...e, [section]: false }));
+      }
+      return {
+        ...current,
+        [section]: nextOpen,
+      };
+    });
+  };
+
+  const toggleEditSection = (section: "income" | "expense" | "saving") => {
+    setOpenSwipeRowId(null);
+    setEditSections((current) => ({
       ...current,
       [section]: !current[section],
     }));
@@ -414,6 +437,12 @@ export function BudgetScreen({
         open={openSections.income}
         onPress={() => toggleSection("income")}
         onAdd={addIncome}
+        editMode={editSections.income}
+        onToggleEdit={
+          activeIncomes.length > 0
+            ? () => toggleEditSection("income")
+            : undefined
+        }
       />
       {openSections.income ? (
         <>
@@ -433,7 +462,7 @@ export function BudgetScreen({
               subtitle={
                 personFilter !== "all" && hasAnyIncomesInPeriod
                   ? tr(
-                      "Velg «Alle» i toppteksten eller legg til en inntekt.",
+                      "Velg «Felles» i toppteksten eller legg til en inntekt.",
                       "Select “All” in the header or add an income.",
                     )
                   : tr(
@@ -443,7 +472,7 @@ export function BudgetScreen({
               }
               actionLabel={
                 personFilter !== "all" && hasAnyIncomesInPeriod
-                  ? tr("Vis alle", "Show all")
+                  ? tr("Vis felles", "Show all")
                   : tr("Legg til inntekt", "Add income")
               }
               actionIcon={
@@ -460,6 +489,9 @@ export function BudgetScreen({
           ) : (
             <BudgetGroups
               annual={annual}
+              editMode={editSections.income}
+              openRowId={openSwipeRowId}
+              onOpenRow={setOpenSwipeRowId}
               rows={activeIncomes.map(({ item: x, share }) => {
                 const isOneTime = x.registeredPeriod === "once";
                 const peopleTag = peopleBadgeFor(x.splits);
@@ -524,6 +556,12 @@ export function BudgetScreen({
         open={openSections.expense}
         onPress={() => toggleSection("expense")}
         onAdd={addExpense}
+        editMode={editSections.expense}
+        onToggleEdit={
+          filteredExpenseRows.length > 0
+            ? () => toggleEditSection("expense")
+            : undefined
+        }
       />
       {openSections.expense ? (
         <>
@@ -543,7 +581,7 @@ export function BudgetScreen({
               subtitle={
                 personFilter !== "all" && hasAnyExpensesInPeriod
                   ? tr(
-                      "Velg «Alle» i toppteksten eller legg til en utgift.",
+                      "Velg «Felles» i toppteksten eller legg til en utgift.",
                       "Select “All” in the header or add an expense.",
                     )
                   : tr(
@@ -553,7 +591,7 @@ export function BudgetScreen({
               }
               actionLabel={
                 personFilter !== "all" && hasAnyExpensesInPeriod
-                  ? tr("Vis alle", "Show all")
+                  ? tr("Vis felles", "Show all")
                   : tr("Legg til utgift", "Add expense")
               }
               actionIcon={
@@ -570,6 +608,9 @@ export function BudgetScreen({
           ) : (
             <BudgetGroups
               annual={annual}
+              editMode={editSections.expense}
+              openRowId={openSwipeRowId}
+              onOpenRow={setOpenSwipeRowId}
               rows={filteredExpenseRows.map(({ row: x, share }) => {
                 const manualItem =
                   x.source === "manual"
@@ -642,6 +683,12 @@ export function BudgetScreen({
         open={openSections.saving}
         onPress={() => toggleSection("saving")}
         onAdd={addGoal}
+        editMode={editSections.saving}
+        onToggleEdit={
+          filteredSavingRows.length > 0
+            ? () => toggleEditSection("saving")
+            : undefined
+        }
       />
       {openSections.saving ? (
         <>
@@ -661,7 +708,7 @@ export function BudgetScreen({
               subtitle={
                 personFilter !== "all" && data.goals.some((g) => g.monthly > 0)
                   ? tr(
-                      "Velg «Alle» i toppteksten eller legg til et sparemål.",
+                      "Velg «Felles» i toppteksten eller legg til et sparemål.",
                       "Select “All” in the header or add a savings goal.",
                     )
                   : tr(
@@ -671,7 +718,7 @@ export function BudgetScreen({
               }
               actionLabel={
                 personFilter !== "all" && data.goals.some((g) => g.monthly > 0)
-                  ? tr("Vis alle", "Show all")
+                  ? tr("Vis felles", "Show all")
                   : tr("Legg til sparing", "Add savings")
               }
               actionIcon={
@@ -688,6 +735,9 @@ export function BudgetScreen({
           ) : (
             <BudgetGroups
               annual={annual}
+              editMode={editSections.saving}
+              openRowId={openSwipeRowId}
+              onOpenRow={setOpenSwipeRowId}
               rows={filteredSavingRows.map(({ row: x, share }) => {
                 const linkedGoal = data.goals.find((g) => g.id === x.sourceId);
                 const peopleTag = peopleBadgeFor(x.splits);
@@ -879,6 +929,8 @@ function BudgetHero({
   detail,
   color,
   open,
+  editMode = false,
+  onToggleEdit,
   onPress,
   onAdd,
   onInfo,
@@ -888,6 +940,8 @@ function BudgetHero({
   detail: string;
   color: string;
   open: boolean;
+  editMode?: boolean;
+  onToggleEdit?: () => void;
   onPress?: () => void;
   onAdd?: () => void;
   onInfo?: () => void;
@@ -907,49 +961,89 @@ function BudgetHero({
         </Text>
         {detail ? <Text style={S.budgetHeroDetail}>{detail}</Text> : null}
       </View>
-      <View style={S.budgetHeroActions}>
-        {onInfo ? (
+      <View style={S.budgetHeroRightCol}>
+        <View style={S.budgetHeroActions}>
+          {onInfo ? (
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation();
+                onInfo();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={tr(
+                "Slik beregnes til overs",
+                "How left over is calculated",
+              )}
+              style={({ pressed }) => [
+                S.budgetInfoButton,
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <Ionicons
+                name="help-circle-outline"
+                size={22}
+                color={C.heroMuted}
+              />
+            </Pressable>
+          ) : null}
+          {onAdd ? (
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation();
+                onAdd();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={tr("Legg til", "Add")}
+              style={({ pressed }) => [
+                S.heroAddButton,
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <Ionicons name="add" size={26} color={C.white} />
+            </Pressable>
+          ) : null}
+          {onPress ? (
+            <Ionicons
+              name={open ? "chevron-up" : "chevron-down"}
+              size={22}
+              color={C.heroMuted}
+            />
+          ) : null}
+        </View>
+        {open && onToggleEdit ? (
           <Pressable
             onPress={(e) => {
               e.stopPropagation();
-              onInfo();
+              onToggleEdit();
             }}
+            hitSlop={6}
             accessibilityRole="button"
-            accessibilityLabel={tr(
-              "Slik beregnes til overs",
-              "How left over is calculated",
-            )}
+            accessibilityState={{ selected: editMode }}
+            accessibilityLabel={
+              editMode
+                ? tr("Ferdig med redigering", "Done editing")
+                : tr("Rediger poster", "Edit items")
+            }
             style={({ pressed }) => [
-              S.budgetInfoButton,
+              S.heroEditPill,
+              editMode && S.heroEditPillOn,
               pressed && S.pressedSoft,
             ]}
           >
             <Ionicons
-              name="help-circle-outline"
-              size={22}
-              color={C.heroMuted}
+              name={editMode ? "checkmark" : "pencil-outline"}
+              size={13}
+              color={editMode ? C.dark : C.white}
             />
+            <Text
+              style={[
+                S.heroEditPillText,
+                editMode && S.heroEditPillTextOn,
+              ]}
+            >
+              {editMode ? tr("Ferdig", "Done") : tr("Rediger", "Edit")}
+            </Text>
           </Pressable>
-        ) : null}
-        {onAdd ? (
-          <Pressable
-            onPress={(e) => {
-              e.stopPropagation();
-              onAdd();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={tr("Legg til", "Add")}
-            style={({ pressed }) => [S.heroAddButton, pressed && S.pressedSoft]}
-          >
-            <Ionicons name="add" size={26} color={C.white} />
-          </Pressable>
-        ) : null}
-        {onPress ? (
-          <Ionicons
-            name={open ? "chevron-up" : "chevron-down"}
-            size={22}
-            color={C.heroMuted}
-          />
         ) : null}
       </View>
     </>
@@ -991,9 +1085,15 @@ type BudgetGroupRow = {
 function BudgetGroups({
   rows,
   annual,
+  editMode = false,
+  openRowId,
+  onOpenRow,
 }: {
   rows: BudgetGroupRow[];
   annual: boolean;
+  editMode?: boolean;
+  openRowId?: string | null;
+  onOpenRow?: (id: string | null) => void;
 }) {
   const { tr, trCat, locale } = useI18n();
   const mult = annual ? 12 : 1;
@@ -1027,6 +1127,10 @@ function BudgetGroups({
             {items.map((x) => (
               <GestureBudgetLine
                 key={x.id}
+                rowId={x.id}
+                openRowId={openRowId}
+                onOpenRow={onOpenRow}
+                editMode={editMode}
                 icon={x.icon}
                 name={x.name}
                 sub={x.sub || ""}

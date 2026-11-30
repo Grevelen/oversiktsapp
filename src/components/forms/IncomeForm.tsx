@@ -1,7 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import {
   Keyboard,
-  LayoutAnimation,
   Pressable,
   Text,
   TextInput,
@@ -154,9 +153,6 @@ export function IncomeForm({
               <Pressable
                 key={group}
                 onPress={() => {
-                  LayoutAnimation.configureNext(
-                    LayoutAnimation.Presets.easeInEaseOut,
-                  );
                   autoOpenedRef.current = false;
                   setIncomeGroup(group);
                   if (group === "Annet") {
@@ -185,9 +181,6 @@ export function IncomeForm({
             <View style={S.categorySelectedRow}>
               <Pressable
                 onPress={() => {
-                  LayoutAnimation.configureNext(
-                    LayoutAnimation.Presets.easeInEaseOut,
-                  );
                   autoOpenedRef.current = false;
                   setIncomeGroup(null);
                 }}
@@ -323,9 +316,6 @@ export function IncomeForm({
       {incomeGroup ? (
         <Pressable
           onPress={() => {
-            LayoutAnimation.configureNext(
-              LayoutAnimation.Presets.easeInEaseOut,
-            );
             autoOpenedRef.current = false;
             setIncomeGroup(null);
           }}
@@ -346,7 +336,6 @@ export function IncomeForm({
 
       <Pressable
         onPress={() => {
-          LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
           setMoreOpen(!moreOpen);
         }}
         accessibilityRole="button"

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  LayoutAnimation,
   Modal,
   Platform,
   Pressable,
@@ -326,9 +325,6 @@ export function StatisticsModal({
                   {stats.categories.length > 5 ? (
                     <Pressable
                       onPress={() => {
-                        LayoutAnimation.configureNext(
-                          LayoutAnimation.Presets.easeInEaseOut,
-                        );
                         setShowAllCategories((v) => !v);
                       }}
                       accessibilityRole="button"

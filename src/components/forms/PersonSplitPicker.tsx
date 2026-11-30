@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   Keyboard,
-  LayoutAnimation,
   Pressable,
   Text,
   TextInput,
@@ -62,7 +61,6 @@ export function PersonSplitPicker({
       : formatSplitsSummary(splits, people) || tr("Felles", "Shared");
 
   const toggleInfo = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     const next = !infoOpen;
     setInfoOpen(next);
     if (next) {
@@ -72,7 +70,6 @@ export function PersonSplitPicker({
   };
 
   const openInlineAddPerson = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setInfoOpen(false);
     setNewPersonName("");
     setNewPersonColor(nextPersonColor(people));
@@ -82,7 +79,6 @@ export function PersonSplitPicker({
   };
 
   const cancelInlineAddPerson = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     Keyboard.dismiss();
     setAddingPerson(false);
     setNewPersonName("");
@@ -113,7 +109,6 @@ export function PersonSplitPicker({
       name: trimmed,
       color: newPersonColor,
     };
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     onAddPerson(created);
     onChange(equalSplits([...selectedIds, created.id]));
     setAddingPerson(false);
@@ -439,9 +434,6 @@ export function PersonSplitPicker({
         <>
           <Pressable
             onPress={() => {
-              LayoutAnimation.configureNext(
-                LayoutAnimation.Presets.easeInEaseOut,
-              );
               const nextOpen = !customOpen;
               setCustomOpen(nextOpen);
               if (nextOpen) onExpandSplit?.();

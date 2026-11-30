@@ -54,9 +54,13 @@ export function useFormAutoScroll(
   const scrollOffsetYRef = useRef(0);
   const focusedTargetRef = useRef<MeasurableTarget | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
   const measureAndScroll = useCallback(
     (target: MeasurableTarget | null) => {
+      if (!activeRef.current) return;
       const scrollNode = scrollRef.current;
       if (!scrollNode || !target) return;
       if (
@@ -66,26 +70,41 @@ export function useFormAutoScroll(
         return;
       }
 
-      scrollNode.measureInWindow((_sx, sy, _sw, sh) => {
-        if (sh <= 0) return;
-        target.measureInWindow?.((_ix, iy, _iw, ih) => {
-          const visibleBottom = sy + sh - 24;
-          const visibleTop = sy + 16;
-          if (iy + ih > visibleBottom) {
-            const delta = iy + ih - visibleBottom;
-            scrollNode.scrollTo({
-              y: Math.max(0, scrollOffsetYRef.current + delta),
-              animated: true,
+      try {
+        scrollNode.measureInWindow((_sx, sy, _sw, sh) => {
+          if (!activeRef.current || sh <= 0) return;
+          if (focusedTargetRef.current !== target) return;
+          try {
+            target.measureInWindow?.((_ix, iy, _iw, ih) => {
+              if (!activeRef.current || !scrollRef.current) return;
+              if (ih <= 0 && iy === 0) return;
+              const visibleBottom = sy + sh - 24;
+              const visibleTop = sy + 16;
+              try {
+                if (iy + ih > visibleBottom) {
+                  const delta = iy + ih - visibleBottom;
+                  scrollRef.current.scrollTo({
+                    y: Math.max(0, scrollOffsetYRef.current + delta),
+                    animated: true,
+                  });
+                } else if (iy < visibleTop) {
+                  const delta = visibleTop - iy;
+                  scrollRef.current.scrollTo({
+                    y: Math.max(0, scrollOffsetYRef.current - delta),
+                    animated: true,
+                  });
+                }
+              } catch {
+                // Ignore scrollTo errors if ScrollView unmounted mid-measure.
+              }
             });
-          } else if (iy < visibleTop) {
-            const delta = visibleTop - iy;
-            scrollNode.scrollTo({
-              y: Math.max(0, scrollOffsetYRef.current - delta),
-              animated: true,
-            });
+          } catch {
+            focusedTargetRef.current = null;
           }
         });
-      });
+      } catch {
+        focusedTargetRef.current = null;
+      }
     },
     [scrollRef],
   );
@@ -108,6 +127,10 @@ export function useFormAutoScroll(
         clearTimeout(timerRef.current);
         timerRef.current = null;
       }
+      if (scrollEndTimerRef.current) {
+        clearTimeout(scrollEndTimerRef.current);
+        scrollEndTimerRef.current = null;
+      }
       return;
     }
 
@@ -119,11 +142,16 @@ export function useFormAutoScroll(
     });
 
     return () => {
+      focusedTargetRef.current = null;
       showSub.remove();
       hideSub.remove();
       if (timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
+      }
+      if (scrollEndTimerRef.current) {
+        clearTimeout(scrollEndTimerRef.current);
+        scrollEndTimerRef.current = null;
       }
     };
   }, [active, scheduleMeasure]);
@@ -172,8 +200,15 @@ export function useFormAutoScroll(
 
   const scrollToEnd = useCallback(
     (delayMs = 80) => {
-      setTimeout(() => {
-        scrollRef.current?.scrollToEnd({ animated: true });
+      if (scrollEndTimerRef.current) clearTimeout(scrollEndTimerRef.current);
+      scrollEndTimerRef.current = setTimeout(() => {
+        scrollEndTimerRef.current = null;
+        if (!activeRef.current) return;
+        try {
+          scrollRef.current?.scrollToEnd({ animated: true });
+        } catch {
+          // Ignore if unmounted.
+        }
       }, delayMs);
     },
     [scrollRef],

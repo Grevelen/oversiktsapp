@@ -1,7 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import {
   Keyboard,
-  LayoutAnimation,
   Pressable,
   Text,
   TextInput,
@@ -228,9 +227,6 @@ export function ExpenseForm({
               <Pressable
                 key={group}
                 onPress={() => {
-                  LayoutAnimation.configureNext(
-                    LayoutAnimation.Presets.easeInEaseOut,
-                  );
                   autoOpenedRef.current = false;
                   setExpenseGroup(group);
                   setField("category", group);
@@ -259,9 +255,6 @@ export function ExpenseForm({
                 <>
                   <Pressable
                     onPress={() => {
-                      LayoutAnimation.configureNext(
-                        LayoutAnimation.Presets.easeInEaseOut,
-                      );
                       autoOpenedRef.current = false;
                       setSubscriptionGroup(null);
                     }}
@@ -283,9 +276,6 @@ export function ExpenseForm({
                   <Ionicons name="chevron-forward" size={14} color={C.muted} />
                   <Pressable
                     onPress={() => {
-                      LayoutAnimation.configureNext(
-                        LayoutAnimation.Presets.easeInEaseOut,
-                      );
                       autoOpenedRef.current = false;
                       setSubscriptionGroup(null);
                     }}
@@ -314,9 +304,6 @@ export function ExpenseForm({
               ) : (
                 <Pressable
                   onPress={() => {
-                    LayoutAnimation.configureNext(
-                      LayoutAnimation.Presets.easeInEaseOut,
-                    );
                     autoOpenedRef.current = false;
                     setExpenseGroup(null);
                     setSubscriptionGroup(null);
@@ -355,9 +342,6 @@ export function ExpenseForm({
                     <Pressable
                       key={group}
                       onPress={() => {
-                        LayoutAnimation.configureNext(
-                          LayoutAnimation.Presets.easeInEaseOut,
-                        );
                         autoOpenedRef.current = false;
                         setSubscriptionGroup(group);
                         setField("category", "Abonnement");
@@ -571,9 +555,6 @@ export function ExpenseForm({
       {expenseGroup ? (
         <Pressable
           onPress={() => {
-            LayoutAnimation.configureNext(
-              LayoutAnimation.Presets.easeInEaseOut,
-            );
             autoOpenedRef.current = false;
             if (expenseGroup === "Abonnement" && subscriptionGroup) {
               setSubscriptionGroup(null);
@@ -649,7 +630,6 @@ export function ExpenseForm({
 
       <Pressable
         onPress={() => {
-          LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
           setMoreOpen(!moreOpen);
         }}
         accessibilityRole="button"

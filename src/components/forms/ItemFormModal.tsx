@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type {
+  ActiveWorkspace,
   BudgetItem,
   CustomCategories,
   CustomCategoryKind,
@@ -28,6 +29,7 @@ import type {
   PersonSplit,
   Subscription,
 } from "../../domain/types";
+import { workspaceKey } from "../../domain/migrations";
 import { normalizeSplits } from "../../domain/peopleEngine";
 import { goalUsesTargetDate } from "../../domain/budgetEngine";
 import {
@@ -74,6 +76,8 @@ export function ItemFormModal({
   editing,
   activeMonthKey,
   activePersonFilter,
+  activeWorkspace,
+  availableWorkspaces,
   people,
   onAddPerson,
   onOpenFamilySetup,
@@ -93,6 +97,8 @@ export function ItemFormModal({
   editing: boolean;
   activeMonthKey: string;
   activePersonFilter?: PersonFilter;
+  activeWorkspace?: ActiveWorkspace;
+  availableWorkspaces?: ActiveWorkspace[];
   people: Person[];
   onAddPerson?: (person: Person) => void;
   onOpenFamilySetup?: () => void;
@@ -100,11 +106,31 @@ export function ItemFormModal({
   customCategories?: CustomCategories;
   onSaveCustomCategory?: (kind: CustomCategoryKind, label: string) => void;
   close: () => void;
-  saveInsurance: (x: Omit<Insurance, "id">, keepOpen?: boolean) => void;
-  saveSubscription: (x: Omit<Subscription, "id">, keepOpen?: boolean) => void;
-  saveGoal: (x: Omit<Goal, "id">, keepOpen?: boolean) => void;
-  saveIncome: (x: Omit<BudgetItem, "id">, keepOpen?: boolean) => void;
-  saveExpense: (x: Omit<BudgetItem, "id">, keepOpen?: boolean) => void;
+  saveInsurance: (
+    x: Omit<Insurance, "id">,
+    keepOpen?: boolean,
+    targetWorkspace?: ActiveWorkspace,
+  ) => void;
+  saveSubscription: (
+    x: Omit<Subscription, "id">,
+    keepOpen?: boolean,
+    targetWorkspace?: ActiveWorkspace,
+  ) => void;
+  saveGoal: (
+    x: Omit<Goal, "id">,
+    keepOpen?: boolean,
+    targetWorkspace?: ActiveWorkspace,
+  ) => void;
+  saveIncome: (
+    x: Omit<BudgetItem, "id">,
+    keepOpen?: boolean,
+    targetWorkspace?: ActiveWorkspace,
+  ) => void;
+  saveExpense: (
+    x: Omit<BudgetItem, "id">,
+    keepOpen?: boolean,
+    targetWorkspace?: ActiveWorkspace,
+  ) => void;
 }) {
   const insets = useSafeAreaInsets();
   const { tr, trCat } = useI18n();
@@ -117,6 +143,8 @@ export function ItemFormModal({
   trCatRef.current = trCat;
   const peopleRef = useRef(people);
   peopleRef.current = people;
+  const activeWorkspaceRef = useRef(activeWorkspace);
+  activeWorkspaceRef.current = activeWorkspace;
 
   const { keyboardVisible } = useKeyboardVisible(Boolean(kind));
   const {
@@ -132,6 +160,9 @@ export function ItemFormModal({
   const [savedNotice, setSavedNotice] = useState("");
   const [pickerResetKey, setPickerResetKey] = useState(0);
   const [splits, setSplits] = useState<PersonSplit[]>([]);
+  const [selectedWorkspace, setSelectedWorkspace] = useState<
+    ActiveWorkspace | undefined
+  >(activeWorkspace);
   const [goalCategory, setGoalCategory] = useState<GoalCategory>("Sparemål");
   const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
   const [expenseGroup, setExpenseGroup] = useState<string | null>(null);
@@ -406,6 +437,7 @@ export function ItemFormModal({
     setFormError("");
     setSavedNotice("");
     setPickerResetKey((k) => k + 1);
+    setSelectedWorkspace(activeWorkspaceRef.current);
     const preselectedPerson =
       !editing &&
       !Array.isArray(i.splits) &&
@@ -528,6 +560,7 @@ export function ItemFormModal({
   const submit = (keepOpen = false) => {
     const validIds = new Set(people.map((p) => p.id));
     const normalizedSplits = normalizeSplits(splits, validIds);
+    const targetWs = selectedWorkspace;
 
     if (kind === "insurance") {
       const amount = num(fields.monthly);
@@ -568,6 +601,7 @@ export function ItemFormModal({
           splits: normalizedSplits,
         },
         keepOpen,
+        targetWs,
       );
       if (keepOpen) resetForAnother(canonicalType);
       return;
@@ -609,6 +643,7 @@ export function ItemFormModal({
           splits: normalizedSplits,
         },
         keepOpen,
+        targetWs,
       );
       if (keepOpen) resetForAnother(canonicalName);
       return;
@@ -644,6 +679,7 @@ export function ItemFormModal({
           splits: normalizedSplits,
         },
         keepOpen,
+        targetWs,
       );
       if (keepOpen) resetForAnother(goalName);
       return;
@@ -689,6 +725,7 @@ export function ItemFormModal({
           splits: normalizedSplits,
         },
         keepOpen,
+        targetWs,
       );
       if (keepOpen) resetForAnother(incomeName);
       return;
@@ -765,6 +802,7 @@ export function ItemFormModal({
         splits: normalizedSplits,
       },
       keepOpen,
+      targetWs,
     );
     if (keepOpen) resetForAnother(canonicalName);
   };
@@ -853,26 +891,113 @@ export function ItemFormModal({
             scrollEventThrottle={16}
           >
             {(() => {
+              const workspaceOptions =
+                availableWorkspaces && availableWorkspaces.length > 1
+                  ? availableWorkspaces
+                  : null;
+              const currentWsKey = activeWorkspace
+                ? workspaceKey(activeWorkspace)
+                : "personal";
+              const chosenWs = selectedWorkspace ?? activeWorkspace;
+              const chosenWsKey = chosenWs
+                ? workspaceKey(chosenWs)
+                : currentWsKey;
+              const isMovingWorkspace = Boolean(
+                workspaceOptions && chosenWsKey !== currentWsKey,
+              );
+              const wsLabel = (ws: ActiveWorkspace) =>
+                ws.kind === "household"
+                  ? ws.name
+                  : tr("Mitt budsjett", "My budget");
+
               const personPickerNode = (
-                <PersonSplitPicker
-                  key={pickerResetKey}
-                  people={people}
-                  splits={splits}
-                  onChange={setSplits}
-                  onAddPerson={onAddPerson}
-                  onInputFocus={onInputFocus}
-                  onExpandSplit={() => scrollToEnd(80)}
-                  onOpenFamilySetup={
-                    onOpenFamilySetup
-                      ? () => navigateAway(onOpenFamilySetup)
-                      : undefined
-                  }
-                  onOpenStatistics={
-                    onOpenStatistics
-                      ? () => navigateAway(onOpenStatistics)
-                      : undefined
-                  }
-                />
+                <>
+                  {workspaceOptions ? (
+                    <View style={S.personSection}>
+                      <Text
+                        style={[S.formLabel, { marginTop: 0, marginBottom: 8 }]}
+                      >
+                        {tr("Budsjett", "Budget")}
+                      </Text>
+                      <View style={S.chips}>
+                        {workspaceOptions.map((ws) => {
+                          const key = workspaceKey(ws);
+                          const active = key === chosenWsKey;
+                          return (
+                            <Pressable
+                              key={key}
+                              onPress={() => setSelectedWorkspace(ws)}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: active }}
+                              style={({ pressed }) => [
+                                S.chip,
+                                {
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  gap: 6,
+                                },
+                                active && S.chipOn,
+                                pressed && S.pressedSubtle,
+                              ]}
+                            >
+                              <Ionicons
+                                name={
+                                  ws.kind === "household"
+                                    ? "home-outline"
+                                    : "person-outline"
+                                }
+                                size={14}
+                                color={active ? C.white : C.green}
+                              />
+                              <Text
+                                style={[
+                                  S.chipText,
+                                  active && S.chipTextOn,
+                                ]}
+                              >
+                                {wsLabel(ws)}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                      {isMovingWorkspace && chosenWs ? (
+                        <Text style={[S.cardSub, { marginTop: 6 }]}>
+                          {editing
+                            ? tr(
+                                `Flyttes til «${wsLabel(chosenWs)}» når du lagrer.`,
+                                `Will be moved to “${wsLabel(chosenWs)}” when you save.`,
+                              )
+                            : tr(
+                                `Lagres i «${wsLabel(chosenWs)}».`,
+                                `Will be saved in “${wsLabel(chosenWs)}”.`,
+                              )}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+                  {!isMovingWorkspace ? (
+                    <PersonSplitPicker
+                      key={pickerResetKey}
+                      people={people}
+                      splits={splits}
+                      onChange={setSplits}
+                      onAddPerson={onAddPerson}
+                      onInputFocus={onInputFocus}
+                      onExpandSplit={() => scrollToEnd(80)}
+                      onOpenFamilySetup={
+                        onOpenFamilySetup
+                          ? () => navigateAway(onOpenFamilySetup)
+                          : undefined
+                      }
+                      onOpenStatistics={
+                        onOpenStatistics
+                          ? () => navigateAway(onOpenStatistics)
+                          : undefined
+                      }
+                    />
+                  ) : null}
+                </>
               );
 
               if (kind === "income") {

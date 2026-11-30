@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ImageBackground,
-  LayoutAnimation,
   Pressable,
   Text,
   TextInput,
@@ -185,18 +184,18 @@ export function SavingsScreen({
                 )
               : personFilter === "shared"
                 ? tr(
-                    "Velg «Alle» i toppteksten eller merk et sparemål som Felles.",
+                    "Velg «Felles» i toppteksten eller merk et sparemål som Felles.",
                     "Select “All” in the header or mark a savings goal as Shared.",
                   )
                 : tr(
-                    "Velg «Alle» i toppteksten eller knytt et sparemål til denne personen.",
+                    "Velg «Felles» i toppteksten eller knytt et sparemål til denne personen.",
                     "Select “All” in the header or assign a savings goal to this person.",
                   )
           }
           actionLabel={
             goals.length === 0
               ? tr("Opprett sparemål", "Create savings goal")
-              : tr("Vis alle", "Show all")
+              : tr("Vis felles", "Show all")
           }
           actionIcon={goals.length === 0 ? "add" : "people-outline"}
           onAction={goals.length === 0 ? add : onResetPersonFilter}
@@ -382,7 +381,6 @@ function GoalCard({
         ) : null}
         <Pressable
           onPress={() => {
-            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
             setShowExtra((v) => {
               const next = !v;
               if (next) {

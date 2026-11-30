@@ -162,6 +162,27 @@ export function useAppStorage() {
     [],
   );
 
+  const readWorkspaceCacheLocal = useCallback(
+    async (target: ActiveWorkspace): Promise<AppData> => {
+      const raw = await AsyncStorage.getItem(storageKeyFor(target)).catch(
+        () => null,
+      );
+      return (raw ? parseStoredAppData(raw) : null) ?? seed;
+    },
+    [],
+  );
+
+  const writeWorkspaceCacheLocal = useCallback(
+    async (target: ActiveWorkspace, next: AppData): Promise<void> => {
+      const migrated = migrateAppData(next);
+      await AsyncStorage.setItem(
+        storageKeyFor(target),
+        JSON.stringify(migrated),
+      ).catch(() => {});
+    },
+    [],
+  );
+
   const removeHouseholdLocalCache = useCallback(async (householdId: string) => {
     await AsyncStorage.removeItem(householdStorageKey(householdId)).catch(
       () => {},
@@ -237,6 +258,8 @@ export function useAppStorage() {
     setData,
     setDataForWorkspace,
     switchWorkspaceLocal,
+    readWorkspaceCacheLocal,
+    writeWorkspaceCacheLocal,
     updateWorkspaceName,
     removeHouseholdLocalCache,
     purgeAllHouseholdCaches,

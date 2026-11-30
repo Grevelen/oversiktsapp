@@ -1,6 +1,5 @@
 import { useRef, type ReactNode } from "react";
 import {
-  LayoutAnimation,
   Pressable,
   Text,
   TextInput,
@@ -138,7 +137,6 @@ export function GoalForm({
 
       <Pressable
         onPress={() => {
-          LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
           setMoreOpen(!moreOpen);
         }}
         accessibilityRole="button"

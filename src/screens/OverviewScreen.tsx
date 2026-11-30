@@ -1,5 +1,5 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import { LayoutAnimation, Modal, Pressable, Text, View } from "react-native";
+import { Modal, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type {
   AppData,
@@ -340,7 +340,6 @@ export function OverviewScreen({
       />
       <Pressable
         onPress={() => {
-          LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
           setInsightsOpen((value) => !value);
         }}
         style={({ pressed }) => [S.insightsToggle, pressed && S.pressedSoft]}
@@ -515,9 +514,6 @@ export function OverviewScreen({
               {insights.length > 1 ? (
                 <Pressable
                   onPress={() => {
-                    LayoutAnimation.configureNext(
-                      LayoutAnimation.Presets.easeInEaseOut,
-                    );
                     setAll((v) => !v);
                   }}
                   accessibilityRole="button"

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LayoutAnimation, Modal, Pressable, Text, View } from "react-native";
+import { Modal, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type { Icon, SortMode } from "../domain/types";
@@ -557,7 +557,6 @@ export function MonthNavigator({
   const openPicker = () => {
     setPickerYear(selectedYearNum);
     if (inModal) {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setPickerOpen((v) => !v);
     } else {
       setPickerOpen(true);
@@ -566,7 +565,6 @@ export function MonthNavigator({
 
   const closePicker = () => {
     if (inModal) {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     }
     setPickerOpen(false);
   };

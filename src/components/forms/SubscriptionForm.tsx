@@ -1,7 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import {
   Keyboard,
-  LayoutAnimation,
   Pressable,
   Text,
   TextInput,
@@ -125,9 +124,6 @@ export function SubscriptionForm({
               <Pressable
                 key={group}
                 onPress={() => {
-                  LayoutAnimation.configureNext(
-                    LayoutAnimation.Presets.easeInEaseOut,
-                  );
                   autoOpenedRef.current = false;
                   setSubscriptionGroup(group);
                   setField("category", group);
@@ -157,9 +153,6 @@ export function SubscriptionForm({
             <View style={S.categorySelectedRow}>
               <Pressable
                 onPress={() => {
-                  LayoutAnimation.configureNext(
-                    LayoutAnimation.Presets.easeInEaseOut,
-                  );
                   autoOpenedRef.current = false;
                   setSubscriptionGroup(null);
                   setField("category", "");
@@ -300,9 +293,6 @@ export function SubscriptionForm({
       {subscriptionGroup ? (
         <Pressable
           onPress={() => {
-            LayoutAnimation.configureNext(
-              LayoutAnimation.Presets.easeInEaseOut,
-            );
             autoOpenedRef.current = false;
             setSubscriptionGroup(null);
             setField("category", "");
@@ -324,7 +314,6 @@ export function SubscriptionForm({
 
       <Pressable
         onPress={() => {
-          LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
           setMoreOpen(!moreOpen);
         }}
         accessibilityRole="button"

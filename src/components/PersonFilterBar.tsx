@@ -38,7 +38,7 @@ export function PersonFilterBar({
             value === "all" && S.personFilterTextOn,
           ]}
         >
-          {tr("Alle", "All")}
+          {tr("Felles", "All")}
         </Text>
       </Pressable>
 
@@ -72,25 +72,22 @@ export function PersonFilterBar({
         );
       })}
 
-      <Pressable
-        onPress={() => onChange("shared")}
-        accessibilityRole="button"
-        accessibilityState={{ selected: value === "shared" }}
-        style={({ pressed }) => [
-          S.personFilterChip,
-          value === "shared" && S.personFilterChipOn,
-          pressed && S.pressedSubtle,
-        ]}
-      >
-        <Text
-          style={[
-            S.personFilterText,
-            value === "shared" && S.personFilterTextOn,
+      {value === "shared" ? (
+        <Pressable
+          onPress={() => onChange("all")}
+          accessibilityRole="button"
+          accessibilityState={{ selected: true }}
+          style={({ pressed }) => [
+            S.personFilterChip,
+            S.personFilterChipOn,
+            pressed && S.pressedSubtle,
           ]}
         >
-          {tr("Felles", "Shared")}
-        </Text>
-      </Pressable>
+          <Text style={[S.personFilterText, S.personFilterTextOn]}>
+            {tr("Kun fellesposter", "Shared only")}
+          </Text>
+        </Pressable>
+      ) : null}
     </ScrollView>
   );
 }

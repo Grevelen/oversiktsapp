@@ -32,16 +32,21 @@ function getAppVersion(): string {
 
 function loadStoreReviewModule(): StoreReviewModule | null {
   try {
-    // Dynamic require keeps OTA updates safe on older native binaries where expo-store-review is not yet linked.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const mod = require("expo-store-review") as Partial<StoreReviewModule>;
+    // Check if the native ExpoStoreReview module is linked in this binary before requiring it.
+    const expoGlobal = (
+      globalThis as {
+        expo?: { modules?: Record<string, Partial<StoreReviewModule>> };
+      }
+    ).expo;
+    const nativeMod = expoGlobal?.modules?.ExpoStoreReview;
     if (
-      typeof mod?.isAvailableAsync === "function" &&
-      typeof mod?.requestReview === "function"
+      !nativeMod ||
+      typeof nativeMod.isAvailableAsync !== "function" ||
+      typeof nativeMod.requestReview !== "function"
     ) {
-      return mod as StoreReviewModule;
+      return null;
     }
-    return null;
+    return nativeMod as StoreReviewModule;
   } catch {
     return null;
   }

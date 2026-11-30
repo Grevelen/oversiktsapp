@@ -14,6 +14,7 @@ import { StatusBar } from "expo-status-bar";
 import type { Session } from "@supabase/supabase-js";
 
 import type {
+  ActiveWorkspace,
   AppData,
   AppLocale,
   BudgetItem,
@@ -25,13 +26,17 @@ import type {
   Insurance,
   Person,
   PersonFilter,
+  PersonSplit,
   Subscription,
   Tab,
 } from "../src/domain/types";
 import { workspaceKey } from "../src/domain/migrations";
 import { calculateBudget } from "../src/domain/budgetEngine";
 import { getVisibleInsights } from "../src/domain/insightsEngine";
-import { removePersonFromData } from "../src/domain/peopleEngine";
+import {
+  normalizeSplits,
+  removePersonFromData,
+} from "../src/domain/peopleEngine";
 import { getBudgetShareForPerson } from "../src/domain/statisticsEngine";
 import { addCustomCategory } from "../src/domain/categoryMatcher";
 import {
@@ -114,6 +119,8 @@ export default function App() {
     setData,
     setDataForWorkspace,
     switchWorkspaceLocal,
+    readWorkspaceCacheLocal,
+    writeWorkspaceCacheLocal,
     updateWorkspaceName,
     removeHouseholdLocalCache,
     purgeAllHouseholdCaches,
@@ -233,6 +240,7 @@ export default function App() {
     households,
     refreshHouseholds,
     switchWorkspace,
+    mutateOtherWorkspace,
     createAndActivateHousehold,
     joinAndActivateHousehold,
     leaveFamily,
@@ -250,6 +258,8 @@ export default function App() {
     data,
     setDataForWorkspace,
     switchWorkspaceLocal,
+    readWorkspaceCacheLocal,
+    writeWorkspaceCacheLocal,
     removeHouseholdLocalCache,
     purgeAllHouseholdCaches,
     getLocalStorageOwner,
@@ -258,6 +268,18 @@ export default function App() {
     onConflictOverwrite: handleCloudConflict,
     onAccessRevoked: handleAccessRevoked,
   });
+
+  const availableWorkspaces = useMemo<ActiveWorkspace[]>(() => {
+    const list: ActiveWorkspace[] = [{ kind: "personal" }];
+    if (session && households.length > 0) {
+      for (const h of households) {
+        list.push({ kind: "household", householdId: h.id, name: h.name });
+      }
+    } else if (workspace.kind === "household") {
+      list.push(workspace);
+    }
+    return list;
+  }, [session, households, workspace]);
 
   useEffect(() => {
     if (!undo) return;
@@ -475,14 +497,89 @@ export default function App() {
     );
     if (share === 0) {
       setNotice({
-        label: tr("Lagret — vises under Alle", "Saved — visible under All"),
-        actionLabel: tr("Vis alle", "Show all"),
+        label: tr("Lagret — vises under Felles", "Saved — visible under All"),
+        actionLabel: tr("Vis felles", "Show all"),
         onAction: () => {
           setActivePersonFilter("all");
           setNotice(null);
         },
       });
     }
+  };
+
+  const remapSplitsByName = (
+    splits: PersonSplit[] | undefined,
+    sourcePeople: Person[],
+    targetPeople: Person[],
+  ): PersonSplit[] | undefined => {
+    if (!splits || splits.length === 0 || targetPeople.length === 0) {
+      return undefined;
+    }
+    const sourceById = new Map(
+      sourcePeople.map((p) => [p.id, p.name.trim().toLowerCase()]),
+    );
+    const targetByName = new Map(
+      targetPeople.map((p) => [p.name.trim().toLowerCase(), p.id]),
+    );
+    const mapped: PersonSplit[] = [];
+    for (const entry of splits) {
+      const name = sourceById.get(entry.personId);
+      if (!name) continue;
+      const targetId = targetByName.get(name);
+      if (targetId) {
+        mapped.push({ personId: targetId, share: entry.share });
+      }
+    }
+    if (mapped.length === 0) return undefined;
+    return normalizeSplits(
+      mapped,
+      new Set(targetPeople.map((p) => p.id)),
+    );
+  };
+
+  const saveToOtherWorkspace = (
+    targetWs: ActiveWorkspace,
+    mutator: (prev: AppData) => AppData,
+    removeFromCurrent: (() => void) | null,
+    wasEditing: boolean,
+    keepOpen?: boolean,
+  ) => {
+    const wsName =
+      targetWs.kind === "household"
+        ? targetWs.name
+        : tr("Mitt budsjett", "My budget");
+    if (keepOpen) {
+      setEditId(null);
+      setDuplicateDraft(null);
+    } else {
+      closeForm();
+    }
+    void mutateOtherWorkspace(targetWs, mutator)
+      .then(() => {
+        removeFromCurrent?.();
+        savedInFormRef.current = true;
+        setNotice({
+          label: wasEditing
+            ? tr(`Flyttet til «${wsName}»`, `Moved to “${wsName}”`)
+            : tr(`Lagret i «${wsName}»`, `Saved in “${wsName}”`),
+          actionLabel: tr("Åpne", "Open"),
+          onAction: () => {
+            setNotice(null);
+            void switchWorkspace(targetWs);
+          },
+        });
+      })
+      .catch((error: unknown) => {
+        Alert.alert(
+          tr("Kunne ikke flytte posten", "Could not move item"),
+          error instanceof Error
+            ? error.message
+            : tr(
+                "Sjekk internettforbindelsen og prøv igjen.",
+                "Check your internet connection and try again.",
+              ),
+        );
+      });
   };
 
   const remove = (
@@ -631,7 +728,43 @@ export default function App() {
     openEdit("expense", row.id);
   };
 
-  const saveIncome = (x: Omit<BudgetItem, "id">, keepOpen?: boolean) => {
+  const saveIncome = (
+    x: Omit<BudgetItem, "id">,
+    keepOpen?: boolean,
+    targetWorkspace?: ActiveWorkspace,
+  ) => {
+    if (
+      targetWorkspace &&
+      workspaceKey(targetWorkspace) !== activeWorkspaceKey
+    ) {
+      const sourcePeople = data.people;
+      const prevEditId = editId;
+      saveToOtherWorkspace(
+        targetWorkspace,
+        (prev) => ({
+          ...prev,
+          incomes: [
+            ...prev.incomes,
+            {
+              ...x,
+              id: uid("in"),
+              splits: remapSplitsByName(x.splits, sourcePeople, prev.people),
+            },
+          ],
+        }),
+        prevEditId
+          ? () =>
+              setData((d) => ({
+                ...d,
+                incomes: d.incomes.filter((v) => v.id !== prevEditId),
+              }))
+          : null,
+        Boolean(prevEditId),
+        keepOpen,
+      );
+      return;
+    }
+
     setData((d) => ({
       ...d,
       incomes: editId
@@ -653,7 +786,85 @@ export default function App() {
     }
   };
 
-  const saveExpense = (x: Omit<BudgetItem, "id">, keepOpen?: boolean) => {
+  const saveExpense = (
+    x: Omit<BudgetItem, "id">,
+    keepOpen?: boolean,
+    targetWorkspace?: ActiveWorkspace,
+  ) => {
+    if (
+      targetWorkspace &&
+      workspaceKey(targetWorkspace) !== activeWorkspaceKey
+    ) {
+      const sourcePeople = data.people;
+      const prevEditId = editId;
+      saveToOtherWorkspace(
+        targetWorkspace,
+        (prev) => {
+          const mappedSplits = remapSplitsByName(
+            x.splits,
+            sourcePeople,
+            prev.people,
+          );
+          if (x.registeredPeriod !== "once" && x.category === "Forsikringer") {
+            return {
+              ...prev,
+              insurance: [
+                ...prev.insurance,
+                {
+                  id: uid("i"),
+                  type: x.name || "Forsikring",
+                  provider: x.origin || "Ikke registrert",
+                  monthly: x.monthly,
+                  registeredAmount: x.registeredAmount ?? x.monthly,
+                  registeredPeriod: x.registeredPeriod ?? "month",
+                  coverage: "",
+                  renewal: "",
+                  note: x.note,
+                  splits: mappedSplits,
+                },
+              ],
+            };
+          }
+          if (x.registeredPeriod !== "once" && x.category === "Abonnement") {
+            return {
+              ...prev,
+              subscriptions: [
+                ...prev.subscriptions,
+                {
+                  id: uid("s"),
+                  name: x.name || "Abonnement",
+                  category: x.origin || "Annet",
+                  monthly: x.monthly,
+                  renewal: "",
+                  registeredAmount: x.registeredAmount ?? x.monthly,
+                  registeredPeriod: x.registeredPeriod ?? "month",
+                  note: x.note,
+                  splits: mappedSplits,
+                },
+              ],
+            };
+          }
+          return {
+            ...prev,
+            expenses: [
+              ...prev.expenses,
+              { ...x, id: uid("ex"), splits: mappedSplits },
+            ],
+          };
+        },
+        prevEditId
+          ? () =>
+              setData((d) => ({
+                ...d,
+                expenses: d.expenses.filter((v) => v.id !== prevEditId),
+              }))
+          : null,
+        Boolean(prevEditId),
+        keepOpen,
+      );
+      return;
+    }
+
     setData((d) => {
       if (x.registeredPeriod !== "once" && x.category === "Forsikringer") {
         return {
@@ -718,7 +929,43 @@ export default function App() {
     }
   };
 
-  const saveInsurance = (x: Omit<Insurance, "id">, keepOpen?: boolean) => {
+  const saveInsurance = (
+    x: Omit<Insurance, "id">,
+    keepOpen?: boolean,
+    targetWorkspace?: ActiveWorkspace,
+  ) => {
+    if (
+      targetWorkspace &&
+      workspaceKey(targetWorkspace) !== activeWorkspaceKey
+    ) {
+      const sourcePeople = data.people;
+      const prevEditId = editId;
+      saveToOtherWorkspace(
+        targetWorkspace,
+        (prev) => ({
+          ...prev,
+          insurance: [
+            ...prev.insurance,
+            {
+              ...x,
+              id: uid("i"),
+              splits: remapSplitsByName(x.splits, sourcePeople, prev.people),
+            },
+          ],
+        }),
+        prevEditId
+          ? () =>
+              setData((d) => ({
+                ...d,
+                insurance: d.insurance.filter((v) => v.id !== prevEditId),
+              }))
+          : null,
+        Boolean(prevEditId),
+        keepOpen,
+      );
+      return;
+    }
+
     setData((d) => ({
       ...d,
       insurance: editId
@@ -737,7 +984,40 @@ export default function App() {
   const saveSubscription = (
     x: Omit<Subscription, "id">,
     keepOpen?: boolean,
+    targetWorkspace?: ActiveWorkspace,
   ) => {
+    if (
+      targetWorkspace &&
+      workspaceKey(targetWorkspace) !== activeWorkspaceKey
+    ) {
+      const sourcePeople = data.people;
+      const prevEditId = editId;
+      saveToOtherWorkspace(
+        targetWorkspace,
+        (prev) => ({
+          ...prev,
+          subscriptions: [
+            ...prev.subscriptions,
+            {
+              ...x,
+              id: uid("s"),
+              splits: remapSplitsByName(x.splits, sourcePeople, prev.people),
+            },
+          ],
+        }),
+        prevEditId
+          ? () =>
+              setData((d) => ({
+                ...d,
+                subscriptions: d.subscriptions.filter((v) => v.id !== prevEditId),
+              }))
+          : null,
+        Boolean(prevEditId),
+        keepOpen,
+      );
+      return;
+    }
+
     setData((d) => ({
       ...d,
       subscriptions: editId
@@ -755,7 +1035,43 @@ export default function App() {
     }
   };
 
-  const saveGoal = (x: Omit<Goal, "id">, keepOpen?: boolean) => {
+  const saveGoal = (
+    x: Omit<Goal, "id">,
+    keepOpen?: boolean,
+    targetWorkspace?: ActiveWorkspace,
+  ) => {
+    if (
+      targetWorkspace &&
+      workspaceKey(targetWorkspace) !== activeWorkspaceKey
+    ) {
+      const sourcePeople = data.people;
+      const prevEditId = editId;
+      saveToOtherWorkspace(
+        targetWorkspace,
+        (prev) => ({
+          ...prev,
+          goals: [
+            ...prev.goals,
+            {
+              ...x,
+              id: uid("g"),
+              splits: remapSplitsByName(x.splits, sourcePeople, prev.people),
+            },
+          ],
+        }),
+        prevEditId
+          ? () =>
+              setData((d) => ({
+                ...d,
+                goals: d.goals.filter((v) => v.id !== prevEditId),
+              }))
+          : null,
+        Boolean(prevEditId),
+        keepOpen,
+      );
+      return;
+    }
+
     setData((d) => ({
       ...d,
       goals: editId
@@ -1052,6 +1368,8 @@ export default function App() {
             editing={!!editId}
             activeMonthKey={activeMonthKey}
             activePersonFilter={activePersonFilter}
+            activeWorkspace={workspace}
+            availableWorkspaces={availableWorkspaces}
             people={data.people}
             onAddPerson={addPerson}
             onOpenFamilySetup={() => {

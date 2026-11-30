@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  LayoutAnimation,
   Pressable,
   Text,
   View,
@@ -61,7 +60,6 @@ export function InfoSectionHeader({
   const [open, setOpen] = useState(false);
 
   const toggle = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setOpen((v) => !v);
   };
 

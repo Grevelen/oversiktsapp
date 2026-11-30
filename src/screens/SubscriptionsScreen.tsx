@@ -147,18 +147,18 @@ export function SubscriptionsScreen({
                 )
               : personFilter === "shared"
                 ? tr(
-                    "Velg «Alle» i toppteksten eller merk et abonnement som Felles.",
+                    "Velg «Felles» i toppteksten eller merk et abonnement som Felles.",
                     "Select “All” in the header or mark a subscription as Shared.",
                   )
                 : tr(
-                    "Velg «Alle» i toppteksten eller knytt et abonnement til denne personen.",
+                    "Velg «Felles» i toppteksten eller knytt et abonnement til denne personen.",
                     "Select “All” in the header or assign a subscription to this person.",
                   )
           }
           actionLabel={
             items.length === 0
               ? tr("Legg til abonnement", "Add subscription")
-              : tr("Vis alle", "Show all")
+              : tr("Vis felles", "Show all")
           }
           actionIcon={items.length === 0 ? "add" : "people-outline"}
           onAction={items.length === 0 ? add : onResetPersonFilter}

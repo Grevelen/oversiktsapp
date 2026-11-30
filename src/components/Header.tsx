@@ -325,7 +325,7 @@ export function Header({
                       personFilter === "all" && S.headerQuickChipTextOn,
                     ]}
                   >
-                    {tr("Alle", "All")}
+                    {tr("Felles", "All")}
                   </Text>
                 </Pressable>
 
@@ -363,25 +363,27 @@ export function Header({
                   );
                 })}
 
-                <Pressable
-                  onPress={() => onChangePersonFilter("shared")}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: personFilter === "shared" }}
-                  style={({ pressed }) => [
-                    S.headerQuickChip,
-                    personFilter === "shared" && S.headerQuickChipOn,
-                    pressed && S.pressedSubtle,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      S.headerQuickChipText,
-                      personFilter === "shared" && S.headerQuickChipTextOn,
+                {personFilter === "shared" ? (
+                  <Pressable
+                    onPress={() => onChangePersonFilter("all")}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: true }}
+                    style={({ pressed }) => [
+                      S.headerQuickChip,
+                      S.headerQuickChipOn,
+                      pressed && S.pressedSubtle,
                     ]}
                   >
-                    {tr("Felles", "Shared")}
-                  </Text>
-                </Pressable>
+                    <Text
+                      style={[
+                        S.headerQuickChipText,
+                        S.headerQuickChipTextOn,
+                      ]}
+                    >
+                      {tr("Kun fellesposter", "Shared only")}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </ScrollView>
 
               {!(
@@ -601,7 +603,7 @@ export function Header({
                             personFilter === "all" && S.sortOptionTextOn,
                           ]}
                         >
-                          {tr("Alle", "All")}
+                          {tr("Felles", "All")}
                         </Text>
                         <Text style={S.scopeOptionSub}>
                           {tr(

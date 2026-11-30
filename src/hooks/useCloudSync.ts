@@ -87,6 +87,11 @@ type UseCloudSyncParams = {
     next: ActiveWorkspace,
     overrideData?: AppData,
   ) => Promise<AppData>;
+  readWorkspaceCacheLocal: (target: ActiveWorkspace) => Promise<AppData>;
+  writeWorkspaceCacheLocal: (
+    target: ActiveWorkspace,
+    next: AppData,
+  ) => Promise<void>;
   removeHouseholdLocalCache: (householdId: string) => Promise<void>;
   purgeAllHouseholdCaches: () => Promise<void>;
   getLocalStorageOwner: () => Promise<string | null>;
@@ -104,6 +109,8 @@ export function useCloudSync({
   data,
   setDataForWorkspace,
   switchWorkspaceLocal,
+  readWorkspaceCacheLocal,
+  writeWorkspaceCacheLocal,
   removeHouseholdLocalCache,
   purgeAllHouseholdCaches,
   getLocalStorageOwner,
@@ -889,6 +896,53 @@ export function useCloudSync({
     refreshHouseholds,
   ]);
 
+  const mutateOtherWorkspace = useCallback(
+    async (
+      target: ActiveWorkspace,
+      mutator: (prev: AppData) => AppData,
+    ): Promise<void> => {
+      if (session) {
+        const loadTarget = () =>
+          target.kind === "personal"
+            ? loadPersonalCloud()
+            : loadHouseholdData(target.householdId);
+        const saveTarget = (payload: AppData, revision: number) =>
+          target.kind === "personal"
+            ? savePersonalCloud(payload, revision)
+            : saveHouseholdData(target.householdId, payload, revision);
+
+        let record = await loadTarget();
+        let nextPayload = migrateAppData(mutator(migrateAppData(record.payload)));
+        try {
+          const saved = await saveTarget(nextPayload, record.revision);
+          await writeWorkspaceCacheLocal(target, saved.payload);
+        } catch (error: unknown) {
+          // Retry once against latest revision on optimistic-lock conflict.
+          const msg =
+            error && typeof error === "object" && "message" in error
+              ? String((error as { message?: unknown }).message || "")
+              : "";
+          if (msg.toLowerCase().includes("conflict")) {
+            record = await loadTarget();
+            nextPayload = migrateAppData(
+              mutator(migrateAppData(record.payload)),
+            );
+            const saved = await saveTarget(nextPayload, record.revision);
+            await writeWorkspaceCacheLocal(target, saved.payload);
+          } else {
+            throw error;
+          }
+        }
+        return;
+      }
+
+      const localPrev = await readWorkspaceCacheLocal(target);
+      const localNext = migrateAppData(mutator(localPrev));
+      await writeWorkspaceCacheLocal(target, localNext);
+    },
+    [session, readWorkspaceCacheLocal, writeWorkspaceCacheLocal],
+  );
+
   const disconnectCloudState = useCallback(() => {
     workspaceEpochRef.current += 1;
     clearPendingSyncState();
@@ -907,6 +961,7 @@ export function useCloudSync({
     households,
     refreshHouseholds,
     switchWorkspace,
+    mutateOtherWorkspace,
     createAndActivateHousehold,
     joinAndActivateHousehold,
     leaveFamily,

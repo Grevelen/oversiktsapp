@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  LayoutAnimation,
   Modal,
   Platform,
   Pressable,
@@ -52,7 +51,6 @@ export function CloudStatusModal({
   }, [visible]);
 
   const toggleInfo = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setInfoOpen((v) => !v);
   };
 
