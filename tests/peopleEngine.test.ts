@@ -179,12 +179,12 @@ describe("peopleEngine", () => {
       color: "#0C624E",
       kind: "person" as const,
     };
-    const res = addPersonWithAutoSelf([], firstPerson, "Henrik", "p-self");
+    const res = addPersonWithAutoSelf([], firstPerson, "Ola", "p-self");
     assert.equal(res.people.length, 2);
     assert.equal(res.selfCreated?.id, "p-self");
-    assert.equal(res.selfCreated?.name, "Henrik");
+    assert.equal(res.selfCreated?.name, "Ola");
     assert.notEqual(res.selfCreated?.color, firstPerson.color);
-    assert.equal(res.people[0].name, "Henrik");
+    assert.equal(res.people[0].name, "Ola");
     assert.equal(res.people[1].name, "Sara");
 
     // Duplicate self name should not create two entries
@@ -201,7 +201,7 @@ describe("peopleEngine", () => {
     const firstDept = addPersonWithAutoSelf(
       [],
       { id: "d1", name: "Drift", color: "#2E5E8C", kind: "department" },
-      "Henrik",
+      "Ola",
       "p-self",
     );
     assert.equal(firstDept.people.length, 1);
@@ -212,7 +212,7 @@ describe("peopleEngine", () => {
     const second = addPersonWithAutoSelf(
       res.people,
       { id: "p-emma", name: "Emma", color: "#A8453C", kind: "person" },
-      "Henrik",
+      "Ola",
       "p-self-2",
     );
     assert.equal(second.people.length, 3);

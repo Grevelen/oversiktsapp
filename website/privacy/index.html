@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Personvernerklæring – Overs</title>
+  <meta name="description" content="Les hvordan Overs behandler personopplysninger, lokal lagring, valgfri skysynkronisering, delte budsjetter og sletting av konto.">
+  <meta name="theme-color" content="#173D32">
+  <link rel="icon" type="image/png" href="/assets/icon.png">
+  <link rel="apple-touch-icon" href="/assets/icon.png">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="alternate" hreflang="nb" href="https://oversfinance.no/privacy">
+  <link rel="alternate" hreflang="en" href="https://oversfinance.no/en/privacy">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap-narrow nav">
+      <a class="brand" href="/">
+        <img src="/assets/icon.png" alt="Overs-ikon">
+        <span>Overs</span>
+      </a>
+      <nav class="nav-links" aria-label="Hovednavigasjon">
+        <a href="/">Forside</a>
+        <a href="/support">Støtte</a>
+        <a href="/privacy" aria-current="page">Personvern</a>
+        <a href="/terms">Vilkår</a>
+        <a class="lang-pill" href="/en/privacy" lang="en">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap-narrow">
+    <div class="doc-hero">
+      <p class="section-kicker">Personvern</p>
+      <h1>Personvernerklæring for Overs</h1>
+      <p class="doc-meta">Sist oppdatert: 30. november 2026</p>
+    </div>
+
+    <article class="doc-card">
+      <h2>1. Behandlingsansvarlig og kontakt</h2>
+      <p>Overs («vi», «oss») er ansvarlig for behandlingen av personopplysninger som beskrives i denne erklæringen. Har du spørsmål om personvern eller ønsker å utøve rettighetene dine, kan du kontakte oss på <a href="mailto:privacy@oversfinance.no">privacy@oversfinance.no</a>.</p>
+
+      <h2>2. Lokal bruk uten konto</h2>
+      <p>Overs fungerer fullt ut lokalt på enheten din uten at du oppretter konto. Når du ikke er logget inn, lagres alle budsjettdata kun på din egen telefon og sendes ikke til våre servere. Overs samler ikke inn tredjeparts annonse-ID-er, driver ikke med sporing på tvers av apper, og lagrer aldri bankinnlogging, BankID eller betalingskortdetaljer.</p>
+
+      <h2>3. Hvilke opplysninger som behandles ved innlogging</h2>
+      <p>Dersom du velger å logge inn (med Apple, Google eller 6-sifret engangskode på e-post) for å bruke sikkerhetskopi i skyen eller delte budsjetter, behandler vi:</p>
+      <ul>
+        <li><strong>Kontoopplysninger:</strong> unik bruker-ID, e-postadresse og visningsnavn du selv velger eller mottar fra innloggingsleverandøren.</li>
+        <li><strong>Økonomidata du selv registrerer:</strong> inntekter, utgifter, forsikringer, abonnement, sparemål, personer/avdelinger, egne kategorier samt valgt språk og valuta.</li>
+        <li><strong>Delte budsjetter og tekniske data:</strong> medlemskap og roller i budsjetter du oppretter eller blir med i, hashede engangskoder for invitasjon, revisjonsnummer og synkroniseringstidspunkt.</li>
+      </ul>
+
+      <h2>4. Formål og behandlingsgrunnlag</h2>
+      <p>Opplysningene behandles for å levere funksjonene du selv ber om – kontoinnlogging, sikkerhetskopiering og synkronisering mellom enheter, deling av budsjetter med personer du inviterer, samt sikkerhet og misbruksbeskyttelse (bl.a. hastighetsbegrensning på invitasjonskoder). Behandlingsgrunnlaget er avtale med deg (GDPR art. 6 nr. 1 bokstav b) og berettiget interesse i å sikre tjenesten (GDPR art. 6 nr. 1 bokstav f).</p>
+
+      <h2>5. Databehandlere og lagringsregion</h2>
+      <ul>
+        <li><strong>Supabase (EU/EØS):</strong> brukes til autentisering, database, tilgangsstyring og sanntidssynkronisering. Prosjektet er konfigurert i en europeisk region.</li>
+        <li><strong>Resend:</strong> brukes til utsendelse av 6-sifrede engangskoder ved e-postinnlogging.</li>
+        <li><strong>Apple / Google:</strong> benyttes dersom du velger «Fortsett med Apple» eller «Fortsett med Google».</li>
+        <li><strong>Expo / EAS:</strong> brukes til bygging og levering av appoppdateringer.</li>
+      </ul>
+
+      <h2>6. Delte budsjetter og invitasjonskoder</h2>
+      <p>Når du oppretter et ekstra budsjettark og velger å invitere andre, genereres en tilfeldig 8-sifret engangskode. Kun en kryptografisk hash av koden lagres. Koden utløper etter 24 timer og kan bare brukes én gang. Den som løser inn koden må være innlogget og aktivt bekrefte deltakelse, og får da lese- og redigeringstilgang til dataene i det aktuelle budsjettet. Ditt private budsjett forblir alltid separat.</p>
+
+      <h2>7. Sikkerhet</h2>
+      <p>All kommunikasjon skjer kryptert over HTTPS/TLS. Tilgang til skydata håndheves i databasen med autentisering og Row Level Security (RLS), slik at private data kun er tilgjengelige for kontoeieren og delte budsjetter kun for medlemmer av det aktuelle budsjettet.</p>
+
+      <h2>8. Lagring, eksport og sletting av konto</h2>
+      <p>Du kan når som helst eksportere dataene dine som JSON direkte fra appen (<em>Meny → Data og personvern → Eksporter mine data</em>).</p>
+      <p>Du kan slette kontoen din permanent inne i appen (<em>Meny → Konto og sky → Slett konto</em>). Ved sletting av konto:</p>
+      <ul>
+        <li>slettes private skydata, brukerprofil og tilgang til delte budsjetter permanent,</li>
+        <li>tilbakekalles Sign in with Apple-autorisasjonen mot Apple dersom du logget inn med Apple,</li>
+        <li>må eventuelle andre medlemmer i et delt budsjett du eier fjernes (eller budsjettet slettes) før kontosletting gjennomføres.</li>
+      </ul>
+      <p>Lokale mellomlagrede data på enheter du ikke har med deg må slettes direkte på den enkelte enheten (eller ved å avinstallere appen).</p>
+
+      <h2>9. Deling med tredjeparter</h2>
+      <p>Overs selger aldri personopplysninger og deler ikke opplysninger til markedsføring. Opplysninger deles kun med de databehandlerne som er nevnt i punkt 5, med personer du selv inviterer inn i et delt budsjett, eller dersom vi er rettslig forpliktet til det.</p>
+
+      <h2>10. Dine rettigheter</h2>
+      <p>Etter personopplysningsloven og GDPR har du rett til innsyn, retting, sletting, begrensning, dataportabilitet og å protestere mot behandling der vilkårene er oppfylt. Kontakt oss på <a href="mailto:privacy@oversfinance.no">privacy@oversfinance.no</a>. Du har også rett til å klage til <a href="https://www.datatilsynet.no" rel="noopener">Datatilsynet</a>.</p>
+
+      <h2>11. Endringer</h2>
+      <p>Dersom funksjonalitet, leverandører eller databehandling endres, oppdaterer vi denne erklæringen og datoen øverst på siden. Gjeldende versjon er alltid tilgjengelig på <a href="https://oversfinance.no/privacy">oversfinance.no/privacy</a> og direkte i appen.</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap-narrow footer-inner">
+      <span>© 2026 Overs · oversfinance.no</span>
+      <div class="footer-links">
+        <a href="/">Forside</a>
+        <a href="/terms">Brukervilkår</a>
+        <a href="/support">Støtte</a>
+        <a href="mailto:privacy@oversfinance.no">privacy@oversfinance.no</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

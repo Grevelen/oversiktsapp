@@ -4,8 +4,8 @@
 Supabase-klienten bruker `@supabase/supabase-js` (PKCE-flyt), `react-native-url-polyfill`, `expo-secure-store` (chunked), `expo-apple-authentication`, `expo-crypto`, `expo-web-browser` og `expo-linking`.
 
 ## Supabase URL Configuration
-- Site URL: `https://grevelen.github.io/oversiktsapp/`
-- Redirect URLs: `overs://auth/callback`
+- Site URL: `https://oversfinance.no`
+- Redirect URLs: `overs://auth/callback`, `https://oversfinance.no/**`
 
 ## Supabase Providers
 

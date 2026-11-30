@@ -2820,7 +2820,9 @@ export function MoreMenuModal({
                   <Pressable
                     onPress={() =>
                       Linking.openURL(
-                        "https://grevelen.github.io/oversiktsapp/privacy-policy.html",
+                        locale === "en"
+                          ? "https://oversfinance.no/en/privacy"
+                          : "https://oversfinance.no/privacy",
                       )
                     }
                     accessibilityRole="link"
@@ -2830,7 +2832,7 @@ export function MoreMenuModal({
                     )}
                     style={({ pressed }) => [
                       S.aboutPrivacyNote,
-                      { marginBottom: 0 },
+                      { marginBottom: 10 },
                       pressed && S.pressedSubtle,
                     ]}
                   >
@@ -2845,6 +2847,38 @@ export function MoreMenuModal({
                           "Les personvernerklæringen",
                           "Read the privacy policy",
                         )}
+                      </Text>
+                    </View>
+                    <Ionicons name="open-outline" size={17} color={C.green} />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() =>
+                      Linking.openURL(
+                        locale === "en"
+                          ? "https://oversfinance.no/en/terms"
+                          : "https://oversfinance.no/terms",
+                      )
+                    }
+                    accessibilityRole="link"
+                    accessibilityLabel={tr(
+                      "Les brukervilkårene",
+                      "Read the terms of use",
+                    )}
+                    style={({ pressed }) => [
+                      S.aboutPrivacyNote,
+                      { marginBottom: 0 },
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Ionicons
+                      name="document-text-outline"
+                      size={19}
+                      color={C.green}
+                    />
+                    <View style={S.flex}>
+                      <Text style={S.aboutPrivacyNoteText}>
+                        {tr("Les brukervilkårene", "Read the terms of use")}
                       </Text>
                     </View>
                     <Ionicons name="open-outline" size={17} color={C.green} />

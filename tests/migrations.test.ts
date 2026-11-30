@@ -130,10 +130,10 @@ describe("migrations", () => {
         JSON.stringify({
           kind: "household",
           householdId: "hh-123",
-          name: " Familien Kjærvik ",
+          name: " Familien Nordmann ",
         }),
       ),
-      { kind: "household", householdId: "hh-123", name: "Familien Kjærvik" },
+      { kind: "household", householdId: "hh-123", name: "Familien Nordmann" },
     );
     assert.equal(householdStorageKey("hh-123"), "@oversiktsapp/household/hh-123");
     assert.equal(workspaceKey({ kind: "personal" }), "personal");

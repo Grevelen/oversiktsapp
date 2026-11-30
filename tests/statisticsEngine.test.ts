@@ -13,10 +13,10 @@ import {
 import type { AppData, Person, Subscription } from "../src/domain/types";
 
 const PEOPLE: Person[] = [
-  { id: "p-henrik", name: "Henrik", color: "#0C624E" },
+  { id: "p-ola", name: "Ola", color: "#0C624E" },
   { id: "p-sara", name: "Sara", color: "#2E5E8C" },
-  { id: "p-marie", name: "Marie", color: "#95610F" },
-  { id: "p-sonja", name: "Sonja", color: "#A8453C" },
+  { id: "p-emma", name: "Emma", color: "#95610F" },
+  { id: "p-liam", name: "Liam", color: "#A8453C" },
 ];
 
 const VALID_IDS = new Set(PEOPLE.map((p) => p.id));
@@ -58,13 +58,13 @@ describe("resolveItemShares & getShareForFilter", () => {
 
     const split = resolveItemShares(
       [
-        { personId: "p-henrik", share: 60 },
+        { personId: "p-ola", share: 60 },
         { personId: "p-sara", share: 40 },
       ],
       VALID_IDS,
     );
     assert.deepEqual(split, [
-      { bucketId: "p-henrik", share: 60, isSharedSplit: true },
+      { bucketId: "p-ola", share: 60, isSharedSplit: true },
       { bucketId: "p-sara", share: 40, isSharedSplit: true },
     ]);
     assert.equal(
@@ -75,15 +75,15 @@ describe("resolveItemShares & getShareForFilter", () => {
 
   it("computes exact share for all, shared, and specific person filters", () => {
     const split = [
-      { personId: "p-henrik", share: 50 },
+      { personId: "p-ola", share: 50 },
       { personId: "p-sara", share: 50 },
     ];
     assert.equal(getShareForFilter(split, "all", VALID_IDS), 100);
     assert.equal(getShareForFilter(split, "shared", VALID_IDS), 0);
-    assert.equal(getShareForFilter(split, "p-henrik", VALID_IDS), 50);
-    assert.equal(getShareForFilter(split, "p-marie", VALID_IDS), 0);
+    assert.equal(getShareForFilter(split, "p-ola", VALID_IDS), 50);
+    assert.equal(getShareForFilter(split, "p-emma", VALID_IDS), 0);
     assert.equal(getShareForFilter(undefined, "shared", VALID_IDS), 100);
-    assert.equal(getShareForFilter(undefined, "p-henrik", VALID_IDS), 0);
+    assert.equal(getShareForFilter(undefined, "p-ola", VALID_IDS), 0);
   });
 
   it("formats filtered share hints only for partial shares", () => {
@@ -94,8 +94,8 @@ describe("resolveItemShares & getShareForFilter", () => {
 
 describe("getPersonSortKey", () => {
   it("sorts assigned people alphabetically and places Felles last", () => {
-    const keyHenrik = getPersonSortKey(
-      [{ personId: "p-henrik", share: 100 }],
+    const keyOla = getPersonSortKey(
+      [{ personId: "p-ola", share: 100 }],
       PEOPLE,
     );
     const keySara = getPersonSortKey(
@@ -104,9 +104,9 @@ describe("getPersonSortKey", () => {
     );
     const keyFelles = getPersonSortKey(undefined, PEOPLE);
 
-    assert.equal(keyHenrik, "Henrik");
+    assert.equal(keyOla, "Ola");
     assert.equal(keySara, "Sara");
-    assert.ok(keyHenrik.localeCompare(keySara, "nb") < 0);
+    assert.ok(keyOla.localeCompare(keySara, "nb") < 0);
     assert.ok(keySara.localeCompare(keyFelles, "nb") < 0);
   });
 });
@@ -116,11 +116,11 @@ describe("findDuplicateSubscriptions", () => {
     const subs: Subscription[] = [
       {
         id: "s1",
-        name: "Spotify Henrik",
+        name: "Spotify Ola",
         category: "Musikk",
         monthly: 129,
         renewal: "",
-        splits: [{ personId: "p-henrik", share: 100 }],
+        splits: [{ personId: "p-ola", share: 100 }],
       },
       {
         id: "s2",
@@ -128,7 +128,7 @@ describe("findDuplicateSubscriptions", () => {
         category: "Musikk",
         monthly: 69,
         renewal: "",
-        splits: [{ personId: "p-marie", share: 100 }],
+        splits: [{ personId: "p-emma", share: 100 }],
       },
       {
         id: "s3",
@@ -136,7 +136,7 @@ describe("findDuplicateSubscriptions", () => {
         category: "Musikk",
         monthly: 129,
         renewal: "",
-        splits: [{ personId: "p-sonja", share: 100 }],
+        splits: [{ personId: "p-liam", share: 100 }],
       },
       {
         id: "s4",
@@ -175,7 +175,7 @@ describe("computeStatistics", () => {
           monthly: 50000,
           origin: "Jobb A",
           date: "01.11.2026",
-          splits: [{ personId: "p-henrik", share: 100 }],
+          splits: [{ personId: "p-ola", share: 100 }],
         },
         {
           id: "in2",
@@ -196,7 +196,7 @@ describe("computeStatistics", () => {
           origin: "",
           date: "01.11.2026",
           splits: [
-            { personId: "p-henrik", share: 50 },
+            { personId: "p-ola", share: 50 },
             { personId: "p-sara", share: 50 },
           ],
         },
@@ -215,7 +215,7 @@ describe("computeStatistics", () => {
           monthly: 4000,
           origin: "",
           date: "01.11.2026",
-          splits: [{ personId: "p-marie", share: 100 }],
+          splits: [{ personId: "p-emma", share: 100 }],
         },
         {
           id: "ex4",
@@ -224,7 +224,7 @@ describe("computeStatistics", () => {
           monthly: 5000,
           origin: "",
           date: "01.11.2026",
-          splits: [{ personId: "p-sonja", share: 100 }],
+          splits: [{ personId: "p-liam", share: 100 }],
         },
       ],
       insurance: [
@@ -240,19 +240,19 @@ describe("computeStatistics", () => {
       subscriptions: [
         {
           id: "s1",
-          name: "Spotify Marie",
+          name: "Spotify Emma",
           category: "Musikk",
           monthly: 129,
           renewal: "",
-          splits: [{ personId: "p-marie", share: 100 }],
+          splits: [{ personId: "p-emma", share: 100 }],
         },
         {
           id: "s2",
-          name: "Spotify Sonja",
+          name: "Spotify Liam",
           category: "Musikk",
           monthly: 129,
           renewal: "",
-          splits: [{ personId: "p-sonja", share: 100 }],
+          splits: [{ personId: "p-liam", share: 100 }],
         },
       ],
       goals: [
@@ -290,14 +290,14 @@ describe("computeStatistics", () => {
     assert.equal(sumPeopleIncome, stats.income);
     assert.equal(sumPeopleSaving, stats.saving);
 
-    const marie = stats.peopleBreakdown.find((p) => p.id === "p-marie");
-    const sonja = stats.peopleBreakdown.find((p) => p.id === "p-sonja");
-    const henrik = stats.peopleBreakdown.find((p) => p.id === "p-henrik");
+    const emma = stats.peopleBreakdown.find((p) => p.id === "p-emma");
+    const liam = stats.peopleBreakdown.find((p) => p.id === "p-liam");
+    const ola = stats.peopleBreakdown.find((p) => p.id === "p-ola");
 
-    assert.equal(marie?.totalExpense, 4129);
-    assert.equal(sonja?.totalExpense, 5129);
-    assert.equal(henrik?.directExpense, 0);
-    assert.equal(henrik?.sharedExpense, 10000);
+    assert.equal(emma?.totalExpense, 4129);
+    assert.equal(liam?.totalExpense, 5129);
+    assert.equal(ola?.directExpense, 0);
+    assert.equal(ola?.sharedExpense, 10000);
     assert.equal(stats.duplicates.length, 1);
     assert.equal(stats.duplicates[0].count, 2);
   });
@@ -313,7 +313,7 @@ describe("computeStatistics", () => {
           origin: "",
           date: "01.11.2026",
           splits: [
-            { personId: "p-henrik", share: 50 },
+            { personId: "p-ola", share: 50 },
             { personId: "p-sara", share: 50 },
           ],
         },
@@ -327,7 +327,7 @@ describe("computeStatistics", () => {
           monthKey: "2026-11",
           origin: "",
           date: "14.11.2026",
-          splits: [{ personId: "p-henrik", share: 100 }],
+          splits: [{ personId: "p-ola", share: 100 }],
         },
         {
           id: "ex-once-dec",
@@ -339,17 +339,17 @@ describe("computeStatistics", () => {
           monthKey: "2026-12",
           origin: "",
           date: "10.12.2026",
-          splits: [{ personId: "p-henrik", share: 100 }],
+          splits: [{ personId: "p-ola", share: 100 }],
         },
       ],
     });
 
-    const novHenrik = computeStatistics(data, "2026-11", false, "p-henrik");
-    assert.equal(novHenrik.expense, 1000 + 1500);
+    const novOla = computeStatistics(data, "2026-11", false, "p-ola");
+    assert.equal(novOla.expense, 1000 + 1500);
 
-    const yearHenrik = computeStatistics(data, "2026-11", true, "p-henrik");
+    const yearOla = computeStatistics(data, "2026-11", true, "p-ola");
     // 1000 * 12 (half of recurring Strøm) + 1500 (Nov once) + 3000 (Dec once)
-    assert.equal(yearHenrik.expense, 12000 + 1500 + 3000);
+    assert.equal(yearOla.expense, 12000 + 1500 + 3000);
   });
 
   it("includes Felles items at 100% when filtering Statistics by a person while keeping peopleBreakdown conservation", () => {
@@ -364,13 +364,13 @@ describe("computeStatistics", () => {
           date: "01.11.2026",
         },
         {
-          id: "ex-henrik",
+          id: "ex-ola",
           category: "Transport",
           name: "Drivstoff",
           monthly: 2000,
           origin: "",
           date: "01.11.2026",
-          splits: [{ personId: "p-henrik", share: 100 }],
+          splits: [{ personId: "p-ola", share: 100 }],
         },
         {
           id: "ex-sara",
@@ -384,9 +384,9 @@ describe("computeStatistics", () => {
       ],
     });
 
-    const henrikStats = computeStatistics(data, "2026-11", false, "p-henrik");
-    // Henrik sees own (2000) + 100% of Felles (6000) = 8000, matching Overview/Budget
-    assert.equal(henrikStats.expense, 8000);
+    const olaStats = computeStatistics(data, "2026-11", false, "p-ola");
+    // Ola sees own (2000) + 100% of Felles (6000) = 8000, matching Overview/Budget
+    assert.equal(olaStats.expense, 8000);
 
     const allStats = computeStatistics(data, "2026-11", false, "all");
     // Card 3 peopleBreakdown keeps strict zero-double-counting conservation
@@ -407,35 +407,32 @@ describe("getBudgetShareForPerson & isSharedItem", () => {
       true,
     );
     assert.equal(
-      isSharedItem([{ personId: "p-henrik", share: 100 }], VALID_IDS),
+      isSharedItem([{ personId: "p-ola", share: 100 }], VALID_IDS),
       false,
     );
 
     assert.equal(getBudgetShareForPerson(undefined, "all", VALID_IDS), 100);
     assert.equal(getBudgetShareForPerson(undefined, "shared", VALID_IDS), 100);
-    assert.equal(
-      getBudgetShareForPerson(undefined, "p-henrik", VALID_IDS),
-      100,
-    );
+    assert.equal(getBudgetShareForPerson(undefined, "p-ola", VALID_IDS), 100);
     assert.equal(getBudgetShareForPerson(undefined, "p-sara", VALID_IDS), 100);
-    assert.equal(getBudgetShareForPerson(undefined, "p-marie", VALID_IDS), 100);
-    assert.equal(getBudgetShareForPerson(undefined, "p-sonja", VALID_IDS), 100);
+    assert.equal(getBudgetShareForPerson(undefined, "p-emma", VALID_IDS), 100);
+    assert.equal(getBudgetShareForPerson(undefined, "p-liam", VALID_IDS), 100);
   });
 
   it("allocates split and solo items only to their assigned people", () => {
     const split = [
-      { personId: "p-henrik", share: 60 },
+      { personId: "p-ola", share: 60 },
       { personId: "p-sara", share: 40 },
     ];
     assert.equal(getBudgetShareForPerson(split, "all", VALID_IDS), 100);
     assert.equal(getBudgetShareForPerson(split, "shared", VALID_IDS), 0);
-    assert.equal(getBudgetShareForPerson(split, "p-henrik", VALID_IDS), 60);
+    assert.equal(getBudgetShareForPerson(split, "p-ola", VALID_IDS), 60);
     assert.equal(getBudgetShareForPerson(split, "p-sara", VALID_IDS), 40);
-    assert.equal(getBudgetShareForPerson(split, "p-marie", VALID_IDS), 0);
+    assert.equal(getBudgetShareForPerson(split, "p-emma", VALID_IDS), 0);
 
-    const soloMarie = [{ personId: "p-marie", share: 100 }];
-    assert.equal(getBudgetShareForPerson(soloMarie, "p-marie", VALID_IDS), 100);
-    assert.equal(getBudgetShareForPerson(soloMarie, "p-henrik", VALID_IDS), 0);
-    assert.equal(getBudgetShareForPerson(soloMarie, "shared", VALID_IDS), 0);
+    const soloEmma = [{ personId: "p-emma", share: 100 }];
+    assert.equal(getBudgetShareForPerson(soloEmma, "p-emma", VALID_IDS), 100);
+    assert.equal(getBudgetShareForPerson(soloEmma, "p-ola", VALID_IDS), 0);
+    assert.equal(getBudgetShareForPerson(soloEmma, "shared", VALID_IDS), 0);
   });
 });

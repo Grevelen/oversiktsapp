@@ -184,17 +184,17 @@ describe("budgetEngine", () => {
     const data = migrateAppData({
       onboardingComplete: true,
       people: [
-        { id: "p-henrik", name: "Henrik", color: "#0C624E" },
+        { id: "p-ola", name: "Ola", color: "#0C624E" },
         { id: "p-sara", name: "Sara", color: "#2E5E8C" },
-        { id: "p-marie", name: "Marie", color: "#95610F" },
+        { id: "p-emma", name: "Emma", color: "#95610F" },
       ],
       incomes: [
         {
-          id: "in-h",
+          id: "in-o",
           name: "Lønn",
           category: "Lønn",
           monthly: 50000,
-          splits: [{ personId: "p-henrik", share: 100 }],
+          splits: [{ personId: "p-ola", share: 100 }],
         },
         {
           id: "in-s",
@@ -223,16 +223,16 @@ describe("budgetEngine", () => {
           category: "Bolig",
           monthly: 20000,
           splits: [
-            { personId: "p-henrik", share: 50 },
+            { personId: "p-ola", share: 50 },
             { personId: "p-sara", share: 50 },
           ],
         },
         {
-          id: "e-marie",
+          id: "e-emma",
           name: "Fotball",
           category: "Barn",
           monthly: 1500,
-          splits: [{ personId: "p-marie", share: 100 }],
+          splits: [{ personId: "p-emma", share: 100 }],
         },
       ],
       goals: [
@@ -248,24 +248,24 @@ describe("budgetEngine", () => {
       ],
     });
 
-    // Henrik: 50k own + 3.5k Felles income = 53.5k; 10k split + 8k Felles expense = 18k; 2k Felles saving
-    const henrik = calculateBudget(data, "2026-11", "p-henrik");
-    assert.equal(henrik.income, 53500);
-    assert.equal(henrik.expense, 18000);
-    assert.equal(henrik.saving, 2000);
-    assert.equal(henrik.left, 33500);
-    assert.equal(henrik.rows.length, 2);
+    // Ola: 50k own + 3.5k Felles income = 53.5k; 10k split + 8k Felles expense = 18k; 2k Felles saving
+    const ola = calculateBudget(data, "2026-11", "p-ola");
+    assert.equal(ola.income, 53500);
+    assert.equal(ola.expense, 18000);
+    assert.equal(ola.saving, 2000);
+    assert.equal(ola.left, 33500);
+    assert.equal(ola.rows.length, 2);
     assert.equal(
-      getIncomesForMonthFiltered(data, "2026-11", "p-henrik").length,
+      getIncomesForMonthFiltered(data, "2026-11", "p-ola").length,
       2,
     );
 
-    // Marie: 3.5k Felles income; 1.5k own + 8k Felles expense = 9.5k; 2k Felles saving
-    const marie = calculateBudget(data, "2026-11", "p-marie");
-    assert.equal(marie.income, 3500);
-    assert.equal(marie.expense, 9500);
-    assert.equal(marie.saving, 2000);
-    assert.equal(marie.rows.length, 2);
+    // Emma: 3.5k Felles income; 1.5k own + 8k Felles expense = 9.5k; 2k Felles saving
+    const emma = calculateBudget(data, "2026-11", "p-emma");
+    assert.equal(emma.income, 3500);
+    assert.equal(emma.expense, 9500);
+    assert.equal(emma.saving, 2000);
+    assert.equal(emma.rows.length, 2);
 
     // Shared only: 3.5k Felles income, 8k Felles expense, 2k Felles saving
     const shared = calculateBudget(data, "2026-11", "shared");

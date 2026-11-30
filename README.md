@@ -1,10 +1,12 @@
-# Overs Finance
+# Overs
 
-Overs er en personlig økonomiapp bygget med Expo og React Native. Appen samler budsjett, forsikringer, abonnement, sparing og økonomisk innsikt i én oversikt, med valgfri skylagring og gruppedeling via Supabase.
+Overs er en personlig økonomiapp bygget med Expo og React Native. Appen samler budsjett, forsikringer, abonnement, sparing og statistikk i én oversikt, med støtte for flere budsjettark, personer, avdelinger og valgfri skysynkronisering via Supabase.
+
+Nettside: [oversfinance.no](https://oversfinance.no)
 
 ## Status
-- Versjon `0.1.1` (TestFlight)
-- Offline-first lokal lagring via `AsyncStorage`, med automatisk privat skysynk (`Min sky`) og grupper via Supabase + RLS.
+- Versjon `0.2.0` (TestFlight)
+- Offline-first lokal lagring via `AsyncStorage`, med valgfri privat skysynk (`Min sky`) og delte budsjetter via Supabase + RLS.
 
 ## Arkitektur
 ```text
@@ -49,5 +51,8 @@ npm test
 npx expo start
 ```
 
+## Nettside (`oversfinance.no`)
+Statiske HTML/CSS-sider for forside, personvern, vilkår og støtte (norsk + engelsk) ligger i `website/`.
+
 ## EAS
-EAS-prosjektet er konfigurert som `@grevelen/overs`. Kjør nye migreringer i `supabase/migrations/` i Supabase SQL Editor før ny produksjonsrelease.
+Kjør eventuelle nye migreringer i `supabase/migrations/` i Supabase SQL Editor før ny produksjonsrelease.
