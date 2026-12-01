@@ -40,6 +40,7 @@ export function OverviewScreen({
   openQuickAdd,
   openAdd,
   onJoinWithCode,
+  onOpenImport,
   go,
 }: {
   annual: boolean;
@@ -59,6 +60,7 @@ export function OverviewScreen({
   openQuickAdd: () => void;
   openAdd: (kind: Exclude<FormKind, null>) => void;
   onJoinWithCode: () => void;
+  onOpenImport: () => void;
   go: (t: Tab) => void;
 }) {
   const { tr } = useI18n();
@@ -210,30 +212,63 @@ export function OverviewScreen({
             </Text>
           </Pressable>
         )}
-        <View style={[S.onboardingRow, { marginTop: 14 }]}>
+        <View style={S.onboardingSplitRow}>
           <Pressable
             onPress={onJoinWithCode}
             accessibilityRole="button"
             style={({ pressed }) => [
-              S.onboardingMain,
+              S.onboardingSplitCard,
               pressed && S.pressedSubtle,
             ]}
           >
-            <View style={S.onboardingNumber}>
-              <Ionicons name="keypad-outline" size={18} color={C.green} />
+            <View style={S.onboardingSplitTop}>
+              <View style={S.onboardingNumber}>
+                <Ionicons name="keypad-outline" size={18} color={C.green} />
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={C.muted} />
             </View>
-            <View style={S.flex}>
-              <Text style={S.cardTitle}>
-                {tr("Har du en invitasjonskode?", "Have an invite code?")}
+            <View>
+              <Text style={S.cardTitle} numberOfLines={1}>
+                {tr("Invitasjonskode", "Invite code")}
               </Text>
-              <Text style={S.cardSub}>
+              <Text style={S.cardSub} numberOfLines={2}>
                 {tr(
-                  "Bli med i et delt budsjett med en gang.",
-                  "Join a shared budget right away.",
+                  "Bli med i et delt budsjett.",
+                  "Join a shared budget.",
                 )}
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={18} color={C.muted} />
+          </Pressable>
+
+          <Pressable
+            onPress={onOpenImport}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              S.onboardingSplitCard,
+              pressed && S.pressedSubtle,
+            ]}
+          >
+            <View style={S.onboardingSplitTop}>
+              <View style={S.onboardingNumber}>
+                <Ionicons
+                  name="cloud-upload-outline"
+                  size={18}
+                  color={C.green}
+                />
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={C.muted} />
+            </View>
+            <View>
+              <Text style={S.cardTitle} numberOfLines={1}>
+                {tr("Importer", "Import")}
+              </Text>
+              <Text style={S.cardSub} numberOfLines={2}>
+                {tr(
+                  "Last opp Excel eller CSV.",
+                  "Upload Excel or CSV.",
+                )}
+              </Text>
+            </View>
           </Pressable>
         </View>
         <Modal

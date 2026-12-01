@@ -1299,6 +1299,26 @@ export const S = StyleSheet.create({
     gap: 11,
     minHeight: 44,
   },
+  onboardingSplitRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 14,
+    marginBottom: 9,
+  },
+  onboardingSplitCard: {
+    flex: 1,
+    backgroundColor: C.surface,
+    borderWidth: 1.25,
+    borderColor: C.line,
+    borderRadius: 17,
+    padding: 12,
+    gap: 8,
+  },
+  onboardingSplitTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
   celebrationRoot: {
     flex: 1,
     backgroundColor: C.backdropDialog,

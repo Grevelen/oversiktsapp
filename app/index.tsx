@@ -40,7 +40,10 @@ import {
 } from "../src/domain/peopleEngine";
 import { getBudgetShareForPerson } from "../src/domain/statisticsEngine";
 import { addCustomCategory } from "../src/domain/categoryMatcher";
+import { applyImportedItems } from "../src/domain/import/importApplier";
+import type { ImportDraftItem } from "../src/domain/import/importTypes";
 import {
+  countText,
   kr,
   setFormattingPreferences,
   toMonthKey,
@@ -70,6 +73,7 @@ import {
   type MoreMenuSection,
 } from "../src/components/MoreMenuModal";
 import { StatisticsModal } from "../src/components/StatisticsModal";
+import { ImportModal } from "../src/components/ImportModal";
 import { QuickAddModal } from "../src/components/QuickAddModal";
 import {
   ItemFormModal,
@@ -109,6 +113,7 @@ export default function App() {
     "join-now" | "after-login" | null
   >(null);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [annualView, setAnnualView] = useState(false);
   const [activePersonFilter, setActivePersonFilter] =
@@ -514,6 +519,21 @@ export default function App() {
       label,
       workspaceKey: activeWorkspaceKey,
     });
+
+  const handleConfirmImport = (items: ImportDraftItem[]) => {
+    setData((prev) => {
+      const result = applyImportedItems(prev, items, activeMonthKey);
+      if (result.addedCount === 0) return prev;
+      snapshot(
+        tr(
+          `${countText(result.addedCount, "post", "poster")} importert`,
+          `${countText(result.addedCount, "item", "items")} imported`,
+        ),
+        prev,
+      );
+      return result.data;
+    });
+  };
 
   const notifyIfHiddenByFilter = (splits: BudgetItem["splits"]) => {
     savedInFormRef.current = true;
@@ -1230,6 +1250,7 @@ export default function App() {
                 openQuickAdd={() => setQuickAddOpen(true)}
                 openAdd={openAdd}
                 onJoinWithCode={openJoinWithCodeFromOnboarding}
+                onOpenImport={() => setImportOpen(true)}
                 go={setTab}
               />
             )}
@@ -1352,6 +1373,7 @@ export default function App() {
             joinCodeIntent={joinCodeIntent}
             onClearJoinCodeIntent={clearJoinCodeIntent}
             onOpenStatistics={() => setStatsOpen(true)}
+            onOpenImport={() => setImportOpen(true)}
             onReset={resetAppData}
             onAccountDeleted={handleAccountDeleted}
             session={session}
@@ -1377,6 +1399,13 @@ export default function App() {
             onDeletePerson={deletePerson}
             onChangeLocale={changeLocale}
             onChangeCurrency={changeCurrency}
+          />
+
+          <ImportModal
+            visible={importOpen}
+            close={() => setImportOpen(false)}
+            data={data}
+            onConfirmImport={handleConfirmImport}
           />
 
           <StatisticsModal

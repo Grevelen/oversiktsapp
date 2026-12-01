@@ -105,6 +105,7 @@ export function MoreMenuModal({
   joinCodeIntent = null,
   onClearJoinCodeIntent,
   onOpenStatistics,
+  onOpenImport,
   onReset,
   onAccountDeleted,
   session,
@@ -138,6 +139,7 @@ export function MoreMenuModal({
   joinCodeIntent?: "join-now" | "after-login" | null;
   onClearJoinCodeIntent?: () => void;
   onOpenStatistics: () => void;
+  onOpenImport: () => void;
   onReset: () => void;
   onAccountDeleted: () => Promise<void>;
   session: Session | null;
@@ -1092,8 +1094,8 @@ export function MoreMenuModal({
       icon: "shield-checkmark-outline",
       title: tr("Data og personvern", "Data & privacy"),
       subtitle: tr(
-        "Eksport, personvernerklæring og nullstilling",
-        "Export, privacy policy, and reset",
+        "Import, eksport, personvern og nullstilling",
+        "Import, export, privacy, and reset",
       ),
     },
     {
@@ -1244,6 +1246,45 @@ export function MoreMenuModal({
                         {tr(
                           "Fordeling per kategori, person og avdeling",
                           "Breakdown by category, person & department",
+                        )}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={18}
+                      color={C.green}
+                    />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      handleClose();
+                      if (Platform.OS === "ios") {
+                        setTimeout(onOpenImport, 180);
+                      } else {
+                        onOpenImport();
+                      }
+                    }}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      S.menuRow,
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <View style={S.menuRowIcon}>
+                      <Ionicons
+                        name="cloud-upload-outline"
+                        size={21}
+                        color={C.green}
+                      />
+                    </View>
+                    <View style={S.flex}>
+                      <Text style={S.menuRowTitle}>
+                        {tr("Importer budsjett", "Import budget")}
+                      </Text>
+                      <Text style={S.menuRowSub}>
+                        {tr(
+                          "Last opp Excel, CSV eller tabell fra KI",
+                          "Upload Excel, CSV, or table from AI",
                         )}
                       </Text>
                     </View>
@@ -2789,6 +2830,46 @@ export function MoreMenuModal({
                       "Information about privacy and storage",
                     )}
                   />
+
+                  <Pressable
+                    onPress={() => {
+                      handleClose();
+                      if (Platform.OS === "ios") {
+                        setTimeout(onOpenImport, 180);
+                      } else {
+                        onOpenImport();
+                      }
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr(
+                      "Importer fra Excel eller CSV",
+                      "Import from Excel or CSV",
+                    )}
+                    style={({ pressed }) => [
+                      S.aboutPrivacyNote,
+                      { marginBottom: 10 },
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Ionicons
+                      name="cloud-upload-outline"
+                      size={19}
+                      color={C.green}
+                    />
+                    <View style={S.flex}>
+                      <Text style={S.aboutPrivacyNoteText}>
+                        {tr(
+                          "Importer fra Excel eller CSV",
+                          "Import from Excel or CSV",
+                        )}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={17}
+                      color={C.green}
+                    />
+                  </Pressable>
 
                   <Pressable
                     onPress={exportMyData}
