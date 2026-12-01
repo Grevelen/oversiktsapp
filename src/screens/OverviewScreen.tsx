@@ -9,6 +9,7 @@ import type {
   PersonFilter,
   Tab,
 } from "../domain/types";
+import { resolveBudgetType } from "../domain/catalogs";
 import { fmtPct, kr } from "../domain/formatters";
 import { getBudgetShareForPerson } from "../domain/statisticsEngine";
 import { useI18n } from "../i18n";
@@ -352,6 +353,7 @@ export function OverviewScreen({
     activeTotals.income > 0
       ? Math.round((activeTotals.saving / activeTotals.income) * 100)
       : 0;
+  const isBusiness = resolveBudgetType(data.budgetType) === "business";
   const hasUrgentInsight = insights.some(
     (i) => i.id === "negative-budget" || i.id.startsWith("duplicate-sub-"),
   );
@@ -359,13 +361,19 @@ export function OverviewScreen({
   const insightActionLabel = (insight: Insight): string => {
     switch (insight.id) {
       case "income-missing":
-        return tr("Legg til inntekt", "Add income");
+        return isBusiness
+          ? tr("Legg til inntekt", "Add revenue")
+          : tr("Legg til inntekt", "Add income");
       case "expense-missing":
-        return tr("Legg til utgift", "Add expense");
+        return isBusiness
+          ? tr("Legg til kostnad", "Add expense")
+          : tr("Legg til utgift", "Add expense");
       case "subscription-missing":
         return tr("Legg til abonnement", "Add subscription");
       case "insurance-missing":
         return tr("Legg til forsikring", "Add insurance");
+      case "business-top-department":
+        return tr("Åpne statistikk", "Open statistics");
       default:
         if (insight.target === "Forsikringer")
           return tr("Åpne forsikringer", "Open insurance");
@@ -383,6 +391,7 @@ export function OverviewScreen({
     if (insight.id === "subscription-missing") return openAdd("subscription");
     if (insight.id === "insurance-missing") return openAdd("insurance");
     if (insight.id === "buffer-missing") return openAdd("goal");
+    if (insight.id === "business-top-department") return openStatistics();
     if (insight.id === "budget-surplus") return openBudget();
     go(insight.target);
   };
@@ -520,7 +529,9 @@ export function OverviewScreen({
                           color={C.green}
                         />
                         <Text style={S.reviewedButtonText}>
-                          {tr("Opprett sparemål", "Create goal")}
+                          {isBusiness
+                            ? tr("Opprett driftsbuffer", "Create reserve")
+                            : tr("Opprett sparemål", "Create goal")}
                         </Text>
                       </Pressable>
                     </>
