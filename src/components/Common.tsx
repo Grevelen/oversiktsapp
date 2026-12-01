@@ -196,26 +196,32 @@ export function PeriodControl({
       }}
       hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
       accessibilityRole="button"
-      accessibilityLabel={tr(
-        "Bytt mellom måned og år",
-        "Switch between month and year",
-      )}
+      accessibilityLabel={
+        annual
+          ? tr("Viser år. Bytt til måned", "Showing year. Switch to month")
+          : tr("Viser måned. Bytt til år", "Showing month. Switch to year")
+      }
       accessibilityHint={tr(
         "Bytter visning mellom måned og år på alle sider",
         "Toggles display between monthly and annual totals across all tabs",
       )}
-      style={({ pressed }) => [S.headerPeriodToggle, pressed && S.pressedSoft]}
+      style={({ pressed }) => [
+        S.headerPeriodToggle,
+        annual && S.headerPeriodToggleAnnual,
+        pressed && S.pressedSoft,
+      ]}
     >
-      <View style={[S.headerPeriodSeg, !annual && S.headerPeriodSegOn]}>
-        <Text style={[S.headerPeriodText, !annual && S.headerPeriodTextOn]}>
-          {tr("mnd", "mo")}
-        </Text>
-      </View>
-      <View style={[S.headerPeriodSeg, annual && S.headerPeriodSegOn]}>
-        <Text style={[S.headerPeriodText, annual && S.headerPeriodTextOn]}>
-          {tr("år", "yr")}
-        </Text>
-      </View>
+      <Text
+        style={[S.headerPeriodText, annual && S.headerPeriodTextAnnual]}
+        numberOfLines={1}
+      >
+        {annual ? tr("År", "Yr") : tr("Mnd", "Mo")}
+      </Text>
+      <Ionicons
+        name="swap-horizontal-outline"
+        size={12}
+        color={annual ? C.green : C.muted}
+      />
     </Pressable>
   );
 }

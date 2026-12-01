@@ -41,34 +41,29 @@ export const S = StyleSheet.create({
     justifyContent: "center",
   },
   headerPeriodToggle: {
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: C.icon,
+    height: 32,
+    minWidth: 58,
+    paddingHorizontal: 10,
+    borderRadius: 16,
+    backgroundColor: C.surface,
     borderWidth: 1,
     borderColor: C.cardHairline,
-    padding: 3,
     flexDirection: "row",
     alignItems: "center",
-  },
-  headerPeriodSeg: {
-    height: 28,
-    minWidth: 30,
-    paddingHorizontal: 8,
-    borderRadius: 14,
-    alignItems: "center",
     justifyContent: "center",
+    gap: 4,
   },
-  headerPeriodSegOn: {
-    backgroundColor: C.dark,
+  headerPeriodToggleAnnual: {
+    backgroundColor: C.icon,
+    borderColor: "rgba(12, 98, 78, 0.18)",
   },
   headerPeriodText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "700",
     color: C.sub,
   },
-  headerPeriodTextOn: {
-    color: C.white,
-    fontWeight: "800",
+  headerPeriodTextAnnual: {
+    color: C.green,
   },
   headerContextRow: {
     flexDirection: "row",

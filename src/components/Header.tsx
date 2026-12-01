@@ -171,11 +171,13 @@ export function Header({
             </Text>
           </View>
           <View style={S.headerActions}>
-            <PeriodControl
-              annual={annual}
-              toggle={togglePeriod}
-              variant="header"
-            />
+            {onboardingComplete ? (
+              <PeriodControl
+                annual={annual}
+                toggle={togglePeriod}
+                variant="header"
+              />
+            ) : null}
             <Pressable
               onPress={onCloudPress}
               hitSlop={4}
