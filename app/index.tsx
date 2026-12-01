@@ -1470,6 +1470,11 @@ export default function App() {
                 openBudget={() => setTab("Budsjett")}
                 openBudgetSection={requestOpenBudgetSection}
                 openStatistics={() => setStatsOpen(true)}
+                openPeople={() => {
+                  setMenuOpenPeople(true);
+                  setMenuInitialSection("family");
+                  setAboutOpen(true);
+                }}
                 openQuickAdd={() => setQuickAddOpen(true)}
                 openAdd={openAdd}
                 onJoinWithCode={openJoinWithCodeFromOnboarding}

@@ -36,6 +36,26 @@ export type AppLocale = "nb" | "en";
 
 export type BudgetType = "personal" | "business";
 
+export type OverviewCardId =
+  // Personal
+  | "weekly-safe-spend"
+  | "money-leaks"
+  | "goals-on-track"
+  | "expense-split"
+  | "loan-breakdown"
+  | "fixed-baseline"
+  | "insurance-subs"
+  // Business
+  | "business-result"
+  | "break-even-runway"
+  | "owner-payout"
+  | "state-money"
+  | "departments"
+  | "software-saas"
+  | "payroll-cogs"
+  // Shared optional
+  | "upcoming-renewals";
+
 export type SortMode =
   | "cost-desc"
   | "cost-asc"
@@ -188,6 +208,8 @@ export type AppData = {
   itemGroups?: ItemGroup[];
   customSortOrders?: CustomSortOrders;
   sortPreferences?: PreferredSortModes;
+  /** User-selected & ordered overview sheets per budget type. */
+  overviewCards?: Partial<Record<BudgetType, OverviewCardId[]>>;
   dismissedInsights?: string[];
   skippedSetup?: string[];
   onboardingComplete?: boolean;

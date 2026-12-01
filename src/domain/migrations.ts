@@ -27,6 +27,7 @@ import {
   normalizeItemGroups,
   normalizeSortPreferences,
 } from "./groupingEngine";
+import { normalizeOverviewCards } from "./overviewCardsEngine";
 
 export const DATA_VERSION = 8;
 export const STORAGE_KEY = "@oversiktsapp/v061";
@@ -235,6 +236,7 @@ export function migrateAppData(input: unknown): AppData {
     }
   }
   const sortPreferences = normalizeSortPreferences(old.sortPreferences);
+  const overviewCards = normalizeOverviewCards(old.overviewCards);
 
   const budgetName =
     typeof old.budgetName === "string" && old.budgetName.trim()
@@ -272,6 +274,7 @@ export function migrateAppData(input: unknown): AppData {
     itemGroups,
     customSortOrders,
     sortPreferences,
+    ...(overviewCards ? { overviewCards } : {}),
     dismissedInsights,
     skippedSetup,
     onboardingComplete:

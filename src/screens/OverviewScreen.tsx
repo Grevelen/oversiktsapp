@@ -1,11 +1,14 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import { Modal, Pressable, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type {
   AppData,
   BudgetSummary,
+  BudgetType,
   FormKind,
   Insight,
+  OverviewCardId,
   PersonFilter,
   Tab,
 } from "../domain/types";
@@ -13,14 +16,15 @@ import { resolveBudgetType } from "../domain/catalogs";
 import { kr } from "../domain/formatters";
 import {
   buildOverviewDashboard,
+  DEFAULT_OVERVIEW_CARDS,
+  OVERVIEW_CARD_CATALOG,
   type OverviewCardAction,
-  type OverviewMetricCardModel,
-  type OverviewPulseModel,
+  type OverviewSheetCardModel,
 } from "../domain/overviewCardsEngine";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
-import { MonthNavigator, Stat } from "../components/Common";
+import { MonthNavigator, SheetHandle, Stat } from "../components/Common";
 import { IntroCelebrationModal } from "../components/IntroCelebrationModal";
 
 export function OverviewScreen({
@@ -38,6 +42,7 @@ export function OverviewScreen({
   openBudget,
   openBudgetSection,
   openStatistics,
+  openPeople,
   openQuickAdd,
   openAdd,
   onJoinWithCode,
@@ -58,6 +63,7 @@ export function OverviewScreen({
   openBudget: () => void;
   openBudgetSection: (section: "income" | "expense" | "saving") => void;
   openStatistics: () => void;
+  openPeople: () => void;
   openQuickAdd: () => void;
   openAdd: (kind: Exclude<FormKind, null>) => void;
   onJoinWithCode: () => void;
@@ -67,6 +73,7 @@ export function OverviewScreen({
   const { tr, locale } = useI18n();
   const [all, setAll] = useState(false);
   const [insightsOpen, setInsightsOpen] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
   const [showIntroCelebration, setShowIntroCelebration] = useState(false);
   const [showSkipIntroConfirm, setShowSkipIntroConfirm] = useState(false);
   const dashboard = useMemo(
@@ -348,9 +355,48 @@ export function OverviewScreen({
 
   const handleDashboardAction = (action: OverviewCardAction) => {
     if (action.type === "statistics") return openStatistics();
+    if (action.type === "budget") return openBudget();
     if (action.type === "budgetSection") return openBudgetSection(action.section);
     if (action.type === "add") return openAdd(action.kind);
+    if (action.type === "people") return openPeople();
     go(action.tab);
+  };
+
+  const updateOverviewCards = (nextIds: OverviewCardId[]) => {
+    setData((prev) => ({
+      ...prev,
+      overviewCards: {
+        ...prev.overviewCards,
+        [dashboard.budgetType]: nextIds,
+      },
+    }));
+  };
+
+  const handleToggleOverviewCard = (cardId: OverviewCardId) => {
+    const current = dashboard.selectedIds;
+    if (current.includes(cardId)) {
+      if (current.length <= 1) return;
+      updateOverviewCards(current.filter((id) => id !== cardId));
+    } else {
+      updateOverviewCards([...current, cardId]);
+    }
+  };
+
+  const handleMoveOverviewCard = (
+    cardId: OverviewCardId,
+    direction: -1 | 1,
+  ) => {
+    const current = [...dashboard.selectedIds];
+    const index = current.indexOf(cardId);
+    const nextIndex = index + direction;
+    if (index < 0 || nextIndex < 0 || nextIndex >= current.length) return;
+    const [moved] = current.splice(index, 1);
+    current.splice(nextIndex, 0, moved);
+    updateOverviewCards(current);
+  };
+
+  const handleResetOverviewCards = () => {
+    updateOverviewCards([...DEFAULT_OVERVIEW_CARDS[dashboard.budgetType]]);
   };
 
   const insightActionLabel = (insight: Insight): string => {
@@ -736,90 +782,122 @@ export function OverviewScreen({
       </Pressable>
       <View style={S.overviewSectionHead}>
         <Text style={S.sectionTitle}>{dashboard.sectionTitle}</Text>
-        <View style={S.overviewPeriodPill}>
-          <Text style={S.overviewPeriodPillText}>{dashboard.periodTag}</Text>
-        </View>
+        <Pressable
+          onPress={() => setCustomizeOpen(true)}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={tr("Tilpass ark på forsiden", "Customize overview sheets")}
+          style={({ pressed }) => [
+            S.overviewCustomizeBtn,
+            pressed && S.pressedSoft,
+          ]}
+        >
+          <Ionicons name="options-outline" size={14} color={C.green} />
+          <Text style={S.overviewCustomizeBtnText}>
+            {tr("Tilpass", "Customize")}
+          </Text>
+        </Pressable>
       </View>
-      <OverviewPulseCard
-        pulse={dashboard.pulse}
-        onPress={() => handleDashboardAction(dashboard.pulse.action)}
+      <View style={S.overviewSheetList}>
+        {dashboard.cards.map((card) => (
+          <OverviewSheetCard
+            key={card.id}
+            card={card}
+            onAction={handleDashboardAction}
+          />
+        ))}
+      </View>
+      <OverviewCustomizeModal
+        visible={customizeOpen}
+        onClose={() => setCustomizeOpen(false)}
+        budgetType={dashboard.budgetType}
+        selectedIds={dashboard.selectedIds}
+        isCustomized={dashboard.isCustomized}
+        onToggle={handleToggleOverviewCard}
+        onMove={handleMoveOverviewCard}
+        onReset={handleResetOverviewCards}
       />
-      <View style={S.monthGrid}>
-        {[0, 2, 4].map((rowStart) => {
-          const rowCards = dashboard.cards.slice(rowStart, rowStart + 2);
-          if (rowCards.length === 0) return null;
-          return (
-            <View key={rowStart} style={S.monthGridRow}>
-              {rowCards.map((card) => (
-                <OverviewMetricCard
-                  key={card.id}
-                  card={card}
-                  onPress={() => handleDashboardAction(card.action)}
-                  onAdd={card.addKind ? () => openAdd(card.addKind!) : undefined}
-                />
-              ))}
-            </View>
-          );
-        })}
-      </View>
     </>
   );
 }
 
-function OverviewPulseCard({
-  pulse,
-  onPress,
+function OverviewSheetCard({
+  card,
+  onAction,
 }: {
-  pulse: OverviewPulseModel;
-  onPress: () => void;
+  card: OverviewSheetCardModel;
+  onAction: (action: OverviewCardAction) => void;
 }) {
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => onAction(card.action)}
       accessibilityRole="button"
-      accessibilityLabel={`${pulse.title}: ${pulse.badgeText}`}
-      style={({ pressed }) => [S.overviewPulseCard, pressed && S.pressedSoft]}
+      accessibilityLabel={`${card.title}${card.headline ? `: ${card.headline}` : ""}`}
+      style={({ pressed }) => [S.overviewSheetCard, pressed && S.pressedSoft]}
     >
-      <View style={S.overviewPulseHead}>
-        <View style={S.overviewPulseHeadLeft}>
-          <View style={S.overviewPulseIcon}>
-            <Ionicons name={pulse.icon} size={18} color={C.green} />
+      <View style={S.overviewSheetHead}>
+        <View style={S.overviewSheetHeadLeft}>
+          <View style={S.overviewSheetIcon}>
+            <Ionicons name={card.icon} size={18} color={C.green} />
           </View>
-          <Text numberOfLines={1} style={S.overviewPulseTitle}>
-            {pulse.title}
-          </Text>
+          <View style={S.overviewSheetTitleWrap}>
+            <Text numberOfLines={1} style={S.overviewSheetKicker}>
+              {card.kicker}
+            </Text>
+            <Text style={S.overviewSheetTitle}>{card.title}</Text>
+          </View>
         </View>
-        <View style={S.overviewPulseHeadRight}>
+        {card.badge ? (
           <View
             style={[
               S.overviewPulseBadge,
-              pulse.badgeTone === "positive" && S.overviewPulseBadgePositive,
-              pulse.badgeTone === "warning" && S.overviewPulseBadgeWarning,
-              pulse.badgeTone === "danger" && S.overviewPulseBadgeDanger,
+              card.badge.tone === "positive" && S.overviewPulseBadgePositive,
+              card.badge.tone === "warning" && S.overviewPulseBadgeWarning,
+              card.badge.tone === "danger" && S.overviewPulseBadgeDanger,
             ]}
           >
             <Text
               numberOfLines={1}
               style={[
                 S.overviewPulseBadgeText,
-                pulse.badgeTone === "positive" &&
+                card.badge.tone === "positive" &&
                   S.overviewPulseBadgeTextPositive,
-                pulse.badgeTone === "warning" &&
+                card.badge.tone === "warning" &&
                   S.overviewPulseBadgeTextWarning,
-                pulse.badgeTone === "danger" && S.overviewPulseBadgeTextDanger,
+                card.badge.tone === "danger" && S.overviewPulseBadgeTextDanger,
               ]}
             >
-              {pulse.badgeText}
+              {card.badge.text}
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={15} color={C.muted} />
-        </View>
+        ) : null}
       </View>
 
-      {pulse.hasIncome ? (
+      {card.headline ? (
+        <View style={S.overviewSheetHeadlineWrap}>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.72}
+            style={[
+              S.overviewSheetHeadline,
+              card.headlineTone === "positive" &&
+                S.overviewSheetHeadlinePositive,
+              card.headlineTone === "danger" && S.overviewSheetHeadlineDanger,
+            ]}
+          >
+            {card.headline}
+          </Text>
+          {card.headlineSub ? (
+            <Text style={S.overviewSheetHeadlineSub}>{card.headlineSub}</Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      {card.stackedBar && card.stackedBar.length > 0 ? (
         <>
           <View style={S.overviewPulseBar}>
-            {pulse.segments.map((seg) =>
+            {card.stackedBar.map((seg) =>
               seg.flex > 0 ? (
                 <View
                   key={seg.key}
@@ -832,7 +910,7 @@ function OverviewPulseCard({
             )}
           </View>
           <View style={S.overviewPulseStats}>
-            {pulse.segments.map((seg) => (
+            {card.stackedBar.map((seg) => (
               <View key={seg.key} style={S.overviewPulseStatCol}>
                 <View style={S.overviewPulseStatLabelRow}>
                   <View
@@ -849,10 +927,7 @@ function OverviewPulseCard({
                   numberOfLines={1}
                   adjustsFontSizeToFit
                   minimumFontScale={0.72}
-                  style={[
-                    S.overviewPulseStatValue,
-                    seg.tone === "danger" && S.overviewPulseStatValueDanger,
-                  ]}
+                  style={S.overviewPulseStatValue}
                 >
                   {seg.valueText}
                 </Text>
@@ -860,117 +935,388 @@ function OverviewPulseCard({
             ))}
           </View>
         </>
-      ) : (
-        <Text style={S.overviewPulseEmpty}>{pulse.emptyPrompt}</Text>
-      )}
+      ) : null}
+
+      {card.bars && card.bars.length > 0 ? (
+        <View style={S.overviewSheetBars}>
+          {card.bars.map((bar) => (
+            <View key={bar.key} style={S.overviewSheetBarRow}>
+              <View style={S.overviewSheetBarTop}>
+                <View style={S.overviewSheetBarLeft}>
+                  <View
+                    style={[
+                      S.overviewPulseDot,
+                      { backgroundColor: bar.color },
+                    ]}
+                  />
+                  <Text numberOfLines={1} style={S.overviewSheetBarLabel}>
+                    {bar.label}
+                  </Text>
+                </View>
+                <View style={S.overviewSheetBarRight}>
+                  <Text numberOfLines={1} style={S.overviewSheetBarVal}>
+                    {bar.valueText}
+                  </Text>
+                  {bar.statusBadge ? (
+                    <View
+                      style={[
+                        S.overviewSheetMiniStatus,
+                        bar.statusBadge.tone === "positive" &&
+                          S.overviewPulseBadgePositive,
+                        bar.statusBadge.tone === "warning" &&
+                          S.overviewPulseBadgeWarning,
+                        bar.statusBadge.tone === "danger" &&
+                          S.overviewPulseBadgeDanger,
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          S.overviewSheetMiniStatusText,
+                          bar.statusBadge.tone === "positive" &&
+                            S.overviewPulseBadgeTextPositive,
+                          bar.statusBadge.tone === "warning" &&
+                            S.overviewPulseBadgeTextWarning,
+                          bar.statusBadge.tone === "danger" &&
+                            S.overviewPulseBadgeTextDanger,
+                        ]}
+                      >
+                        {bar.statusBadge.text}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+              <View style={S.overviewSheetTrack}>
+                <View
+                  style={[
+                    S.overviewSheetFill,
+                    {
+                      width: `${Math.min(100, Math.max(2, bar.pct))}%`,
+                      backgroundColor: bar.color,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {card.facts && card.facts.length > 0 ? (
+        <View style={S.overviewSheetFacts}>
+          {card.facts.map((fact) => (
+            <View key={fact.key} style={S.overviewSheetFactRow}>
+              <View style={S.overviewSheetFactLeft}>
+                {fact.dotColor ? (
+                  <View
+                    style={[
+                      S.overviewPulseDot,
+                      { backgroundColor: fact.dotColor },
+                    ]}
+                  />
+                ) : null}
+                <Text numberOfLines={1} style={S.overviewSheetFactLabel}>
+                  {fact.label}
+                </Text>
+              </View>
+              <Text
+                numberOfLines={1}
+                style={[
+                  S.overviewSheetFactValue,
+                  fact.tone === "positive" && S.overviewPulseBadgeTextPositive,
+                  fact.tone === "warning" && S.overviewPulseBadgeTextWarning,
+                  fact.tone === "danger" && S.overviewPulseBadgeTextDanger,
+                ]}
+              >
+                {fact.value}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {card.callout ? (
+        <View
+          style={[
+            S.overviewSheetCallout,
+            card.callout.tone === "positive" && S.overviewSheetCalloutPositive,
+            card.callout.tone === "warning" && S.overviewSheetCalloutWarning,
+            card.callout.tone === "danger" && S.overviewSheetCalloutDanger,
+          ]}
+        >
+          <Ionicons
+            name={card.callout.icon}
+            size={15}
+            color={
+              card.callout.tone === "positive"
+                ? C.green
+                : card.callout.tone === "warning"
+                  ? C.amber
+                  : card.callout.tone === "danger"
+                    ? C.red
+                    : C.sub
+            }
+            style={{ marginTop: 1 }}
+          />
+          <Text
+            style={[
+              S.overviewSheetCalloutText,
+              card.callout.tone === "positive" &&
+                S.overviewSheetCalloutTextPositive,
+              card.callout.tone === "warning" &&
+                S.overviewSheetCalloutTextWarning,
+              card.callout.tone === "danger" &&
+                S.overviewSheetCalloutTextDanger,
+            ]}
+          >
+            {card.callout.text}
+          </Text>
+        </View>
+      ) : null}
+
+      <View style={S.overviewSheetFooter}>
+        <View style={S.overviewSheetFooterLink}>
+          <Text style={S.overviewSheetFooterLinkText}>{card.actionLabel}</Text>
+          <Ionicons name="chevron-forward" size={14} color={C.green} />
+        </View>
+        {card.secondaryAction ? (
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              onAction(card.secondaryAction!.action);
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              S.overviewSheetFooterSecondary,
+              pressed && S.pressedSoft,
+            ]}
+          >
+            <Text style={S.overviewSheetFooterSecondaryText}>
+              {card.secondaryAction.label}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
     </Pressable>
   );
 }
 
-function OverviewMetricCard({
-  card,
-  onPress,
-  onAdd,
+function OverviewCustomizeModal({
+  visible,
+  onClose,
+  budgetType,
+  selectedIds,
+  isCustomized,
+  onToggle,
+  onMove,
+  onReset,
 }: {
-  card: OverviewMetricCardModel;
-  onPress: () => void;
-  onAdd?: () => void;
+  visible: boolean;
+  onClose: () => void;
+  budgetType: BudgetType;
+  selectedIds: OverviewCardId[];
+  isCustomized: boolean;
+  onToggle: (id: OverviewCardId) => void;
+  onMove: (id: OverviewCardId, direction: -1 | 1) => void;
+  onReset: () => void;
 }) {
-  const iconColor =
-    card.tone === "danger"
-      ? C.red
-      : card.tone === "warning"
-        ? C.amber
-        : C.green;
+  const insets = useSafeAreaInsets();
+  const { tr, locale } = useI18n();
+  const isEn = locale === "en";
+  const catalog = OVERVIEW_CARD_CATALOG[budgetType];
+  const byId = new Map(catalog.map((c) => [c.id, c]));
+
+  const activeEntries = selectedIds
+    .map((id) => byId.get(id))
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+  const inactiveEntries = catalog.filter(
+    (entry) => !selectedIds.includes(entry.id),
+  );
 
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${card.label}: ${card.value}, ${card.sublabel}`}
-      style={({ pressed }) => [S.overviewCard, pressed && S.pressedSoft]}
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      onRequestClose={onClose}
     >
-      <View>
-        <View style={S.overviewCardTop}>
-          <View
-            style={[
-              S.monthMetricIcon,
-              card.tone === "warning" && S.overviewCardIconWarning,
-              card.tone === "danger" && S.overviewCardIconDanger,
-            ]}
-          >
-            <Ionicons name={card.icon} size={18} color={iconColor} />
-          </View>
-          {onAdd ? (
+      <View style={S.sortModalRoot}>
+        <Pressable style={S.sortBackdrop} onPress={onClose} />
+        <View
+          style={[
+            S.overviewCustomizeSheet,
+            { paddingBottom: Math.max(22, insets.bottom + 12) },
+          ]}
+        >
+          <SheetHandle />
+          <View style={S.sortSheetHead}>
+            <Text style={S.sortSheetTitle}>
+              {tr("Tilpass ark", "Customize sheets")}
+            </Text>
             <Pressable
-              onPress={(e) => {
-                e.stopPropagation();
-                onAdd();
-              }}
-              hitSlop={8}
+              onPress={onClose}
               accessibilityRole="button"
-              accessibilityLabel={card.addLabel || card.label}
+              accessibilityLabel={tr("Lukk", "Close")}
+              style={({ pressed }) => [S.closeCircle, pressed && S.pressedSoft]}
+            >
+              <Ionicons name="close" size={21} color={C.ink} />
+            </Pressable>
+          </View>
+          <Text style={S.overviewCustomizeSub}>
+            {tr(
+              "Velg hvilke ark du vil se på forsiden, og endre rekkefølgen. Minst ett ark må være aktivt.",
+              "Choose which sheets to show on the home screen and reorder them. At least one sheet must stay active.",
+            )}
+          </Text>
+
+          <ScrollView showsVerticalScrollIndicator={false}>
+            <Text style={S.overviewCustomizeGroupLabel}>
+              {tr(
+                `AKTIVE ARK (${activeEntries.length})`,
+                `ACTIVE SHEETS (${activeEntries.length})`,
+              )}
+            </Text>
+            {activeEntries.map((entry, idx) => {
+              const title = isEn ? entry.titleEn : entry.titleNb;
+              const desc = isEn ? entry.descEn : entry.descNb;
+              const canDisable = activeEntries.length > 1;
+              return (
+                <View
+                  key={entry.id}
+                  style={[S.overviewCustomizeRow, S.overviewCustomizeRowActive]}
+                >
+                  <View style={S.overviewSheetIcon}>
+                    <Ionicons name={entry.icon} size={17} color={C.green} />
+                  </View>
+                  <View style={S.overviewCustomizeRowBody}>
+                    <Text style={S.overviewCustomizeRowTitle}>{title}</Text>
+                    <Text style={S.overviewCustomizeRowDesc}>{desc}</Text>
+                  </View>
+                  <View style={S.overviewCustomizeOrderBtns}>
+                    <Pressable
+                      onPress={() => onMove(entry.id, -1)}
+                      disabled={idx === 0}
+                      hitSlop={4}
+                      accessibilityRole="button"
+                      accessibilityLabel={tr("Flytt opp", "Move up")}
+                      style={({ pressed }) => [
+                        S.overviewCustomizeIconBtn,
+                        idx === 0 && S.overviewCustomizeIconBtnDisabled,
+                        pressed && S.pressedSoft,
+                      ]}
+                    >
+                      <Ionicons name="chevron-up" size={16} color={C.ink} />
+                    </Pressable>
+                    <Pressable
+                      onPress={() => onMove(entry.id, 1)}
+                      disabled={idx === activeEntries.length - 1}
+                      hitSlop={4}
+                      accessibilityRole="button"
+                      accessibilityLabel={tr("Flytt ned", "Move down")}
+                      style={({ pressed }) => [
+                        S.overviewCustomizeIconBtn,
+                        idx === activeEntries.length - 1 &&
+                          S.overviewCustomizeIconBtnDisabled,
+                        pressed && S.pressedSoft,
+                      ]}
+                    >
+                      <Ionicons name="chevron-down" size={16} color={C.ink} />
+                    </Pressable>
+                    <Pressable
+                      onPress={() => onToggle(entry.id)}
+                      disabled={!canDisable}
+                      hitSlop={4}
+                      accessibilityRole="switch"
+                      accessibilityState={{ checked: true, disabled: !canDisable }}
+                      accessibilityLabel={title}
+                      style={({ pressed }) => [
+                        S.overviewCustomizeToggle,
+                        S.overviewCustomizeToggleOn,
+                        !canDisable && S.overviewCustomizeIconBtnDisabled,
+                        pressed && S.pressedSoft,
+                      ]}
+                    >
+                      <Ionicons name="checkmark" size={16} color={C.white} />
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            })}
+
+            {inactiveEntries.length > 0 ? (
+              <>
+                <Text style={S.overviewCustomizeGroupLabel}>
+                  {tr("FLERE ARK DU KAN LEGGE TIL", "MORE SHEETS TO ADD")}
+                </Text>
+                {inactiveEntries.map((entry) => {
+                  const title = isEn ? entry.titleEn : entry.titleNb;
+                  const desc = isEn ? entry.descEn : entry.descNb;
+                  return (
+                    <Pressable
+                      key={entry.id}
+                      onPress={() => onToggle(entry.id)}
+                      accessibilityRole="switch"
+                      accessibilityState={{ checked: false }}
+                      accessibilityLabel={title}
+                      style={({ pressed }) => [
+                        S.overviewCustomizeRow,
+                        pressed && S.pressedSubtle,
+                      ]}
+                    >
+                      <View style={S.overviewSheetIcon}>
+                        <Ionicons name={entry.icon} size={17} color={C.sub} />
+                      </View>
+                      <View style={S.overviewCustomizeRowBody}>
+                        <Text style={S.overviewCustomizeRowTitle}>{title}</Text>
+                        <Text style={S.overviewCustomizeRowDesc}>{desc}</Text>
+                      </View>
+                      <View style={S.overviewCustomizeToggle}>
+                        <Ionicons name="add" size={16} color={C.green} />
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </>
+            ) : null}
+          </ScrollView>
+
+          <View style={S.overviewCustomizeFooter}>
+            {isCustomized ? (
+              <Pressable
+                onPress={onReset}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  S.overviewCustomizeReset,
+                  pressed && S.pressedSubtle,
+                ]}
+              >
+                <Ionicons name="refresh-outline" size={15} color={C.green} />
+                <Text style={S.overviewCustomizeResetText}>
+                  {tr("Tilbakestill", "Reset")}
+                </Text>
+              </Pressable>
+            ) : (
+              <View />
+            )}
+            <Pressable
+              onPress={onClose}
+              accessibilityRole="button"
               style={({ pressed }) => [
-                S.monthMetricAddBtn,
+                S.overviewCustomizeDone,
                 pressed && S.pressedSoft,
               ]}
             >
-              <Ionicons name="add" size={17} color={C.green} />
+              <Text style={S.overviewCustomizeDoneText}>
+                {tr("Ferdig", "Done")}
+              </Text>
             </Pressable>
-          ) : (
-            <Ionicons name="chevron-forward" size={15} color={C.muted} />
-          )}
-        </View>
-
-        <View style={S.overviewCardBody}>
-          <Text numberOfLines={1} style={S.monthMetricLabel}>
-            {card.label}
-          </Text>
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.72}
-            style={S.overviewCardValue}
-          >
-            {card.value}
-          </Text>
-        </View>
-      </View>
-
-      <View style={S.overviewCardFooter}>
-        <View style={S.overviewCardSubRow}>
-          {card.dotColor ? (
-            <View
-              style={[S.overviewPulseDot, { backgroundColor: card.dotColor }]}
-            />
-          ) : null}
-          <Text
-            numberOfLines={1}
-            style={[
-              S.overviewCardSub,
-              card.tone === "positive" && S.overviewCardSubPositive,
-              card.tone === "warning" && S.overviewCardSubWarning,
-              card.tone === "danger" && S.overviewCardSubDanger,
-            ]}
-          >
-            {card.sublabel}
-          </Text>
-        </View>
-        {typeof card.progressPct === "number" ? (
-          <View style={S.overviewCardTrack}>
-            <View
-              style={[
-                S.overviewCardFill,
-                {
-                  width: `${Math.min(100, Math.max(2, card.progressPct))}%`,
-                  backgroundColor: card.progressColor || C.green,
-                },
-              ]}
-            />
           </View>
-        ) : null}
+        </View>
       </View>
-    </Pressable>
+    </Modal>
   );
 }
 

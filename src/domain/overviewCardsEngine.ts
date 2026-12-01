@@ -6,19 +6,24 @@ import type {
   BudgetType,
   FormKind,
   Icon,
+  OverviewCardId,
   PersonFilter,
   Tab,
 } from "./types";
+import { calculateGoalMetrics } from "./budgetEngine";
 import { resolveBudgetType } from "./catalogs";
 import {
   countText,
+  dateText,
   fmtPct,
   getFormattingPreferences,
   kr,
   normalizeSearchText,
+  parseDate,
 } from "./formatters";
 import {
   computeStatistics,
+  formatPersonFilterLabel,
   getBudgetShareForPerson,
   isAllPersonFilter,
 } from "./statisticsEngine";
@@ -28,52 +33,294 @@ export type OverviewCardTone = "neutral" | "positive" | "warning" | "danger";
 
 export type OverviewCardAction =
   | { type: "statistics" }
+  | { type: "budget" }
   | { type: "budgetSection"; section: "income" | "expense" | "saving" }
   | { type: "tab"; tab: Tab }
-  | { type: "add"; kind: Exclude<FormKind, null> };
+  | { type: "add"; kind: Exclude<FormKind, null> }
+  | { type: "people" };
 
-export type OverviewMetricCardModel = {
-  id: string;
-  icon: Icon;
-  label: string;
-  value: string;
-  sublabel: string;
-  dotColor?: string;
-  tone?: OverviewCardTone;
-  progressPct?: number;
-  progressColor?: string;
-  action: OverviewCardAction;
-  addKind?: Exclude<FormKind, null>;
-  addLabel?: string;
-};
-
-export type OverviewPulseSegment = {
+export type OverviewStackedSegment = {
   key: string;
   label: string;
   valueText: string;
   flex: number;
   color: string;
-  tone?: OverviewCardTone;
 };
 
-export type OverviewPulseModel = {
+export type OverviewBarItem = {
+  key: string;
+  label: string;
+  valueText: string;
+  subText?: string;
+  pct: number;
+  color: string;
+  statusBadge?: {
+    text: string;
+    tone: OverviewCardTone;
+  };
+};
+
+export type OverviewFactRow = {
+  key: string;
+  label: string;
+  value: string;
+  tone?: OverviewCardTone;
+  dotColor?: string;
+};
+
+export type OverviewSheetCardModel = {
+  id: OverviewCardId;
   icon: Icon;
+  kicker: string;
   title: string;
-  badgeText: string;
-  badgeTone: OverviewCardTone;
-  hasIncome: boolean;
-  emptyPrompt: string;
-  segments: OverviewPulseSegment[];
+  badge?: {
+    text: string;
+    tone: OverviewCardTone;
+  };
+  headline?: string;
+  headlineSub?: string;
+  headlineTone?: OverviewCardTone;
+  stackedBar?: OverviewStackedSegment[];
+  bars?: OverviewBarItem[];
+  facts?: OverviewFactRow[];
+  callout?: {
+    icon: Icon;
+    text: string;
+    tone: OverviewCardTone;
+  };
   action: OverviewCardAction;
+  actionLabel: string;
+  secondaryAction?: {
+    label: string;
+    action: OverviewCardAction;
+  };
+};
+
+export type OverviewCardCatalogEntry = {
+  id: OverviewCardId;
+  icon: Icon;
+  titleNb: string;
+  titleEn: string;
+  descNb: string;
+  descEn: string;
 };
 
 export type OverviewDashboardModel = {
   budgetType: BudgetType;
   sectionTitle: string;
   periodTag: string;
-  pulse: OverviewPulseModel;
-  cards: OverviewMetricCardModel[];
+  selectedIds: OverviewCardId[];
+  isCustomized: boolean;
+  cards: OverviewSheetCardModel[];
 };
+
+export const DEFAULT_OVERVIEW_CARDS: Record<BudgetType, OverviewCardId[]> = {
+  personal: [
+    "weekly-safe-spend",
+    "money-leaks",
+    "goals-on-track",
+    "expense-split",
+  ],
+  business: [
+    "business-result",
+    "break-even-runway",
+    "owner-payout",
+    "state-money",
+  ],
+};
+
+export const OVERVIEW_CARD_CATALOG: Record<
+  BudgetType,
+  OverviewCardCatalogEntry[]
+> = {
+  personal: [
+    {
+      id: "weekly-safe-spend",
+      icon: "wallet-outline",
+      titleNb: "Hvor mye kan jeg bruke i uken?",
+      titleEn: "How much can I spend per week?",
+      descNb: "Fritt handlingsrom per uke og dag etter utgifter og sparing.",
+      descEn: "Safe-to-spend per week and day after expenses and savings.",
+    },
+    {
+      id: "money-leaks",
+      icon: "search-outline",
+      titleNb: "Hvor lekker pengene?",
+      titleEn: "Where is money going?",
+      descNb: "Topp 3 utgifter, årskostnad på abonnement og mulige duplikater.",
+      descEn: "Top 3 categories, annual subscription costs, and duplicates.",
+    },
+    {
+      id: "goals-on-track",
+      icon: "flag-outline",
+      titleNb: "Ligger jeg i rute til målene?",
+      titleEn: "Am I on track for my goals?",
+      descNb: "Fremdrift, måldato og hvor lenge bufferen din dekker utgiftene.",
+      descEn: "Goal progress, target dates, and emergency fund coverage.",
+    },
+    {
+      id: "expense-split",
+      icon: "people-outline",
+      titleNb: "Hvordan kan vi fordele utgiftene?",
+      titleEn: "How can we split expenses?",
+      descNb: "Faktisk fordeling per person og proporsjonal fordeling etter inntekt.",
+      descEn: "Actual share per person plus proportional split by income.",
+    },
+    {
+      id: "upcoming-renewals",
+      icon: "calendar-outline",
+      titleNb: "Kommende fornyelser",
+      titleEn: "Upcoming renewals",
+      descNb: "Neste fornyelsesdatoer for forsikringer og abonnement.",
+      descEn: "Next renewal dates for insurance policies and subscriptions.",
+    },
+    {
+      id: "loan-breakdown",
+      icon: "card-outline",
+      titleNb: "Lån: renter og avdrag",
+      titleEn: "Loans: interest & principal",
+      descNb: "Samlet gjeldskostnad og fordeling mellom renter og avdrag.",
+      descEn: "Total debt payments and split between interest and principal.",
+    },
+    {
+      id: "fixed-baseline",
+      icon: "lock-closed-outline",
+      titleNb: "Faste forpliktelser",
+      titleEn: "Fixed commitments",
+      descNb: "Det absolutte månedlige minimumsnivået som går ut uansett.",
+      descEn: "The baseline recurring costs that go out every period.",
+    },
+    {
+      id: "insurance-subs",
+      icon: "shield-checkmark-outline",
+      titleNb: "Forsikringer og abonnement",
+      titleEn: "Insurance & subscriptions",
+      descNb: "Samlet oversikt over faste avtaler per måned og per år.",
+      descEn: "Combined overview of recurring policies and plans.",
+    },
+  ],
+  business: [
+    {
+      id: "business-result",
+      icon: "trending-up-outline",
+      titleNb: "Resultat",
+      titleEn: "Operating result",
+      descNb: "Driftsresultat, driftsmargin og de største kostnadsdriverne.",
+      descEn: "Operating profit, margin, and the largest cost drivers.",
+    },
+    {
+      id: "break-even-runway",
+      icon: "speedometer-outline",
+      titleNb: "Nullpunkt og runway",
+      titleEn: "Break-even & runway",
+      descNb: "Hvor mye du må omsette for å gå i null, og måneder på buffer.",
+      descEn: "Revenue needed to break even and months of cash runway.",
+    },
+    {
+      id: "owner-payout",
+      icon: "cash-outline",
+      titleNb: "Lønn og utbytte",
+      titleEn: "Owner pay & dividends",
+      descNb: "Disponibelt rom etter kostnader og planlagte avsetninger.",
+      descEn: "Available surplus after operating costs and planned reserves.",
+    },
+    {
+      id: "state-money",
+      icon: "receipt-outline",
+      titleNb: "Hvor mye er egentlig statens?",
+      titleEn: "How much belongs to the state?",
+      descNb: "Skatt, MVA, arbeidsgiveravgift og saldo på skatte-/MVA-konto.",
+      descEn: "Taxes, VAT, employer duties, and tax reserve account balances.",
+    },
+    {
+      id: "departments",
+      icon: "business-outline",
+      titleNb: "Avdelinger og kostnader",
+      titleEn: "Departments & cost centers",
+      descNb: "Fordeling av kostnader per avdeling eller person.",
+      descEn: "Cost breakdown across departments or team members.",
+    },
+    {
+      id: "software-saas",
+      icon: "layers-outline",
+      titleNb: "Programvare og forsikringer",
+      titleEn: "Software & insurance",
+      descNb: "Løpende SaaS-lisenser, bedriftsforsikringer og mulige duplikater.",
+      descEn: "Recurring SaaS tools, business insurance, and duplicate alerts.",
+    },
+    {
+      id: "upcoming-renewals",
+      icon: "calendar-outline",
+      titleNb: "Kommende fornyelser",
+      titleEn: "Upcoming renewals",
+      descNb: "Neste fornyelser på avtaler, forsikringer og programvare.",
+      descEn: "Next renewals on insurance policies and software contracts.",
+    },
+    {
+      id: "payroll-cogs",
+      icon: "stats-chart-outline",
+      titleNb: "Lønn og varekostnad",
+      titleEn: "Payroll & cost of goods",
+      descNb: "Lønnsandel av omsetning samt varekostnad og bruttomargin.",
+      descEn: "Payroll share of revenue plus COGS and gross margin.",
+    },
+  ],
+};
+
+const VALID_CARD_IDS_BY_TYPE: Record<BudgetType, Set<OverviewCardId>> = {
+  personal: new Set(OVERVIEW_CARD_CATALOG.personal.map((c) => c.id)),
+  business: new Set(OVERVIEW_CARD_CATALOG.business.map((c) => c.id)),
+};
+
+export function normalizeOverviewCards(
+  raw: unknown,
+): Partial<Record<BudgetType, OverviewCardId[]>> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  const out: Partial<Record<BudgetType, OverviewCardId[]>> = {};
+
+  for (const type of ["personal", "business"] as BudgetType[]) {
+    const candidate = record[type];
+    if (!Array.isArray(candidate)) continue;
+    const validSet = VALID_CARD_IDS_BY_TYPE[type];
+    const seen = new Set<OverviewCardId>();
+    const cleaned: OverviewCardId[] = [];
+    for (const item of candidate) {
+      if (
+        typeof item === "string" &&
+        validSet.has(item as OverviewCardId) &&
+        !seen.has(item as OverviewCardId)
+      ) {
+        seen.add(item as OverviewCardId);
+        cleaned.push(item as OverviewCardId);
+      }
+    }
+    if (cleaned.length > 0) {
+      out[type] = cleaned;
+    }
+  }
+
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export function resolveSelectedOverviewCards(
+  budgetType: BudgetType,
+  configured?: Partial<Record<BudgetType, OverviewCardId[]>>,
+): { ids: OverviewCardId[]; isCustomized: boolean } {
+  const custom = configured?.[budgetType];
+  if (custom && custom.length > 0) {
+    const validSet = VALID_CARD_IDS_BY_TYPE[budgetType];
+    const filtered = custom.filter((id) => validSet.has(id));
+    if (filtered.length > 0) {
+      const defaults = DEFAULT_OVERVIEW_CARDS[budgetType];
+      const isSameAsDefault =
+        filtered.length === defaults.length &&
+        filtered.every((id, idx) => id === defaults[idx]);
+      return { ids: filtered, isCustomized: !isSameAsDefault };
+    }
+  }
+  return { ids: DEFAULT_OVERVIEW_CARDS[budgetType], isCustomized: false };
+}
 
 const LOAN_KEYWORDS = [
   "boliglan",
@@ -87,11 +334,54 @@ const LOAN_KEYWORDS = [
   "loan",
 ];
 
+const STATE_EXPENSE_KEYWORDS = [
+  "arbeidsgiveravgift",
+  "forskuddsskatt",
+  "skattetrekk",
+  "mva",
+  "merverdiavgift",
+  "offentlige avgifter",
+  "selskapsskatt",
+  "payroll tax",
+  "vat",
+  "tax",
+];
+
+const STATE_GOAL_KEYWORDS = [
+  "skatt",
+  "mva",
+  "merverdiavgift",
+  "feriepenger",
+  "tax",
+  "vat",
+];
+
+const COLORS = {
+  green: "#0C624E",
+  savingBlue: "#2E5E8C",
+  red: "#A8453C",
+  amber: "#95610F",
+  muted: "#5B6661",
+  purple: "#6B4C7A",
+  teal: "#2B7A78",
+} as const;
+
 function isLoanOrDebtItem(item: BudgetItem): boolean {
   if (item.category === "Gjeld") return true;
   if ((item.interest ?? 0) > 0 || (item.principal ?? 0) > 0) return true;
   const norm = normalizeSearchText(item.name);
   return LOAN_KEYWORDS.some((kw) => norm.includes(kw));
+}
+
+function isStateExpenseItem(item: BudgetItem): boolean {
+  if (item.category === "Skatt og avgifter") return true;
+  const norm = normalizeSearchText(item.name);
+  return STATE_EXPENSE_KEYWORDS.some((kw) => norm.includes(kw));
+}
+
+function isStateGoalName(name: string): boolean {
+  const norm = normalizeSearchText(name);
+  return STATE_GOAL_KEYWORDS.some((kw) => norm.includes(kw));
 }
 
 function isItemActiveForPeriod(
@@ -127,12 +417,22 @@ function formatRunwayMonths(months: number, locale: AppLocale): string {
   return `${numStr} ${isEn ? "mo" : "mnd"}`;
 }
 
-const PULSE_COLORS = {
-  expense: "#A8453C",
-  saving: "#2E5E8C",
-  left: "#0C624E",
-  warning: "#95610F",
-} as const;
+function nextRenewalOccurrence(dateStr: string, now: Date): Date | null {
+  const parsed = parseDate(dateStr);
+  if (!parsed) return null;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (parsed >= today) return parsed;
+  // Project annual recurring renewal date forward to next upcoming occurrence
+  const candidate = new Date(
+    today.getFullYear(),
+    parsed.getMonth(),
+    parsed.getDate(),
+  );
+  if (candidate < today) {
+    candidate.setFullYear(today.getFullYear() + 1);
+  }
+  return candidate;
+}
 
 export function buildOverviewDashboard({
   data,
@@ -141,6 +441,7 @@ export function buildOverviewDashboard({
   annual,
   personFilter,
   locale = getFormattingPreferences().locale,
+  now = new Date(),
 }: {
   data: AppData;
   budget: BudgetSummary;
@@ -148,6 +449,7 @@ export function buildOverviewDashboard({
   annual: boolean;
   personFilter: PersonFilter;
   locale?: AppLocale;
+  now?: Date;
 }): OverviewDashboardModel {
   const isEn = locale === "en";
   const tr = (nb: string, en: string) => (isEn ? en : nb);
@@ -155,22 +457,18 @@ export function buildOverviewDashboard({
   const isBusiness = budgetType === "business";
   const mult = annual ? 12 : 1;
   const totals = annual ? budget.annual : budget;
+  const unit = annual ? tr("/år", "/yr") : tr("/mnd", "/mo");
 
   const validPersonIds = new Set(data.people.map((p) => p.id));
   const shareRatio = (splits?: { personId: string; share: number }[]) =>
     getBudgetShareForPerson(splits, personFilter, validPersonIds) / 100;
 
   const stats = computeStatistics(data, monthKey, annual, personFilter);
-  const topCategory = stats.categories[0] ?? null;
 
-  // Filtered collections & totals
   const activeExpenses = data.expenses.filter(
     (item) =>
       isItemActiveForPeriod(item, monthKey, annual) &&
       shareRatio(item.splits) > 0,
-  );
-  const activeRecurringIncomes = data.incomes.filter(
-    (item) => item.registeredPeriod !== "once" && shareRatio(item.splits) > 0,
   );
   const activeInsurance = data.insurance.filter(
     (item) => shareRatio(item.splits) > 0,
@@ -180,21 +478,17 @@ export function buildOverviewDashboard({
   );
   const activeGoals = data.goals.filter((item) => shareRatio(item.splits) > 0);
 
-  const totalInsurancePeriod = activeInsurance.reduce(
-    (acc, item) => acc + item.monthly * mult * shareRatio(item.splits),
+  const totalInsuranceMonthly = activeInsurance.reduce(
+    (acc, item) => acc + item.monthly * shareRatio(item.splits),
     0,
   );
-  const totalSubscriptionsPeriod = activeSubscriptions.reduce(
-    (acc, item) => acc + item.monthly * mult * shareRatio(item.splits),
+  const totalSubscriptionsMonthly = activeSubscriptions.reduce(
+    (acc, item) => acc + item.monthly * shareRatio(item.splits),
     0,
   );
 
   const totalSaved = activeGoals.reduce(
     (acc, g) => acc + g.saved * shareRatio(g.splits),
-    0,
-  );
-  const totalGoalTarget = activeGoals.reduce(
-    (acc, g) => acc + g.target * shareRatio(g.splits),
     0,
   );
   const bufferSaved = activeGoals
@@ -204,24 +498,8 @@ export function buildOverviewDashboard({
     .filter((g) => g.category === "Buffer" || g.category === "Sparekonto")
     .reduce((acc, g) => acc + g.saved * shareRatio(g.splits), 0);
 
-  const fixedExpensePeriod = budget.recurringExpense * mult;
-  const fixedShareOfIncomePct =
-    totals.income > 0
-      ? Math.round((fixedExpensePeriod / totals.income) * 100)
-      : null;
-  const fixedShareOfExpensePct =
-    totals.expense > 0
-      ? Math.round((fixedExpensePeriod / totals.expense) * 100)
-      : null;
-
-  const insShareOfExpensePct =
-    totals.expense > 0
-      ? Math.round((totalInsurancePeriod / totals.expense) * 100)
-      : 0;
-  const subShareOfExpensePct =
-    totals.expense > 0
-      ? Math.round((totalSubscriptionsPeriod / totals.expense) * 100)
-      : 0;
+  const monthlyBaselineExpense =
+    budget.recurringExpense > 0 ? budget.recurringExpense : budget.expense;
 
   const sumExpenseCategory = (category: string): number =>
     activeExpenses
@@ -232,30 +510,6 @@ export function buildOverviewDashboard({
         0,
       );
 
-  const loanAndDebtItems = activeExpenses.filter(isLoanOrDebtItem);
-  const loanAndDebtTotal = loanAndDebtItems.reduce(
-    (acc, item) =>
-      acc + itemPeriodAmount(item, annual) * shareRatio(item.splits),
-    0,
-  );
-  const housingTotal = sumExpenseCategory("Bolig");
-  const payrollTotal = sumExpenseCategory("Lønn og personal");
-  const taxTotal = sumExpenseCategory("Skatt og avgifter");
-  const cogsTotal = sumExpenseCategory("Varekostnad og innkjøp");
-
-  const oneTimeExpensePeriod = annual
-    ? totals.expense - fixedExpensePeriod
-    : budget.oneTimeExpense;
-
-  const monthlyBaselineExpense =
-    budget.recurringExpense > 0 ? budget.recurringExpense : budget.expense;
-
-  const goalProgressPct =
-    totalGoalTarget > 0
-      ? Math.min(100, Math.round((totalSaved / totalGoalTarget) * 100))
-      : undefined;
-
-  // Segmented pulse bar
   const barExpenseFlex = Math.max(0, Math.min(100, stats.expensePct));
   const barSavingFlex = Math.max(
     0,
@@ -263,556 +517,1440 @@ export function buildOverviewDashboard({
   );
   const barLeftFlex = Math.max(0, 100 - barExpenseFlex - barSavingFlex);
 
-  const duplicateCount = stats.duplicates.length;
+  const buildCard = (cardId: OverviewCardId): OverviewSheetCardModel => {
+    switch (cardId) {
+      case "weekly-safe-spend": {
+        const hasIncome = budget.income > 0 || totals.income > 0;
+        const monthlyLeft = budget.left;
+        const weeklySafe = Math.max(0, Math.round(monthlyLeft / 4.3333));
+        const dailySafe = Math.max(0, Math.round(monthlyLeft / 30));
 
-  // Shared cards builders
-  const insuranceCard: OverviewMetricCardModel = {
-    id: "insurance",
-    icon: "shield-checkmark-outline",
-    label: tr("Forsikringer", "Insurance"),
-    value: kr(Math.round(totalInsurancePeriod)),
-    sublabel:
-      activeInsurance.length === 0
-        ? tr("Ingen registrert", "None recorded")
-        : totals.expense > 0
-          ? `${countText(activeInsurance.length, tr("avtale", "policy"), tr("avtaler", "policies"))} · ${fmtPct(insShareOfExpensePct, locale)}`
-          : countText(
-              activeInsurance.length,
-              tr("avtale", "policy"),
-              tr("avtaler", "policies"),
+        if (!hasIncome) {
+          return {
+            id: cardId,
+            icon: "wallet-outline",
+            kicker: tr("TIL OVERS", "LEFT OVER"),
+            title: tr(
+              "Hvor mye kan jeg bruke i uken?",
+              "How much can I spend per week?",
             ),
-    action: { type: "tab", tab: "Forsikringer" },
-    addKind: "insurance",
-    addLabel: tr("Legg til forsikring", "Add insurance"),
-  };
-
-  const subscriptionCard: OverviewMetricCardModel = {
-    id: "subscriptions",
-    icon: "repeat-outline",
-    label: isBusiness
-      ? tr("Programvare og SaaS", "Software & SaaS")
-      : tr("Abonnement", "Subscriptions"),
-    value: kr(Math.round(totalSubscriptionsPeriod)),
-    sublabel:
-      duplicateCount > 0
-        ? tr(
-            `Mulig duplikat (${duplicateCount})`,
-            `Possible duplicate (${duplicateCount})`,
-          )
-        : activeSubscriptions.length === 0
-          ? tr("Ingen registrert", "None recorded")
-          : totals.expense > 0
-            ? `${countText(activeSubscriptions.length, tr("tjeneste", "service"), tr("tjenester", "services"))} · ${fmtPct(subShareOfExpensePct, locale)}`
-            : countText(
-                activeSubscriptions.length,
-                tr("tjeneste", "service"),
-                tr("tjenester", "services"),
+            callout: {
+              icon: "add-circle-outline",
+              tone: "neutral",
+              text: tr(
+                "Legg til inntekt for å se hvor mye du har trygt til overs per uke og dag.",
+                "Add an income to see your safe-to-spend amount per week and day.",
               ),
-    tone: duplicateCount > 0 ? "warning" : "neutral",
-    action: { type: "tab", tab: "Abonnement" },
-    addKind: "subscription",
-    addLabel: tr("Legg til abonnement", "Add subscription"),
-  };
+            },
+            action: { type: "add", kind: "income" },
+            actionLabel: tr("Legg til inntekt", "Add income"),
+          };
+        }
 
-  const topCategoryCard: OverviewMetricCardModel = {
-    id: "top-category",
-    icon: "stats-chart-outline",
-    label: isBusiness
-      ? tr("Største kostnad", "Top cost driver")
-      : tr("Største utgift", "Top category"),
-    value: topCategory ? kr(Math.round(topCategory.amount)) : "–",
-    sublabel: topCategory
-      ? `${translateCategory(topCategory.name, locale)} · ${fmtPct(topCategory.pct, locale)}`
-      : tr("Ingen utgifter ennå", "No expenses yet"),
-    dotColor: topCategory?.color,
-    progressPct: topCategory ? Math.min(100, Math.max(4, topCategory.pct)) : undefined,
-    progressColor: topCategory?.color,
-    action: { type: "statistics" },
-  };
-
-  const fixedCostsProgressColor =
-    fixedShareOfIncomePct === null
-      ? undefined
-      : fixedShareOfIncomePct > 80
-        ? PULSE_COLORS.expense
-        : fixedShareOfIncomePct > 65
-          ? PULSE_COLORS.warning
-          : PULSE_COLORS.left;
-
-  const fixedCostsCard: OverviewMetricCardModel = {
-    id: "fixed-costs",
-    icon: isBusiness ? "pulse-outline" : "calendar-outline",
-    label: isBusiness
-      ? tr("Faste driftskostnader", "Fixed operating costs")
-      : tr("Faste kostnader", "Fixed costs"),
-    value: kr(Math.round(fixedExpensePeriod)),
-    sublabel:
-      fixedShareOfIncomePct !== null
-        ? isBusiness
-          ? tr(
-              `${fmtPct(fixedShareOfIncomePct, locale)} av omsetning`,
-              `${fmtPct(fixedShareOfIncomePct, locale)} of revenue`,
-            )
-          : tr(
-              `${fmtPct(fixedShareOfIncomePct, locale)} av inntekt`,
-              `${fmtPct(fixedShareOfIncomePct, locale)} of income`,
-            )
-        : fixedShareOfExpensePct !== null
-          ? isBusiness
-            ? annual
-              ? tr("Fast kostnadsbase/år", "Annual fixed base")
-              : tr("Månedlig burn rate", "Monthly burn rate")
-            : tr(
-                `${fmtPct(fixedShareOfExpensePct, locale)} av utgifter`,
-                `${fmtPct(fixedShareOfExpensePct, locale)} of expenses`,
-              )
-          : tr("Ingen faste poster", "No fixed items"),
-    progressPct:
-      fixedShareOfIncomePct !== null
-        ? Math.min(100, Math.max(0, fixedShareOfIncomePct))
-        : undefined,
-    progressColor: fixedCostsProgressColor,
-    tone:
-      fixedShareOfIncomePct !== null && fixedShareOfIncomePct > 85
-        ? "danger"
-        : "neutral",
-    action: { type: "budgetSection", section: "expense" },
-    addKind: "expense",
-    addLabel: tr("Legg til utgift", "Add expense"),
-  };
-
-  const periodTag = annual
-    ? tr("Per år", "Per year")
-    : tr("Per måned", "Per month");
-
-  if (isBusiness) {
-    const operatingProfit = totals.income - totals.expense;
-    const operatingMarginPct =
-      totals.income > 0
-        ? Math.round((operatingProfit / totals.income) * 100)
-        : 0;
-
-    const pulse: OverviewPulseModel = {
-      icon: "trending-up-outline",
-      title: tr("Driftsmargin", "Operating margin"),
-      badgeText:
-        totals.income > 0
-          ? fmtPct(operatingMarginPct, locale)
-          : tr("Mangler inntekt", "No revenue"),
-      badgeTone:
-        totals.income <= 0
-          ? "neutral"
-          : operatingMarginPct < 0
-            ? "danger"
-            : operatingMarginPct < 10
-              ? "warning"
-              : "positive",
-      hasIncome: totals.income > 0,
-      emptyPrompt: tr(
-        "Legg til inntekter for å se driftsmargin og kostnadsandel.",
-        "Add revenue to see operating margin and cost share.",
-      ),
-      segments: [
-        {
-          key: "expense",
-          label: tr("Kostnader", "Costs"),
-          valueText: fmtPct(stats.expensePct, locale),
-          flex: barExpenseFlex,
-          color: PULSE_COLORS.expense,
-        },
-        {
-          key: "saving",
-          label: tr("Avsetninger", "Reserves"),
-          valueText: fmtPct(stats.savingPct, locale),
-          flex: barSavingFlex,
-          color: PULSE_COLORS.saving,
-        },
-        {
-          key: "operating",
-          label: tr("Driftsresultat", "Operating profit"),
-          valueText: kr(Math.round(operatingProfit)),
-          flex: barLeftFlex,
-          color: operatingProfit < 0 ? PULSE_COLORS.expense : PULSE_COLORS.left,
-          tone: operatingProfit < 0 ? "danger" : "positive",
-        },
-      ],
-      action:
-        totals.income > 0
-          ? { type: "statistics" }
-          : { type: "add", kind: "income" },
-    };
-
-    const runwayBase = liquidReserveSaved > 0 ? liquidReserveSaved : totalSaved;
-    const runwayMonths =
-      runwayBase > 0 && monthlyBaselineExpense > 0
-        ? runwayBase / monthlyBaselineExpense
-        : null;
-
-    const liquidityCard: OverviewMetricCardModel = {
-      id: "liquidity-runway",
-      icon: "wallet-outline",
-      label: tr("Likviditet og buffer", "Liquidity & runway"),
-      value: kr(Math.round(totalSaved)),
-      sublabel:
-        runwayMonths !== null
-          ? tr(
-              `Dekker ${formatRunwayMonths(runwayMonths, locale)} drift`,
-              `Covers ${formatRunwayMonths(runwayMonths, locale)} runway`,
-            )
-          : activeGoals.length > 0
-            ? countText(
-                activeGoals.length,
-                tr("avsetning", "reserve"),
-                tr("avsetninger", "reserves"),
-              )
-            : tr("Ingen buffer registrert", "No reserve recorded"),
-      progressPct: goalProgressPct,
-      progressColor: PULSE_COLORS.saving,
-      tone:
-        runwayMonths !== null && runwayMonths < 1
-          ? "warning"
-          : runwayMonths !== null && runwayMonths >= 3
-            ? "positive"
-            : "neutral",
-      action: { type: "tab", tab: "Sparing" },
-      addKind: "goal",
-      addLabel: tr("Legg til avsetning", "Add reserve"),
-    };
-
-    // Adaptive 4th business card
-    let adaptiveBusinessCard: OverviewMetricCardModel;
-    const departmentBreakdown = isAllPersonFilter(personFilter)
-      ? stats.peopleBreakdown.filter((b) => {
-          if (b.isShared || b.totalExpense <= 0) return false;
-          const person = data.people.find((p) => p.id === b.id);
-          return person?.kind === "department";
-        })
-      : [];
-
-    if (payrollTotal > 0) {
-      const share =
-        totals.income > 0
-          ? Math.round((payrollTotal / totals.income) * 100)
-          : totals.expense > 0
-            ? Math.round((payrollTotal / totals.expense) * 100)
-            : 0;
-      adaptiveBusinessCard = {
-        id: "payroll",
-        icon: "people-outline",
-        label: tr("Lønn og personal", "Payroll & staff"),
-        value: kr(Math.round(payrollTotal)),
-        sublabel:
-          totals.income > 0
-            ? tr(
-                `${fmtPct(share, locale)} av omsetning`,
-                `${fmtPct(share, locale)} of revenue`,
-              )
-            : tr(
-                `${fmtPct(share, locale)} av kostnader`,
-                `${fmtPct(share, locale)} of costs`,
-              ),
-        action: { type: "budgetSection", section: "expense" },
-      };
-    } else if (taxTotal > 0) {
-      const share =
-        totals.income > 0
-          ? Math.round((taxTotal / totals.income) * 100)
-          : totals.expense > 0
-            ? Math.round((taxTotal / totals.expense) * 100)
-            : 0;
-      adaptiveBusinessCard = {
-        id: "taxes",
-        icon: "receipt-outline",
-        label: tr("Skatt og avgifter", "Taxes & duties"),
-        value: kr(Math.round(taxTotal)),
-        sublabel:
-          totals.income > 0
-            ? tr(
-                `${fmtPct(share, locale)} av omsetning`,
-                `${fmtPct(share, locale)} of revenue`,
-              )
-            : tr(
-                `${fmtPct(share, locale)} av kostnader`,
-                `${fmtPct(share, locale)} of costs`,
-              ),
-        action: { type: "budgetSection", section: "expense" },
-      };
-    } else if (cogsTotal > 0) {
-      const grossMarginPct =
-        totals.income > 0
-          ? Math.round(((totals.income - cogsTotal) / totals.income) * 100)
-          : null;
-      adaptiveBusinessCard = {
-        id: "cogs",
-        icon: "cube-outline",
-        label: tr("Varekostnad", "Cost of goods"),
-        value: kr(Math.round(cogsTotal)),
-        sublabel:
-          grossMarginPct !== null
-            ? tr(
-                `Bruttomargin ${fmtPct(grossMarginPct, locale)}`,
-                `Gross margin ${fmtPct(grossMarginPct, locale)}`,
-              )
-            : tr(
-                `${fmtPct(totals.expense > 0 ? Math.round((cogsTotal / totals.expense) * 100) : 0, locale)} av kostnader`,
-                `${fmtPct(totals.expense > 0 ? Math.round((cogsTotal / totals.expense) * 100) : 0, locale)} of costs`,
-              ),
-        action: { type: "budgetSection", section: "expense" },
-      };
-    } else if (departmentBreakdown.length > 0) {
-      const topDept = departmentBreakdown[0];
-      const deptPct =
-        totals.expense > 0
-          ? Math.round((topDept.totalExpense / totals.expense) * 100)
-          : 0;
-      adaptiveBusinessCard = {
-        id: "top-department",
-        icon: "business-outline",
-        label: tr("Største avdeling", "Top department"),
-        value: kr(Math.round(topDept.totalExpense)),
-        sublabel: `${topDept.name} · ${fmtPct(deptPct, locale)}`,
-        dotColor: topDept.color,
-        action: { type: "statistics" },
-      };
-    } else {
-      const recurringIncomePeriod = budget.recurringIncome * mult;
-      const recurringShare =
-        totals.income > 0
-          ? Math.round((recurringIncomePeriod / totals.income) * 100)
-          : 0;
-      adaptiveBusinessCard = {
-        id: "recurring-revenue",
-        icon: "cash-outline",
-        label: tr("Faste inntekter", "Recurring revenue"),
-        value: kr(Math.round(recurringIncomePeriod)),
-        sublabel:
-          activeRecurringIncomes.length === 0
-            ? tr("Ingen faste kilder", "No recurring streams")
-            : totals.income > 0
-              ? `${countText(activeRecurringIncomes.length, tr("kilde", "stream"), tr("kilder", "streams"))} · ${fmtPct(recurringShare, locale)}`
-              : countText(
-                  activeRecurringIncomes.length,
-                  tr("kilde", "stream"),
-                  tr("kilder", "streams"),
+        const isNegative = monthlyLeft < 0;
+        const badge = isNegative
+          ? {
+              text: tr("I minus", "In deficit"),
+              tone: "danger" as const,
+            }
+          : totals.saving > 0
+            ? {
+                text: tr(
+                  `Sparekvote ${fmtPct(stats.savingPct, locale)}`,
+                  `Savings rate ${fmtPct(stats.savingPct, locale)}`,
                 ),
-        action: { type: "budgetSection", section: "income" },
-        addKind: "income",
-        addLabel: tr("Legg til inntekt", "Add income"),
-      };
-    }
+                tone: "positive" as const,
+              }
+            : {
+                text: tr(
+                  `${fmtPct(stats.leftPct, locale)} til overs`,
+                  `${fmtPct(stats.leftPct, locale)} left over`,
+                ),
+                tone: "positive" as const,
+              };
 
-    return {
-      budgetType,
-      sectionTitle: tr("Bedriftens økonomi", "Business finances"),
-      periodTag,
-      pulse,
-      cards: [
-        fixedCostsCard,
-        liquidityCard,
-        topCategoryCard,
-        adaptiveBusinessCard,
-        subscriptionCard,
-        insuranceCard,
-      ],
-    };
-  }
-
-  // Personal budget model
-  const personalBadgeText =
-    totals.income <= 0
-      ? tr("Mangler inntekt", "No income")
-      : totals.left < 0
-        ? tr(
-            `Minus ${fmtPct(Math.round((Math.abs(totals.left) / totals.income) * 100), locale)}`,
-            `Deficit ${fmtPct(Math.round((Math.abs(totals.left) / totals.income) * 100), locale)}`,
-          )
-        : totals.saving > 0
-          ? tr(
-              `Sparekvote ${fmtPct(stats.savingPct, locale)}`,
-              `Savings rate ${fmtPct(stats.savingPct, locale)}`,
-            )
-          : tr(
-              `Utgifter ${fmtPct(stats.expensePct, locale)}`,
-              `Expenses ${fmtPct(stats.expensePct, locale)}`,
-            );
-
-  const personalPulse: OverviewPulseModel = {
-    icon: "pie-chart-outline",
-    title: tr("Inntektsfordeling", "Income split"),
-    badgeText: personalBadgeText,
-    badgeTone:
-      totals.income <= 0
-        ? "neutral"
-        : totals.left < 0
-          ? "danger"
-          : "positive",
-    hasIncome: totals.income > 0,
-    emptyPrompt: tr(
-      "Legg til inntekt for å se hvordan pengene fordeles.",
-      "Add income to see how your money is distributed.",
-    ),
-    segments: [
-      {
-        key: "expense",
-        label: tr("Utgifter", "Expenses"),
-        valueText: fmtPct(stats.expensePct, locale),
-        flex: barExpenseFlex,
-        color: PULSE_COLORS.expense,
-      },
-      {
-        key: "saving",
-        label: tr("Sparing", "Savings"),
-        valueText: fmtPct(stats.savingPct, locale),
-        flex: barSavingFlex,
-        color: PULSE_COLORS.saving,
-      },
-      {
-        key: "left",
-        label:
-          totals.left < 0 ? tr("Minus", "Deficit") : tr("Til overs", "Left over"),
-        valueText:
-          totals.left < 0
-            ? `-${fmtPct(Math.round((Math.abs(totals.left) / Math.max(1, totals.income)) * 100), locale)}`
-            : fmtPct(stats.leftPct, locale),
-        flex: barLeftFlex,
-        color: totals.left < 0 ? PULSE_COLORS.expense : PULSE_COLORS.left,
-        tone: totals.left < 0 ? "danger" : "positive",
-      },
-    ],
-    action:
-      totals.income > 0
-        ? { type: "statistics" }
-        : { type: "add", kind: "income" },
-  };
-
-  const bufferRunwayMonths =
-    bufferSaved > 0 && monthlyBaselineExpense > 0
-      ? bufferSaved / monthlyBaselineExpense
-      : null;
-
-  const savedCapitalCard: OverviewMetricCardModel = {
-    id: "saved-capital",
-    icon: "wallet-outline",
-    label: tr("Oppspart kapital", "Total saved"),
-    value: kr(Math.round(totalSaved)),
-    sublabel:
-      bufferRunwayMonths !== null
-        ? tr(
-            `Buffer: ${formatRunwayMonths(bufferRunwayMonths, locale)}`,
-            `Buffer: ${formatRunwayMonths(bufferRunwayMonths, locale)}`,
-          )
-        : goalProgressPct !== undefined
-          ? tr(
-              `${fmtPct(goalProgressPct, locale)} av sparemål`,
-              `${fmtPct(goalProgressPct, locale)} of goal`,
-            )
-          : activeGoals.length > 0
-            ? countText(
-                activeGoals.length,
-                tr("sparemål", "goal"),
-                tr("sparemål", "goals"),
+        return {
+          id: cardId,
+          icon: "wallet-outline",
+          kicker: tr("OVERS I HVERDAGEN", "SAFE TO SPEND"),
+          title: tr(
+            "Hvor mye kan jeg bruke i uken?",
+            "How much can I spend per week?",
+          ),
+          badge,
+          headline: isNegative
+            ? tr("0 kr / uke", `${kr(0)} / wk`)
+            : `${kr(weeklySafe)}${tr(" / uke", " / wk")}`,
+          headlineTone: isNegative ? "danger" : "positive",
+          headlineSub: isNegative
+            ? tr(
+                `Budsjettet går i minus med ${kr(Math.round(Math.abs(monthlyLeft)))}/mnd`,
+                `Budget is short by ${kr(Math.round(Math.abs(monthlyLeft)))}/mo`,
               )
-            : tr("Ingen sparemål ennå", "No goals yet"),
-    progressPct: goalProgressPct,
-    progressColor: PULSE_COLORS.saving,
-    action: { type: "tab", tab: "Sparing" },
-    addKind: "goal",
-    addLabel: tr("Legg til sparemål", "Add savings goal"),
+            : annual
+              ? tr(
+                  `Ca. ${kr(dailySafe)} per dag · ${kr(Math.round(totals.left))} til overs i år`,
+                  `About ${kr(dailySafe)} per day · ${kr(Math.round(totals.left))} left over this year`,
+                )
+              : tr(
+                  `Ca. ${kr(dailySafe)} per dag · ${kr(Math.round(monthlyLeft))} til overs denne mnd`,
+                  `About ${kr(dailySafe)} per day · ${kr(Math.round(monthlyLeft))} left this month`,
+                ),
+          stackedBar: [
+            {
+              key: "expense",
+              label: tr("Utgifter", "Expenses"),
+              valueText: fmtPct(stats.expensePct, locale),
+              flex: barExpenseFlex,
+              color: COLORS.red,
+            },
+            {
+              key: "saving",
+              label: tr("Sparing", "Savings"),
+              valueText: fmtPct(stats.savingPct, locale),
+              flex: barSavingFlex,
+              color: COLORS.savingBlue,
+            },
+            {
+              key: "left",
+              label: isNegative
+                ? tr("Minus", "Deficit")
+                : tr("Til overs", "Left over"),
+              valueText: isNegative
+                ? `-${fmtPct(Math.round((Math.abs(totals.left) / Math.max(1, totals.income)) * 100), locale)}`
+                : fmtPct(stats.leftPct, locale),
+              flex: barLeftFlex,
+              color: isNegative ? COLORS.red : COLORS.green,
+            },
+          ],
+          action: { type: "statistics" },
+          actionLabel: tr("Se full fordeling", "View breakdown"),
+        };
+      }
+
+      case "money-leaks": {
+        const topCategories = stats.categories.slice(0, 3);
+        const annualSubs = totalSubscriptionsMonthly * 12;
+        const annualIns = totalInsuranceMonthly * 12;
+        const topDup = stats.duplicates[0];
+
+        if (topCategories.length === 0) {
+          return {
+            id: cardId,
+            icon: "search-outline",
+            kicker: tr("UTGIFTSDRIVERE", "SPENDING"),
+            title: tr("Hvor lekker pengene?", "Where is money going?"),
+            callout: {
+              icon: "add-circle-outline",
+              tone: "neutral",
+              text: tr(
+                "Registrer utgifter eller abonnement for å se hvor pengene går.",
+                "Add expenses or subscriptions to see where your money goes.",
+              ),
+            },
+            action: { type: "add", kind: "expense" },
+            actionLabel: tr("Legg til utgift", "Add expense"),
+          };
+        }
+
+        const facts: OverviewFactRow[] = [];
+        if (activeSubscriptions.length > 0) {
+          facts.push({
+            key: "subs-yr",
+            label: tr(
+              `Abonnement (${countText(activeSubscriptions.length, "tjeneste", "tjenester")})`,
+              `Subscriptions (${countText(activeSubscriptions.length, "plan", "plans")})`,
+            ),
+            value: `${kr(Math.round(annualSubs))}${tr("/år", "/yr")}`,
+            dotColor: COLORS.teal,
+          });
+        }
+        if (activeInsurance.length > 0) {
+          facts.push({
+            key: "ins-yr",
+            label: tr(
+              `Forsikringer (${countText(activeInsurance.length, "avtale", "avtaler")})`,
+              `Insurance (${countText(activeInsurance.length, "policy", "policies")})`,
+            ),
+            value: `${kr(Math.round(annualIns))}${tr("/år", "/yr")}`,
+            dotColor: COLORS.purple,
+          });
+        }
+
+        return {
+          id: cardId,
+          icon: "search-outline",
+          kicker: tr("STØRSTE POSTER", "TOP SPENDING"),
+          title: tr("Hvor lekker pengene?", "Where is money going?"),
+          badge: topDup
+            ? {
+                text: tr(
+                  `${stats.duplicates.length} mulig duplikat`,
+                  `${stats.duplicates.length} possible duplicate`,
+                ),
+                tone: "warning",
+              }
+            : {
+                text: `${kr(Math.round(totals.expense))}${unit}`,
+                tone: "neutral",
+              },
+          bars: topCategories.map((cat) => ({
+            key: cat.name,
+            label: translateCategory(cat.name, locale),
+            valueText: `${kr(Math.round(cat.amount))} · ${fmtPct(cat.pct, locale)}`,
+            pct: Math.min(100, Math.max(4, cat.pct)),
+            color: cat.color,
+          })),
+          facts: facts.length > 0 ? facts : undefined,
+          callout: topDup
+            ? {
+                icon: "copy-outline",
+                tone: "warning",
+                text: tr(
+                  `Mulig duplikat: ${topDup.count}× ${topDup.displayName} (${kr(Math.round(topDup.annualTotal))}/år).`,
+                  `Possible duplicate: ${topDup.count}× ${topDup.displayName} (${kr(Math.round(topDup.annualTotal))}/yr).`,
+                ),
+              }
+            : undefined,
+          action: { type: "statistics" },
+          actionLabel: tr("Se alle kategorier", "View all categories"),
+          secondaryAction: topDup
+            ? {
+                label: tr("Sjekk abonnement", "Check subscriptions"),
+                action: { type: "tab", tab: "Abonnement" },
+              }
+            : undefined,
+        };
+      }
+
+      case "goals-on-track": {
+        if (activeGoals.length === 0) {
+          return {
+            id: cardId,
+            icon: "flag-outline",
+            kicker: tr("SPARING OG BUFFER", "SAVINGS & GOALS"),
+            title: tr(
+              "Ligger jeg i rute til målene?",
+              "Am I on track for my goals?",
+            ),
+            callout: {
+              icon: "flag-outline",
+              tone: "neutral",
+              text: tr(
+                "Opprett et sparemål eller en buffer for å følge fremdrift og måldato her.",
+                "Create a savings goal or emergency fund to track progress and target dates here.",
+              ),
+            },
+            action: { type: "add", kind: "goal" },
+            actionLabel: tr("Opprett sparemål", "Create savings goal"),
+          };
+        }
+
+        const evaluated = activeGoals.map((goal) => {
+          const share = shareRatio(goal.splits);
+          const scaledGoal = {
+            ...goal,
+            saved: goal.saved * share,
+            target: goal.target * share,
+            monthly: goal.monthly * share,
+          };
+          const metrics = calculateGoalMetrics(scaledGoal, now);
+          const isBehind =
+            metrics.requiredMonthly !== null &&
+            scaledGoal.monthly < metrics.requiredMonthly;
+          const isOnTrack =
+            metrics.requiredMonthly !== null &&
+            scaledGoal.monthly >= metrics.requiredMonthly;
+          const isReached = metrics.hasTarget && metrics.remaining <= 0;
+          return {
+            goal: scaledGoal,
+            metrics,
+            isBehind,
+            isOnTrack,
+            isReached,
+          };
+        });
+
+        const behindCount = evaluated.filter((x) => x.isBehind).length;
+        const bufferMonths =
+          bufferSaved > 0 && monthlyBaselineExpense > 0
+            ? bufferSaved / monthlyBaselineExpense
+            : null;
+
+        // Prioritize goals with target date / target amount first
+        const topGoals = [...evaluated]
+          .sort((a, b) => {
+            const score = (x: (typeof evaluated)[number]) =>
+              (x.isBehind ? 4 : 0) +
+              (x.metrics.requiredMonthly !== null ? 3 : 0) +
+              (x.goal.category === "Buffer" ? 2 : 0) +
+              (x.metrics.hasTarget ? 1 : 0);
+            return score(b) - score(a) || b.goal.saved - a.goal.saved;
+          })
+          .slice(0, 3);
+
+        const badge =
+          behindCount > 0
+            ? {
+                text: tr(
+                  `${behindCount} bak plan`,
+                  `${behindCount} behind plan`,
+                ),
+                tone: "warning" as const,
+              }
+            : bufferMonths !== null
+              ? {
+                  text: tr(
+                    `Buffer: ${formatRunwayMonths(bufferMonths, locale)}`,
+                    `Buffer: ${formatRunwayMonths(bufferMonths, locale)}`,
+                  ),
+                  tone: "positive" as const,
+                }
+              : {
+                  text: tr("I rute", "On track"),
+                  tone: "positive" as const,
+                };
+
+        return {
+          id: cardId,
+          icon: "flag-outline",
+          kicker: tr("SPARING OG BUFFER", "SAVINGS & GOALS"),
+          title: tr(
+            "Ligger jeg i rute til målene?",
+            "Am I on track for my goals?",
+          ),
+          badge,
+          headline: kr(Math.round(totalSaved)),
+          headlineSub:
+            bufferMonths !== null
+              ? tr(
+                  `Oppspart totalt · Buffer dekker ${formatRunwayMonths(bufferMonths, locale)} utgifter`,
+                  `Total saved · Buffer covers ${formatRunwayMonths(bufferMonths, locale)} of expenses`,
+                )
+              : tr(
+                  `Oppspart totalt · ${kr(Math.round(totals.saving))}${unit} i fast sparing`,
+                  `Total saved · ${kr(Math.round(totals.saving))}${unit} in fixed savings`,
+                ),
+          bars: topGoals.map(({ goal, metrics, isBehind, isOnTrack, isReached }) => {
+            const statusBadge = isReached
+              ? { text: tr("Nådd", "Reached"), tone: "positive" as const }
+              : isBehind && metrics.requiredMonthly !== null
+                ? {
+                    text: `+${kr(Math.ceil(metrics.requiredMonthly - goal.monthly))}${tr("/mnd", "/mo")}`,
+                    tone: "warning" as const,
+                  }
+                : isOnTrack
+                  ? { text: tr("I rute", "On track"), tone: "positive" as const }
+                  : metrics.months !== null
+                    ? {
+                        text: formatRunwayMonths(metrics.months, locale),
+                        tone: "neutral" as const,
+                      }
+                    : undefined;
+
+            return {
+              key: goal.id,
+              label: translateCategory(goal.name, locale),
+              valueText: metrics.hasTarget
+                ? `${kr(Math.round(goal.saved))} / ${kr(Math.round(goal.target))}`
+                : kr(Math.round(goal.saved)),
+              pct: metrics.hasTarget ? Math.min(100, Math.max(2, metrics.pct)) : 100,
+              color: isBehind ? COLORS.amber : COLORS.savingBlue,
+              statusBadge,
+            };
+          }),
+          action: { type: "tab", tab: "Sparing" },
+          actionLabel: tr("Åpne sparemål", "Open savings"),
+        };
+      }
+
+      case "expense-split": {
+        const peopleBuckets = stats.peopleBreakdown.filter((b) => !b.isShared);
+        const sharedBucket = stats.peopleBreakdown.find((b) => b.isShared);
+
+        if (!isAllPersonFilter(personFilter)) {
+          const filterLabel = formatPersonFilterLabel(
+            personFilter,
+            data.people,
+            locale,
+          );
+          return {
+            id: cardId,
+            icon: "people-outline",
+            kicker: tr("FORDELING", "SPLIT"),
+            title: tr(
+              "Hvordan kan vi fordele utgiftene?",
+              "How can we split expenses?",
+            ),
+            badge: { text: filterLabel, tone: "neutral" },
+            headline: `${kr(Math.round(totals.expense))}${unit}`,
+            headlineSub: tr(
+              `Registrerte utgifter for ${filterLabel}`,
+              `Recorded expenses for ${filterLabel}`,
+            ),
+            facts: [
+              {
+                key: "inc",
+                label: tr("Inntekter", "Income"),
+                value: `${kr(Math.round(totals.income))}${unit}`,
+                dotColor: COLORS.green,
+              },
+              {
+                key: "left",
+                label: tr("Til overs", "Left over"),
+                value: `${kr(Math.round(totals.left))}${unit}`,
+                tone: totals.left < 0 ? "danger" : "positive",
+              },
+            ],
+            action: { type: "statistics" },
+            actionLabel: tr("Se fordeling", "View breakdown"),
+          };
+        }
+
+        if (data.people.length < 2) {
+          return {
+            id: cardId,
+            icon: "people-outline",
+            kicker: tr("DELT ØKONOMI", "SHARED BUDGET"),
+            title: tr(
+              "Hvordan kan vi fordele utgiftene?",
+              "How can we split expenses?",
+            ),
+            callout: {
+              icon: "people-outline",
+              tone: "neutral",
+              text: tr(
+                "Legg til en partner eller samboer under Personer og avdelinger for å se fordeling per person og beregning etter inntekt. Budsjetterer du alene kan du skjule dette arket via Tilpass.",
+                "Add a partner under People & departments to compare shares and calculate income-based splits. Budgeting solo? You can hide this sheet via Customize.",
+              ),
+            },
+            action: { type: "people" },
+            actionLabel: tr("Personer og avdelinger", "People & departments"),
+          };
+        }
+
+        const totalAllExpense = stats.peopleBreakdown.reduce(
+          (acc, b) => acc + b.totalExpense,
+          0,
+        );
+        const incomeEarners = peopleBuckets.filter((p) => p.totalIncome > 0);
+        const totalEarnersIncome = incomeEarners.reduce(
+          (acc, p) => acc + p.totalIncome,
+          0,
+        );
+
+        let proportionalCallout: OverviewSheetCardModel["callout"];
+        if (incomeEarners.length >= 2 && totalEarnersIncome > 0 && totalAllExpense > 0) {
+          const sharedPool =
+            sharedBucket && sharedBucket.totalExpense > 0
+              ? sharedBucket.totalExpense
+              : totalAllExpense;
+          const isSharedOnly = Boolean(
+            sharedBucket && sharedBucket.totalExpense > 0,
+          );
+          const parts = incomeEarners.slice(0, 3).map((p) => {
+            const pct = Math.round((p.totalIncome / totalEarnersIncome) * 100);
+            const shareAmt = Math.round(sharedPool * (p.totalIncome / totalEarnersIncome));
+            return `${p.name} ${fmtPct(pct, locale)} (${kr(shareAmt)})`;
+          });
+          proportionalCallout = {
+            icon: "scale-outline",
+            tone: "positive",
+            text: isSharedOnly
+              ? tr(
+                  `Etter inntektsandel av fellesutgiftene (${kr(Math.round(sharedPool))}${unit}): ${parts.join(" · ")}.`,
+                  `Income-based split of shared costs (${kr(Math.round(sharedPool))}${unit}): ${parts.join(" · ")}.`,
+                )
+              : tr(
+                  `Etter inntektsandel av totale utgifter: ${parts.join(" · ")}.`,
+                  `Income-based split of total expenses: ${parts.join(" · ")}.`,
+                ),
+          };
+        } else {
+          proportionalCallout = {
+            icon: "information-circle-outline",
+            tone: "neutral",
+            text: tr(
+              "Knytt inntekter til hver person for å se proporsjonal fordeling etter inntekt.",
+              "Assign income to each person to see a proportional income-based split.",
+            ),
+          };
+        }
+
+        return {
+          id: cardId,
+          icon: "people-outline",
+          kicker: tr("FORDELING", "EXPENSE SPLIT"),
+          title: tr(
+            "Hvordan kan vi fordele utgiftene?",
+            "How can we split expenses?",
+          ),
+          badge: {
+            text: countText(
+              data.people.length,
+              tr("person", "person"),
+              tr("personer", "people"),
+            ),
+            tone: "neutral",
+          },
+          bars: stats.peopleBreakdown.slice(0, 4).map((b) => {
+            const pct =
+              totalAllExpense > 0
+                ? Math.round((b.totalExpense / totalAllExpense) * 100)
+                : 0;
+            return {
+              key: b.id,
+              label: b.isShared ? tr("Felles", "Shared") : b.name,
+              valueText: `${kr(Math.round(b.totalExpense))} · ${fmtPct(pct, locale)}`,
+              pct: Math.min(100, Math.max(3, pct)),
+              color: b.color,
+            };
+          }),
+          callout: proportionalCallout,
+          action: { type: "statistics" },
+          actionLabel: tr("Se detaljert fordeling", "View detailed split"),
+        };
+      }
+
+      case "business-result": {
+        const operatingProfit = totals.income - totals.expense;
+        const operatingMarginPct =
+          totals.income > 0
+            ? Math.round((operatingProfit / totals.income) * 100)
+            : 0;
+        const topCosts = stats.categories.slice(0, 3);
+
+        if (totals.income <= 0 && totals.expense <= 0) {
+          return {
+            id: cardId,
+            icon: "trending-up-outline",
+            kicker: tr("DRIFT", "OPERATIONS"),
+            title: tr("Resultat", "Operating result"),
+            callout: {
+              icon: "add-circle-outline",
+              tone: "neutral",
+              text: tr(
+                "Legg til inntekter og kostnader for å se driftsresultat og margin.",
+                "Add revenue and costs to see operating profit and margin.",
+              ),
+            },
+            action: { type: "add", kind: "income" },
+            actionLabel: tr("Legg til inntekt", "Add revenue"),
+          };
+        }
+
+        const marginTone: OverviewCardTone =
+          totals.income <= 0
+            ? "neutral"
+            : operatingMarginPct < 0
+              ? "danger"
+              : operatingMarginPct < 10
+                ? "warning"
+                : "positive";
+
+        return {
+          id: cardId,
+          icon: "trending-up-outline",
+          kicker: tr("DRIFTSRESULTAT", "OPERATING RESULT"),
+          title: tr("Resultat", "Operating result"),
+          badge:
+            totals.income > 0
+              ? {
+                  text: tr(
+                    `${fmtPct(operatingMarginPct, locale)} margin`,
+                    `${fmtPct(operatingMarginPct, locale)} margin`,
+                  ),
+                  tone: marginTone,
+                }
+              : { text: tr("Mangler inntekt", "No revenue"), tone: "neutral" },
+          headline: `${kr(Math.round(operatingProfit))}${unit}`,
+          headlineTone: operatingProfit < 0 ? "danger" : "positive",
+          headlineSub: tr(
+            `Omsetning ${kr(Math.round(totals.income))} − Kostnader ${kr(Math.round(totals.expense))}`,
+            `Revenue ${kr(Math.round(totals.income))} − Costs ${kr(Math.round(totals.expense))}`,
+          ),
+          stackedBar:
+            totals.income > 0
+              ? [
+                  {
+                    key: "expense",
+                    label: tr("Kostnader", "Costs"),
+                    valueText: fmtPct(stats.expensePct, locale),
+                    flex: barExpenseFlex,
+                    color: COLORS.red,
+                  },
+                  {
+                    key: "saving",
+                    label: tr("Avsetninger", "Reserves"),
+                    valueText: fmtPct(stats.savingPct, locale),
+                    flex: barSavingFlex,
+                    color: COLORS.savingBlue,
+                  },
+                  {
+                    key: "left",
+                    label: tr("Fri kontantstrøm", "Free cash"),
+                    valueText: fmtPct(stats.leftPct, locale),
+                    flex: barLeftFlex,
+                    color: operatingProfit < 0 ? COLORS.red : COLORS.green,
+                  },
+                ]
+              : undefined,
+          bars:
+            topCosts.length > 0
+              ? topCosts.map((cat) => ({
+                  key: cat.name,
+                  label: translateCategory(cat.name, locale),
+                  valueText: `${kr(Math.round(cat.amount))} · ${fmtPct(cat.pct, locale)}`,
+                  pct: Math.min(100, Math.max(4, cat.pct)),
+                  color: cat.color,
+                }))
+              : undefined,
+          action: { type: "statistics" },
+          actionLabel: tr("Se kostnadsfordeling", "View breakdown"),
+        };
+      }
+
+      case "break-even-runway": {
+        const cogsPeriod = sumExpenseCategory("Varekostnad og innkjøp");
+        const recurringCogsMonthly = activeExpenses
+          .filter(
+            (item) =>
+              item.category === "Varekostnad og innkjøp" &&
+              item.registeredPeriod !== "once",
+          )
+          .reduce(
+            (acc, item) => acc + item.monthly * shareRatio(item.splits),
+            0,
+          );
+        const fixedCostsPeriod = budget.recurringExpense * mult;
+
+        let breakEvenPeriod = fixedCostsPeriod;
+        let usesGrossMargin = false;
+        if (cogsPeriod > 0 && totals.income > cogsPeriod) {
+          const cmRatio = (totals.income - cogsPeriod) / totals.income;
+          const fixedExCogs = Math.max(
+            0,
+            fixedCostsPeriod - recurringCogsMonthly * mult,
+          );
+          if (cmRatio > 0 && fixedExCogs > 0) {
+            breakEvenPeriod = fixedExCogs / cmRatio;
+            usesGrossMargin = true;
+          }
+        }
+
+        const deltaToBreakEven = totals.income - breakEvenPeriod;
+        const coveredPct =
+          breakEvenPeriod > 0
+            ? Math.round((totals.income / breakEvenPeriod) * 100)
+            : totals.income > 0
+              ? 100
+              : 0;
+        const isAboveBreakEven = breakEvenPeriod > 0 && deltaToBreakEven >= 0;
+
+        const runwayBase =
+          liquidReserveSaved > 0 ? liquidReserveSaved : totalSaved;
+        const runwayMonths =
+          runwayBase > 0 && monthlyBaselineExpense > 0
+            ? runwayBase / monthlyBaselineExpense
+            : null;
+
+        return {
+          id: cardId,
+          icon: "speedometer-outline",
+          kicker: tr("BÆREKRAFT OG LIKVIDITET", "BREAK-EVEN & RUNWAY"),
+          title: tr("Nullpunkt og runway", "Break-even & runway"),
+          badge:
+            breakEvenPeriod > 0
+              ? {
+                  text: isAboveBreakEven
+                    ? tr("Over nullpunkt", "Above break-even")
+                    : tr("Under nullpunkt", "Below break-even"),
+                  tone: isAboveBreakEven ? "positive" : "danger",
+                }
+              : undefined,
+          headline: `${kr(Math.round(breakEvenPeriod))}${unit}`,
+          headlineSub: usesGrossMargin
+            ? tr(
+                "Nødvendig omsetning for å gå i null (inkl. dekningsbidrag)",
+                "Revenue needed to break even (including gross margin)",
+              )
+            : tr(
+                "Nødvendig omsetning for å dekke faste driftskostnader",
+                "Revenue needed to cover fixed operating costs",
+              ),
+          bars:
+            breakEvenPeriod > 0
+              ? [
+                  {
+                    key: "break-even-bar",
+                    label: tr("Omsetning mot nullpunkt", "Revenue vs. break-even"),
+                    valueText: isAboveBreakEven
+                      ? `+${kr(Math.round(deltaToBreakEven))}`
+                      : tr(
+                          `Mangler ${kr(Math.round(Math.abs(deltaToBreakEven)))}`,
+                          `Short ${kr(Math.round(Math.abs(deltaToBreakEven)))}`,
+                        ),
+                    pct: Math.min(100, Math.max(3, coveredPct)),
+                    color: isAboveBreakEven ? COLORS.green : COLORS.red,
+                    statusBadge: {
+                      text: fmtPct(Math.min(999, coveredPct), locale),
+                      tone: isAboveBreakEven ? "positive" : "danger",
+                    },
+                  },
+                ]
+              : undefined,
+          facts: [
+            {
+              key: "runway",
+              label: tr("Likviditetsbuffer (runway)", "Cash runway"),
+              value:
+                runwayMonths !== null
+                  ? tr(
+                      `${formatRunwayMonths(runwayMonths, locale)} (${kr(Math.round(runwayBase))})`,
+                      `${formatRunwayMonths(runwayMonths, locale)} (${kr(Math.round(runwayBase))})`,
+                    )
+                  : tr("Ingen buffer registrert", "No reserve recorded"),
+              tone:
+                runwayMonths === null
+                  ? "neutral"
+                  : runwayMonths < 1.5
+                    ? "warning"
+                    : "positive",
+              dotColor: COLORS.savingBlue,
+            },
+            {
+              key: "burn",
+              label: tr("Fast kostnadsbase", "Monthly burn rate"),
+              value: `${kr(Math.round(budget.recurringExpense))}${tr("/mnd", "/mo")}`,
+              dotColor: COLORS.amber,
+            },
+          ],
+          action: { type: "budgetSection", section: "expense" },
+          actionLabel: tr("Se driftskostnader", "View operating costs"),
+          secondaryAction:
+            runwayMonths === null
+              ? {
+                  label: tr("Opprett driftsbuffer", "Add cash reserve"),
+                  action: { type: "add", kind: "goal" },
+                }
+              : undefined,
+        };
+      }
+
+      case "owner-payout": {
+        const operatingProfit = totals.income - totals.expense;
+        const availableSurplus = totals.left;
+        const payrollTotal = sumExpenseCategory("Lønn og personal");
+        const isNegative = availableSurplus < 0;
+        const surplusPct =
+          totals.income > 0
+            ? Math.round((availableSurplus / totals.income) * 100)
+            : 0;
+
+        const facts: OverviewFactRow[] = [
+          {
+            key: "op-profit",
+            label: tr(
+              "Driftsresultat før avsetninger",
+              "Operating profit before reserves",
+            ),
+            value: `${kr(Math.round(operatingProfit))}${unit}`,
+            dotColor: operatingProfit < 0 ? COLORS.red : COLORS.green,
+          },
+          {
+            key: "reserves",
+            label: tr("Planlagte avsetninger", "Planned reserves"),
+            value: `${kr(Math.round(totals.saving))}${unit}`,
+            dotColor: COLORS.savingBlue,
+          },
+        ];
+
+        if (payrollTotal > 0) {
+          facts.push({
+            key: "payroll",
+            label: tr("Allerede budsjettert lønn", "Budgeted payroll"),
+            value: `${kr(Math.round(payrollTotal))}${unit}`,
+            dotColor: COLORS.amber,
+          });
+        }
+
+        return {
+          id: cardId,
+          icon: "cash-outline",
+          kicker: tr("EIERUTTAK", "OWNER PAYOUT"),
+          title: tr(
+            "Hvor mye kan jeg ta ut i lønn / utbytte?",
+            "How much can I take in pay / dividends?",
+          ),
+          badge:
+            totals.income > 0
+              ? {
+                  text: isNegative
+                    ? tr("Underskudd", "Deficit")
+                    : tr(
+                        `${fmtPct(surplusPct, locale)} av omsetning`,
+                        `${fmtPct(surplusPct, locale)} of revenue`,
+                      ),
+                  tone: isNegative ? "danger" : "positive",
+                }
+              : undefined,
+          headline: isNegative
+            ? `${kr(0)}${unit}`
+            : `${kr(Math.round(availableSurplus))}${unit}`,
+          headlineTone: isNegative ? "danger" : "positive",
+          headlineSub: isNegative
+            ? tr(
+                `Budsjettet mangler ${kr(Math.round(Math.abs(availableSurplus)))}${unit} for å gå i balanse`,
+                `Budget is short by ${kr(Math.round(Math.abs(availableSurplus)))}${unit}`,
+              )
+            : annual
+              ? tr(
+                  `Disponibelt etter drift og avsetninger · ca. ${kr(Math.round(budget.left))}/mnd`,
+                  `Available after costs and reserves · about ${kr(Math.round(budget.left))}/mo`,
+                )
+              : tr(
+                  `Disponibelt etter drift og avsetninger · ${kr(Math.round(Math.max(0, budget.annual.left)))}/år`,
+                  `Available after costs and reserves · ${kr(Math.round(Math.max(0, budget.annual.left)))}/yr`,
+                ),
+          facts,
+          callout: {
+            icon: "information-circle-outline",
+            tone: "neutral",
+            text: tr(
+              "Viser fritt overskudd etter registrerte kostnader og avsetninger. Husk at lønn utløser arbeidsgiveravgift og feriepenger, og skatt avhenger av ENK/AS.",
+              "Shows free surplus after recorded costs and reserves. Remember payroll duties and taxes depend on your business structure.",
+            ),
+          },
+          action: { type: "budget" },
+          actionLabel: tr("Åpne budsjett", "Open budget"),
+        };
+      }
+
+      case "state-money": {
+        const stateExpenses = activeExpenses.filter(isStateExpenseItem);
+        const stateExpensePeriod = stateExpenses.reduce(
+          (acc, item) =>
+            acc + itemPeriodAmount(item, annual) * shareRatio(item.splits),
+          0,
+        );
+        const stateGoals = activeGoals.filter((g) => isStateGoalName(g.name));
+        const stateGoalFlowPeriod = stateGoals.reduce(
+          (acc, g) => acc + g.monthly * mult * shareRatio(g.splits),
+          0,
+        );
+        const stateGoalSaved = stateGoals.reduce(
+          (acc, g) => acc + g.saved * shareRatio(g.splits),
+          0,
+        );
+        const stateTotalPeriod = stateExpensePeriod + stateGoalFlowPeriod;
+        const shareOfRevenue =
+          totals.income > 0
+            ? Math.round((stateTotalPeriod / totals.income) * 100)
+            : null;
+
+        if (stateTotalPeriod <= 0 && stateGoalSaved <= 0) {
+          return {
+            id: cardId,
+            icon: "receipt-outline",
+            kicker: tr("SKATT OG MVA", "TAXES & VAT"),
+            title: tr(
+              "Hvor mye penger er egentlig statens?",
+              "How much money belongs to the state?",
+            ),
+            callout: {
+              icon: "receipt-outline",
+              tone: "neutral",
+              text: tr(
+                "Ingen skatt, MVA eller skattetrekkskonto registrert ennå. Legg til utgifter under Skatt og avgifter eller opprett en Skattetrekkskonto / MVA-konto under Sparing.",
+                "No taxes, VAT, or tax reserve accounts recorded yet. Add items under Taxes & duties or create a tax/VAT reserve under Savings.",
+              ),
+            },
+            action: { type: "add", kind: "expense" },
+            actionLabel: tr("Legg til skatt / MVA", "Add tax / VAT"),
+            secondaryAction: {
+              label: tr("Opprett skattekonto", "Add tax reserve"),
+              action: { type: "add", kind: "goal" },
+            },
+          };
+        }
+
+        const facts: OverviewFactRow[] = [
+          {
+            key: "state-exp",
+            label: tr("Skatt, MVA og avgifter", "Taxes, VAT & duties"),
+            value: `${kr(Math.round(stateExpensePeriod))}${unit}`,
+            dotColor: COLORS.red,
+          },
+          {
+            key: "state-flow",
+            label: tr("Avsetning til skatt-/MVA-konto", "Tax / VAT reserve transfer"),
+            value: `${kr(Math.round(stateGoalFlowPeriod))}${unit}`,
+            dotColor: COLORS.savingBlue,
+          },
+        ];
+
+        if (stateGoalSaved > 0) {
+          facts.push({
+            key: "state-saved",
+            label: tr("Står avsatt på skatt-/MVA-konto", "Held in tax / VAT accounts"),
+            value: kr(Math.round(stateGoalSaved)),
+            tone: "positive",
+            dotColor: COLORS.green,
+          });
+        }
+
+        return {
+          id: cardId,
+          icon: "receipt-outline",
+          kicker: tr("SKATT OG MVA", "TAXES & VAT"),
+          title: tr(
+            "Hvor mye penger er egentlig statens?",
+            "How much money belongs to the state?",
+          ),
+          badge:
+            shareOfRevenue !== null
+              ? {
+                  text: tr(
+                    `${fmtPct(shareOfRevenue, locale)} av omsetning`,
+                    `${fmtPct(shareOfRevenue, locale)} of revenue`,
+                  ),
+                  tone: "warning",
+                }
+              : undefined,
+          headline: `${kr(Math.round(stateTotalPeriod))}${unit}`,
+          headlineSub: tr(
+            "Samlede offentlige utgifter og avsetninger som ikke er fri drift",
+            "Combined public obligations and reserves separate from free cash",
+          ),
+          facts,
+          action: { type: "budgetSection", section: "expense" },
+          actionLabel: tr("Se skatt og avgifter", "View taxes & duties"),
+        };
+      }
+
+      case "upcoming-renewals": {
+        const upcoming: {
+          id: string;
+          name: string;
+          kind: "insurance" | "subscription";
+          date: Date;
+          daysAway: number;
+          annualCost: number;
+        }[] = [];
+
+        const today = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate(),
+        );
+
+        for (const ins of activeInsurance) {
+          const rawDate = ins.renewal || ins.expiryDate || "";
+          const nextDate = nextRenewalOccurrence(rawDate, now);
+          if (!nextDate) continue;
+          const daysAway = Math.round(
+            (nextDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
+          );
+          upcoming.push({
+            id: `ins-${ins.id}`,
+            name: translateCategory(ins.type, locale),
+            kind: "insurance",
+            date: nextDate,
+            daysAway,
+            annualCost: ins.monthly * 12 * shareRatio(ins.splits),
+          });
+        }
+
+        for (const sub of activeSubscriptions) {
+          const nextDate = nextRenewalOccurrence(sub.renewal || "", now);
+          if (!nextDate) continue;
+          const daysAway = Math.round(
+            (nextDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
+          );
+          upcoming.push({
+            id: `sub-${sub.id}`,
+            name: translateCategory(sub.name, locale),
+            kind: "subscription",
+            date: nextDate,
+            daysAway,
+            annualCost: sub.monthly * 12 * shareRatio(sub.splits),
+          });
+        }
+
+        upcoming.sort((a, b) => a.daysAway - b.daysAway);
+        const topUpcoming = upcoming.slice(0, 3);
+
+        if (topUpcoming.length === 0) {
+          return {
+            id: cardId,
+            icon: "calendar-outline",
+            kicker: tr("AVTALER", "RENEWALS"),
+            title: tr("Kommende fornyelser", "Upcoming renewals"),
+            callout: {
+              icon: "calendar-outline",
+              tone: "neutral",
+              text: tr(
+                "Legg inn fornyelsesdato på forsikringer eller abonnement for å få oversikt over hva som forfaller snart.",
+                "Add a renewal date on insurance policies or subscriptions to see what renews next.",
+              ),
+            },
+            action: { type: "tab", tab: "Forsikringer" },
+            actionLabel: tr("Åpne forsikringer", "Open insurance"),
+          };
+        }
+
+        const soonCount = upcoming.filter((u) => u.daysAway <= 30).length;
+
+        return {
+          id: cardId,
+          icon: "calendar-outline",
+          kicker: tr("AVTALER", "RENEWALS"),
+          title: tr("Kommende fornyelser", "Upcoming renewals"),
+          badge:
+            soonCount > 0
+              ? {
+                  text: tr(`${soonCount} innen 30 dager`, `${soonCount} within 30d`),
+                  tone: "warning",
+                }
+              : {
+                  text: countText(
+                    upcoming.length,
+                    tr("dato", "date"),
+                    tr("datoer", "dates"),
+                  ),
+                  tone: "neutral",
+                },
+          facts: topUpcoming.map((item) => ({
+            key: item.id,
+            label: `${item.name} · ${dateText(item.date)}`,
+            value:
+              item.daysAway === 0
+                ? tr("I dag", "Today")
+                : item.daysAway === 1
+                  ? tr("I morgen", "Tomorrow")
+                  : tr(`Om ${item.daysAway} d`, `In ${item.daysAway}d`),
+            tone: item.daysAway <= 14 ? "warning" : "neutral",
+            dotColor: item.kind === "insurance" ? COLORS.purple : COLORS.teal,
+          })),
+          action: {
+            type: "tab",
+            tab:
+              topUpcoming[0].kind === "insurance"
+                ? "Forsikringer"
+                : "Abonnement",
+          },
+          actionLabel:
+            topUpcoming[0].kind === "insurance"
+              ? tr("Åpne forsikringer", "Open insurance")
+              : tr("Åpne abonnement", "Open subscriptions"),
+        };
+      }
+
+      case "loan-breakdown": {
+        const loans = activeExpenses.filter(isLoanOrDebtItem);
+        const loanTotal = loans.reduce(
+          (acc, item) =>
+            acc + itemPeriodAmount(item, annual) * shareRatio(item.splits),
+          0,
+        );
+        const interestTotal = loans.reduce(
+          (acc, item) =>
+            acc +
+            (item.interest ?? 0) *
+              (item.registeredPeriod === "once" ? 1 : mult) *
+              shareRatio(item.splits),
+          0,
+        );
+        const principalTotal = loans.reduce(
+          (acc, item) =>
+            acc +
+            (item.principal ?? 0) *
+              (item.registeredPeriod === "once" ? 1 : mult) *
+              shareRatio(item.splits),
+          0,
+        );
+        const hasSplitDetails = interestTotal > 0 || principalTotal > 0;
+        const shareOfIncome =
+          totals.income > 0 ? Math.round((loanTotal / totals.income) * 100) : null;
+
+        if (loanTotal <= 0) {
+          return {
+            id: cardId,
+            icon: "card-outline",
+            kicker: tr("LÅN OG GJELD", "LOANS & DEBT"),
+            title: tr("Lån: renter og avdrag", "Loans: interest & principal"),
+            callout: {
+              icon: "checkmark-circle-outline",
+              tone: "positive",
+              text: tr(
+                "Ingen lån eller gjeldsposter er registrert i dette budsjettet.",
+                "No loans or debt items recorded in this budget.",
+              ),
+            },
+            action: { type: "budgetSection", section: "expense" },
+            actionLabel: tr("Se utgifter", "View expenses"),
+          };
+        }
+
+        const ipTotal = interestTotal + principalTotal;
+        const interestPct =
+          ipTotal > 0 ? Math.round((interestTotal / ipTotal) * 100) : 0;
+        const principalPct = ipTotal > 0 ? 100 - interestPct : 0;
+
+        return {
+          id: cardId,
+          icon: "card-outline",
+          kicker: tr("LÅN OG GJELD", "LOANS & DEBT"),
+          title: tr("Lån: renter og avdrag", "Loans: interest & principal"),
+          badge:
+            shareOfIncome !== null
+              ? {
+                  text: tr(
+                    `${fmtPct(shareOfIncome, locale)} av inntekt`,
+                    `${fmtPct(shareOfIncome, locale)} of income`,
+                  ),
+                  tone: shareOfIncome > 35 ? "warning" : "neutral",
+                }
+              : undefined,
+          headline: `${kr(Math.round(loanTotal))}${unit}`,
+          headlineSub: countText(
+            loans.length,
+            tr("registrert lån / gjeldspost", "recorded loan / debt item"),
+            tr("registrerte lån / gjeldsposter", "recorded loan / debt items"),
+          ),
+          stackedBar: hasSplitDetails
+            ? [
+                {
+                  key: "interest",
+                  label: tr("Renter (kostnad)", "Interest (cost)"),
+                  valueText: `${kr(Math.round(interestTotal))} · ${fmtPct(interestPct, locale)}`,
+                  flex: Math.max(1, interestPct),
+                  color: COLORS.red,
+                },
+                {
+                  key: "principal",
+                  label: tr("Avdrag (egenkapital)", "Principal (equity)"),
+                  valueText: `${kr(Math.round(principalTotal))} · ${fmtPct(principalPct, locale)}`,
+                  flex: Math.max(1, principalPct),
+                  color: COLORS.green,
+                },
+              ]
+            : undefined,
+          callout: !hasSplitDetails
+            ? {
+                icon: "information-circle-outline",
+                tone: "neutral",
+                text: tr(
+                  "Tips: Legg inn renter og avdrag på boliglånet for å skille ren rentekostnad fra nedbetaling av gjeld.",
+                  "Tip: Enter interest and principal on your mortgage to separate pure cost from equity building.",
+                ),
+              }
+            : undefined,
+          action: { type: "budgetSection", section: "expense" },
+          actionLabel: tr("Se lån i budsjettet", "View loans in budget"),
+        };
+      }
+
+      case "fixed-baseline": {
+        const fixedTotalPeriod = budget.recurringExpense * mult;
+        const fixedPct =
+          totals.income > 0
+            ? Math.round((fixedTotalPeriod / totals.income) * 100)
+            : null;
+        const manualFixedPeriod =
+          (budget.recurringExpense -
+            totalInsuranceMonthly -
+            totalSubscriptionsMonthly) *
+          mult;
+
+        return {
+          id: cardId,
+          icon: "lock-closed-outline",
+          kicker: tr("FAST NIVÅ", "FIXED BASELINE"),
+          title: tr("Faste forpliktelser", "Fixed commitments"),
+          badge:
+            fixedPct !== null
+              ? {
+                  text: tr(
+                    `${fmtPct(fixedPct, locale)} av inntekt`,
+                    `${fmtPct(fixedPct, locale)} of income`,
+                  ),
+                  tone:
+                    fixedPct > 80
+                      ? "danger"
+                      : fixedPct > 65
+                        ? "warning"
+                        : "positive",
+                }
+              : undefined,
+          headline: `${kr(Math.round(fixedTotalPeriod))}${unit}`,
+          headlineSub: tr(
+            "Alt som går ut fast utenom engangsutgifter og frivillig sparing",
+            "Recurring obligations excluding one-time expenses and savings",
+          ),
+          facts: [
+            {
+              key: "manual-fixed",
+              label: tr("Faste utgifter i budsjettet", "Fixed budget expenses"),
+              value: `${kr(Math.round(Math.max(0, manualFixedPeriod)))}${unit}`,
+              dotColor: COLORS.green,
+            },
+            {
+              key: "ins-fixed",
+              label: tr("Forsikringer", "Insurance"),
+              value: `${kr(Math.round(totalInsuranceMonthly * mult))}${unit}`,
+              dotColor: COLORS.purple,
+            },
+            {
+              key: "sub-fixed",
+              label: tr("Abonnement", "Subscriptions"),
+              value: `${kr(Math.round(totalSubscriptionsMonthly * mult))}${unit}`,
+              dotColor: COLORS.teal,
+            },
+          ],
+          action: { type: "budgetSection", section: "expense" },
+          actionLabel: tr("Se faste utgifter", "View fixed expenses"),
+        };
+      }
+
+      case "insurance-subs": {
+        const combinedPeriod =
+          (totalInsuranceMonthly + totalSubscriptionsMonthly) * mult;
+        const combinedAnnual =
+          (totalInsuranceMonthly + totalSubscriptionsMonthly) * 12;
+
+        return {
+          id: cardId,
+          icon: "shield-checkmark-outline",
+          kicker: tr("LØPENDE AVTALER", "RECURRING PLANS"),
+          title: tr("Forsikringer og abonnement", "Insurance & subscriptions"),
+          badge:
+            stats.duplicates.length > 0
+              ? {
+                  text: tr(
+                    `${stats.duplicates.length} mulig duplikat`,
+                    `${stats.duplicates.length} possible duplicate`,
+                  ),
+                  tone: "warning",
+                }
+              : undefined,
+          headline: `${kr(Math.round(combinedPeriod))}${unit}`,
+          headlineSub: !annual
+            ? tr(
+                `Til sammen ${kr(Math.round(combinedAnnual))} per år`,
+                `Totaling ${kr(Math.round(combinedAnnual))} per year`,
+              )
+            : tr(
+                `Til sammen ${kr(Math.round(combinedAnnual / 12))} per måned`,
+                `Totaling ${kr(Math.round(combinedAnnual / 12))} per month`,
+              ),
+          facts: [
+            {
+              key: "ins",
+              label: tr(
+                `Forsikringer (${countText(activeInsurance.length, "avtale", "avtaler")})`,
+                `Insurance (${countText(activeInsurance.length, "policy", "policies")})`,
+              ),
+              value: `${kr(Math.round(totalInsuranceMonthly * mult))}${unit}`,
+              dotColor: COLORS.purple,
+            },
+            {
+              key: "subs",
+              label: tr(
+                `Abonnement (${countText(activeSubscriptions.length, "tjeneste", "tjenester")})`,
+                `Subscriptions (${countText(activeSubscriptions.length, "plan", "plans")})`,
+              ),
+              value: `${kr(Math.round(totalSubscriptionsMonthly * mult))}${unit}`,
+              dotColor: COLORS.teal,
+            },
+          ],
+          action: { type: "tab", tab: "Forsikringer" },
+          actionLabel: tr("Forsikringer", "Insurance"),
+          secondaryAction: {
+            label: tr("Abonnement", "Subscriptions"),
+            action: { type: "tab", tab: "Abonnement" },
+          },
+        };
+      }
+
+      case "departments": {
+        const deptBuckets = stats.peopleBreakdown.filter((b) => b.totalExpense > 0);
+        const totalAllExpense = deptBuckets.reduce(
+          (acc, b) => acc + b.totalExpense,
+          0,
+        );
+
+        if (data.people.length === 0 || deptBuckets.length === 0) {
+          return {
+            id: cardId,
+            icon: "business-outline",
+            kicker: tr("AVDELINGER", "DEPARTMENTS"),
+            title: tr(
+              "Avdelinger og kostnader",
+              "Departments & cost centers",
+            ),
+            callout: {
+              icon: "business-outline",
+              tone: "neutral",
+              text: tr(
+                "Legg til avdelinger eller personer under Personer og avdelinger for å fordele kostnader per kostnadssted.",
+                "Add departments or people under People & departments to track costs per cost center.",
+              ),
+            },
+            action: { type: "people" },
+            actionLabel: tr("Personer og avdelinger", "People & departments"),
+          };
+        }
+
+        return {
+          id: cardId,
+          icon: "business-outline",
+          kicker: tr("KOSTNADSSTEDER", "COST CENTERS"),
+          title: tr("Avdelinger og kostnader", "Departments & cost centers"),
+          badge: {
+            text: countText(
+              deptBuckets.length,
+              tr("gruppe", "group"),
+              tr("grupper", "groups"),
+            ),
+            tone: "neutral",
+          },
+          bars: deptBuckets.slice(0, 4).map((b) => {
+            const pct =
+              totalAllExpense > 0
+                ? Math.round((b.totalExpense / totalAllExpense) * 100)
+                : 0;
+            return {
+              key: b.id,
+              label: b.isShared ? tr("Felles", "Shared") : b.name,
+              valueText: `${kr(Math.round(b.totalExpense))} · ${fmtPct(pct, locale)}`,
+              pct: Math.min(100, Math.max(3, pct)),
+              color: b.color,
+            };
+          }),
+          action: { type: "statistics" },
+          actionLabel: tr("Se full fordeling", "View full breakdown"),
+        };
+      }
+
+      case "software-saas": {
+        const combinedPeriod =
+          (totalSubscriptionsMonthly + totalInsuranceMonthly) * mult;
+        const topDup = stats.duplicates[0];
+
+        return {
+          id: cardId,
+          icon: "layers-outline",
+          kicker: tr("VERKTØY OG AVTALER", "TOOLS & POLICIES"),
+          title: tr("Programvare og forsikringer", "Software & insurance"),
+          badge: topDup
+            ? {
+                text: tr("Mulig duplikat", "Possible duplicate"),
+                tone: "warning",
+              }
+            : undefined,
+          headline: `${kr(Math.round(combinedPeriod))}${unit}`,
+          headlineSub: tr(
+            `${countText(activeSubscriptions.length, "tjeneste", "tjenester")} og ${countText(activeInsurance.length, "forsikring", "forsikringer")}`,
+            `${countText(activeSubscriptions.length, "subscription", "subscriptions")} and ${countText(activeInsurance.length, "policy", "policies")}`,
+          ),
+          facts: [
+            {
+              key: "saas",
+              label: tr("Programvare og SaaS", "Software & SaaS"),
+              value: `${kr(Math.round(totalSubscriptionsMonthly * mult))}${unit}`,
+              dotColor: COLORS.teal,
+            },
+            {
+              key: "ins",
+              label: tr("Bedriftsforsikringer", "Business insurance"),
+              value: `${kr(Math.round(totalInsuranceMonthly * mult))}${unit}`,
+              dotColor: COLORS.purple,
+            },
+          ],
+          callout: topDup
+            ? {
+                icon: "copy-outline",
+                tone: "warning",
+                text: tr(
+                  `Mulig duplikat: ${topDup.count}× ${topDup.displayName} (${kr(Math.round(topDup.annualTotal))}/år).`,
+                  `Possible duplicate: ${topDup.count}× ${topDup.displayName} (${kr(Math.round(topDup.annualTotal))}/yr).`,
+                ),
+              }
+            : undefined,
+          action: { type: "tab", tab: "Abonnement" },
+          actionLabel: tr("Abonnement", "Subscriptions"),
+          secondaryAction: {
+            label: tr("Forsikringer", "Insurance"),
+            action: { type: "tab", tab: "Forsikringer" },
+          },
+        };
+      }
+
+      case "payroll-cogs": {
+        const payrollTotal = sumExpenseCategory("Lønn og personal");
+        const cogsTotal = sumExpenseCategory("Varekostnad og innkjøp");
+        const payrollPct =
+          totals.income > 0
+            ? Math.round((payrollTotal / totals.income) * 100)
+            : 0;
+        const grossMarginPct =
+          totals.income > 0 && cogsTotal > 0
+            ? Math.round(((totals.income - cogsTotal) / totals.income) * 100)
+            : null;
+
+        return {
+          id: cardId,
+          icon: "stats-chart-outline",
+          kicker: tr("NØKKELKOSTNADER", "CORE COSTS"),
+          title: tr("Lønn og varekostnad", "Payroll & cost of goods"),
+          badge:
+            grossMarginPct !== null
+              ? {
+                  text: tr(
+                    `Bruttomargin ${fmtPct(grossMarginPct, locale)}`,
+                    `Gross margin ${fmtPct(grossMarginPct, locale)}`,
+                  ),
+                  tone: grossMarginPct >= 40 ? "positive" : "neutral",
+                }
+              : undefined,
+          facts: [
+            {
+              key: "payroll",
+              label: tr("Lønn og personal", "Payroll & staff"),
+              value:
+                totals.income > 0 && payrollTotal > 0
+                  ? `${kr(Math.round(payrollTotal))} (${fmtPct(payrollPct, locale)})`
+                  : `${kr(Math.round(payrollTotal))}${unit}`,
+              dotColor: COLORS.green,
+            },
+            {
+              key: "cogs",
+              label: tr("Varekostnad og innkjøp", "Cost of goods"),
+              value: `${kr(Math.round(cogsTotal))}${unit}`,
+              dotColor: COLORS.amber,
+            },
+          ],
+          action: { type: "budgetSection", section: "expense" },
+          actionLabel: tr("Se kostnader", "View costs"),
+        };
+      }
+    }
   };
 
-  // Adaptive 4th personal card
-  let adaptivePersonalCard: OverviewMetricCardModel;
-  if (loanAndDebtTotal > 0) {
-    const shareOfIncome =
-      totals.income > 0
-        ? Math.round((loanAndDebtTotal / totals.income) * 100)
-        : null;
-    adaptivePersonalCard = {
-      id: "loans-debt",
-      icon: "card-outline",
-      label: tr("Lån og gjeld", "Loans & debt"),
-      value: kr(Math.round(loanAndDebtTotal)),
-      sublabel:
-        shareOfIncome !== null
-          ? tr(
-              `${fmtPct(shareOfIncome, locale)} av inntekt`,
-              `${fmtPct(shareOfIncome, locale)} of income`,
-            )
-          : countText(
-              loanAndDebtItems.length,
-              tr("post", "item"),
-              tr("poster", "items"),
-            ),
-      action: { type: "budgetSection", section: "expense" },
-    };
-  } else if (housingTotal > 0) {
-    const share =
-      totals.income > 0
-        ? Math.round((housingTotal / totals.income) * 100)
-        : totals.expense > 0
-          ? Math.round((housingTotal / totals.expense) * 100)
-          : 0;
-    adaptivePersonalCard = {
-      id: "housing",
-      icon: "home-outline",
-      label: tr("Boligkostnader", "Housing"),
-      value: kr(Math.round(housingTotal)),
-      sublabel:
-        totals.income > 0
-          ? tr(
-              `${fmtPct(share, locale)} av inntekt`,
-              `${fmtPct(share, locale)} of income`,
-            )
-          : tr(
-              `${fmtPct(share, locale)} av utgifter`,
-              `${fmtPct(share, locale)} of expenses`,
-            ),
-      action: { type: "budgetSection", section: "expense" },
-    };
-  } else if (oneTimeExpensePeriod > 0) {
-    adaptivePersonalCard = {
-      id: "one-time-expenses",
-      icon: "flash-outline",
-      label: tr("Enkeltutgifter", "One-time costs"),
-      value: kr(Math.round(oneTimeExpensePeriod)),
-      sublabel: annual
-        ? tr("Engangsposter i år", "One-time this year")
-        : tr("Engangsposter denne mnd", "One-time this month"),
-      action: { type: "budgetSection", section: "expense" },
-    };
-  } else {
-    const recurringIncomePeriod = budget.recurringIncome * mult;
-    adaptivePersonalCard = {
-      id: "fixed-income",
-      icon: "cash-outline",
-      label: tr("Faste inntekter", "Fixed income"),
-      value: kr(Math.round(recurringIncomePeriod)),
-      sublabel:
-        activeRecurringIncomes.length === 0
-          ? tr("Ingen registrert", "None recorded")
-          : countText(
-              activeRecurringIncomes.length,
-              tr("inntektskilde", "income source"),
-              tr("inntektskilder", "income sources"),
-            ),
-      action: { type: "budgetSection", section: "income" },
-      addKind: "income",
-      addLabel: tr("Legg til inntekt", "Add income"),
-    };
-  }
+  const { ids: selectedIds, isCustomized } = resolveSelectedOverviewCards(
+    budgetType,
+    data.overviewCards,
+  );
 
   return {
     budgetType,
-    sectionTitle: tr("Økonomien din", "Your finances"),
-    periodTag,
-    pulse: personalPulse,
-    cards: [
-      fixedCostsCard,
-      savedCapitalCard,
-      topCategoryCard,
-      adaptivePersonalCard,
-      insuranceCard,
-      subscriptionCard,
-    ],
+    sectionTitle: isBusiness
+      ? tr("Bedriftens økonomi", "Business finances")
+      : tr("Økonomien din", "Your finances"),
+    periodTag: annual ? tr("Per år", "Per year") : tr("Per måned", "Per month"),
+    selectedIds,
+    isCustomized,
+    cards: selectedIds.map(buildCard),
   };
 }
