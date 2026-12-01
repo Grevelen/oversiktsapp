@@ -224,8 +224,6 @@ export function SortControl({
   showPersonSort = false,
   kind = "cost",
   onLinkItems,
-  reordering = false,
-  onToggleReorder,
   showCustomSort = true,
 }: {
   value: SortMode;
@@ -233,8 +231,6 @@ export function SortControl({
   showPersonSort?: boolean;
   kind?: "cost" | "amount";
   onLinkItems?: () => void;
-  reordering?: boolean;
-  onToggleReorder?: () => void;
   showCustomSort?: boolean;
 }) {
   const insets = useSafeAreaInsets();
@@ -245,70 +241,35 @@ export function SortControl({
     if (!showCustomSort && o.value === "custom") return false;
     return true;
   });
-  const isCustomSort = value !== "cost-desc";
 
   return (
     <>
-      <View
-        style={[
-          S.sortRow,
-          { flexWrap: "wrap", gap: 8, justifyContent: "flex-end" },
-        ]}
-      >
+      <View style={S.sortRow}>
         {onLinkItems ? (
           <Pressable
             onPress={onLinkItems}
+            hitSlop={4}
             accessibilityRole="button"
             accessibilityLabel={tr("Knytt poster sammen", "Link items together")}
-            style={({ pressed }) => [S.sortButton, pressed && S.pressedSoft]}
-          >
-            <Ionicons name="link-outline" size={16} color={C.green} />
-            <Text style={S.sortButtonText}>
-              {tr("Knytt sammen", "Link")}
-            </Text>
-          </Pressable>
-        ) : null}
-        {value === "custom" && onToggleReorder ? (
-          <Pressable
-            onPress={onToggleReorder}
-            accessibilityRole="button"
-            accessibilityState={{ selected: reordering }}
             style={({ pressed }) => [
-              S.sortButton,
-              reordering && {
-                backgroundColor: C.green,
-                borderColor: C.green,
-              },
+              S.sortIconButton,
               pressed && S.pressedSoft,
             ]}
           >
-            <Ionicons
-              name={reordering ? "checkmark" : "swap-vertical-outline"}
-              size={16}
-              color={reordering ? C.white : C.green}
-            />
-            <Text
-              style={[
-                S.sortButtonText,
-                reordering && { color: C.white },
-              ]}
-            >
-              {reordering
-                ? tr("Ferdig", "Done")
-                : tr("Endre rekkefølge", "Reorder")}
-            </Text>
+            <Ionicons name="link-outline" size={17} color={C.green} />
           </Pressable>
         ) : null}
         <Pressable
           onPress={() => setOpen(true)}
+          hitSlop={4}
           accessibilityRole="button"
           accessibilityLabel={`${tr("Sorter", "Sort")}: ${trSort(value, kind)}`}
-          style={({ pressed }) => [S.sortButton, pressed && S.pressedSoft]}
+          style={({ pressed }) => [
+            S.sortIconButton,
+            pressed && S.pressedSoft,
+          ]}
         >
-          <Ionicons name="funnel-outline" size={16} color={C.green} />
-          <Text style={S.sortButtonText}>
-            {isCustomSort ? trSort(value, kind) : tr("Sorter", "Sort")}
-          </Text>
+          <Ionicons name="swap-vertical-outline" size={17} color={C.green} />
         </Pressable>
       </View>
       <Modal
@@ -367,6 +328,14 @@ export function SortControl({
                 ) : null}
               </Pressable>
             ))}
+            {showCustomSort ? (
+              <Text style={S.sortSheetHint}>
+                {tr(
+                  "Tips: Hold inne på en post for å flytte den, eller slipp den oppå en annen for å knytte dem sammen.",
+                  "Tip: Press and hold an item to reorder it, or drop it onto another to link them.",
+                )}
+              </Text>
+            ) : null}
           </View>
         </View>
       </Modal>

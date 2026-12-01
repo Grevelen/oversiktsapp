@@ -73,6 +73,10 @@ import { C } from "../src/theme/colors";
 import { S } from "../src/theme/styles";
 
 import { Header } from "../src/components/Header";
+import {
+  DragScrollProvider,
+  type ScrollViewHandle,
+} from "../src/components/DragScrollContext";
 import { NavBar } from "../src/components/NavBar";
 import { CloudStatusModal } from "../src/components/CloudStatusModal";
 import {
@@ -132,6 +136,8 @@ export default function App() {
     section: "income" | "expense" | "saving";
     token: number;
   } | null>(null);
+  const mainScrollRef = useRef<ScrollViewHandle>(null);
+  const [scrollLocked, setScrollLocked] = useState(false);
 
   const {
     workspace,
@@ -556,11 +562,13 @@ export default function App() {
         prev,
       );
       const nextGroups = createOrUpdateItemGroup(prev.itemGroups, draft);
-      const created = nextGroups.find(
-        (g) =>
-          g.scope === draft.scope &&
-          (draft.id ? g.id === draft.id : g.name === draft.name.trim()),
-      );
+      const created = draft.id
+        ? nextGroups.find((g) => g.scope === draft.scope && g.id === draft.id)
+        : [...nextGroups]
+            .reverse()
+            .find(
+              (g) => g.scope === draft.scope && g.name === draft.name.trim(),
+            );
       const existingOrder = prev.customSortOrders?.[draft.scope];
       let nextOrders = prev.customSortOrders;
       if (existingOrder?.length && created) {
@@ -647,9 +655,13 @@ export default function App() {
   const handleUpdateCustomOrder = (
     scope: ItemGroupScope,
     nextOrder: string[],
+    activateCustom = false,
   ) => {
     setData((prev) => ({
       ...prev,
+      sortPreferences: activateCustom
+        ? { ...(prev.sortPreferences || {}), [scope]: "custom" }
+        : prev.sortPreferences,
       customSortOrders: {
         ...(prev.customSortOrders || {}),
         [scope]: nextOrder,
@@ -1297,6 +1309,12 @@ export default function App() {
   const deletePerson = (personId: string) =>
     setData((d) => removePersonFromData(d, personId));
 
+  const reorderPeopleList = (nextPeople: Person[]) =>
+    setData((d) => ({
+      ...d,
+      people: nextPeople,
+    }));
+
   const saveCustomCategory = useCallback(
     (kind: CustomCategoryKind, label: string) => {
       setData((d) => ({
@@ -1332,6 +1350,7 @@ export default function App() {
             people={data.people}
             personFilter={activePersonFilter}
             onChangePersonFilter={setActivePersonFilter}
+            onReorderPeople={reorderPeopleList}
             activeWorkspace={workspace}
             households={households}
             switchingWorkspace={switchingWorkspace}
@@ -1349,7 +1368,13 @@ export default function App() {
             signedIn={!!session}
             onCloudPress={() => setCloudStatusOpen(true)}
           />
+          <DragScrollProvider
+            scrollRef={mainScrollRef}
+            onLockChange={setScrollLocked}
+          >
           <ScrollView
+            ref={mainScrollRef}
+            scrollEnabled={!scrollLocked}
             contentContainerStyle={S.scroll}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
@@ -1476,6 +1501,7 @@ export default function App() {
               />
             )}
           </ScrollView>
+          </DragScrollProvider>
 
           <NavBar active={tab} go={setTab} />
 
@@ -1561,6 +1587,7 @@ export default function App() {
               setMenuInitialSection("family");
               setAboutOpen(true);
             }}
+            onReorderPeople={reorderPeopleList}
           />
 
           <QuickAddModal

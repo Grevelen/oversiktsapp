@@ -1708,7 +1708,22 @@ export const S = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 7,
   },
+  sortIconButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: C.icon,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   sortButtonText: { color: C.green, fontSize: 11, fontWeight: "800" },
+  sortSheetHint: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: C.sub,
+    marginTop: 10,
+    paddingHorizontal: 4,
+  },
   budgetGroup: { marginBottom: 15 },
   budgetGroupHead: {
     flexDirection: "row",

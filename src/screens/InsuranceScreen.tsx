@@ -23,7 +23,11 @@ import {
   periodLabel,
 } from "../domain/formatters";
 import { insIcon } from "../domain/catalogs";
-import { buildDisplayEntries, moveOrderKey } from "../domain/groupingEngine";
+import {
+  buildDisplayEntries,
+  buildMergedGroupDraft,
+  type DragEntryMeta,
+} from "../domain/groupingEngine";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
   formatFilteredShareHint,
@@ -41,11 +45,14 @@ import {
   SortControl,
   Summary,
 } from "../components/Common";
+import {
+  DraggableEntryItem,
+  useDraggableEntries,
+} from "../components/DraggableEntryList";
 import { GestureBudgetLine } from "../components/GestureBudgetLine";
 import { GroupLinkModal } from "../components/GroupLinkModal";
 import {
   LinkedGroupCard,
-  ReorderItemWrapper,
   type OrganizationProps,
 } from "../components/LinkedGroupCard";
 
@@ -72,7 +79,6 @@ export function InsuranceScreen({
 }) {
   const { tr, trCat, locale, currency } = useI18n();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [reordering, setReordering] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {},
   );
@@ -96,12 +102,6 @@ export function InsuranceScreen({
       organization.onChangeSort("insurance", "cost-desc");
     }
   }, [people.length, sort]);
-
-  useEffect(() => {
-    if (sort !== "custom" && reordering) {
-      setReordering(false);
-    }
-  }, [sort, reordering]);
 
   const validPersonIds = useMemo(
     () => new Set(people.map((p) => p.id)),
@@ -155,6 +155,42 @@ export function InsuranceScreen({
     [displayEntries],
   );
 
+  const dragMetaList = useMemo<DragEntryMeta[]>(
+    () =>
+      displayEntries.map((entry) =>
+        entry.kind === "group"
+          ? {
+              kind: "group",
+              key: entry.key,
+              group: entry.group,
+              title: entry.group.name,
+            }
+          : {
+              kind: "single",
+              key: entry.key,
+              id: entry.item.item.id,
+              title: trCat(entry.item.item.type),
+              category: entry.item.item.provider,
+            },
+      ),
+    [displayEntries, trCat],
+  );
+
+  const dragController = useDraggableEntries({
+    entries: dragMetaList,
+    onReorder: (nextOrder) =>
+      organization.onUpdateCustomOrder("insurance", nextOrder, true),
+    onMerge: (source, target) => {
+      const draft = buildMergedGroupDraft({
+        source,
+        target,
+        scope: "insurance",
+        translateCategory: trCat,
+      });
+      if (draft) organization.onSaveGroup(draft);
+    },
+  });
+
   const groupNameByItemId = useMemo(() => {
     const map = new Map<string, string>();
     for (const g of organization.itemGroups || []) {
@@ -185,16 +221,6 @@ export function InsuranceScreen({
       nextMode,
       nextMode === "custom" ? entryKeys : undefined,
     );
-    if (nextMode === "custom") {
-      setReordering(true);
-    } else {
-      setReordering(false);
-    }
-  };
-
-  const handleMoveEntry = (key: string, direction: "up" | "down") => {
-    const nextOrder = moveOrderKey(entryKeys, key, direction);
-    organization.onUpdateCustomOrder("insurance", nextOrder);
   };
 
   const renderInsuranceLine = (x: Insurance, share: number) => {
@@ -266,8 +292,6 @@ export function InsuranceScreen({
             setEditingGroup(null);
             setLinkModalOpen(true);
           }}
-          reordering={reordering}
-          onToggleReorder={() => setReordering((v) => !v)}
         />
       ) : null}
 
@@ -309,59 +333,61 @@ export function InsuranceScreen({
           onAction={items.length === 0 ? add : onResetPersonFilter}
         />
       ) : (
-        displayEntries.map((entry, idx) => {
-          const canMoveUp = idx > 0;
-          const canMoveDown = idx < displayEntries.length - 1;
+        <View>
+          {displayEntries.map((entry, idx) => {
+            if (entry.kind === "group") {
+              const expanded = Boolean(expandedGroups[entry.group.id]);
+              return (
+                <DraggableEntryItem
+                  key={entry.group.id}
+                  entryKey={entry.key}
+                  visualIndex={idx}
+                  controller={dragController}
+                  mergeHintLabel={tr(
+                    `Legg til i «${entry.group.name}»`,
+                    `Add to “${entry.group.name}”`,
+                  )}
+                >
+                  <LinkedGroupCard
+                    name={entry.group.name}
+                    memberNames={entry.items.map((m) => trCat(m.item.type))}
+                    totalAmount={entry.sortValue * mult}
+                    period={annual ? tr("år", "yr") : tr("mnd", "mo")}
+                    expanded={expanded}
+                    onToggleExpand={() =>
+                      setExpandedGroups((prev) => ({
+                        ...prev,
+                        [entry.group.id]: !prev[entry.group.id],
+                      }))
+                    }
+                    onEditGroup={() => {
+                      setEditingGroup(entry.group);
+                      setLinkModalOpen(true);
+                    }}
+                    onDissolveGroup={() =>
+                      organization.onDissolveGroup(entry.group.id)
+                    }
+                  >
+                    {entry.items.map(({ item: x, share }) =>
+                      renderInsuranceLine(x, share),
+                    )}
+                  </LinkedGroupCard>
+                </DraggableEntryItem>
+              );
+            }
 
-          if (entry.kind === "group") {
-            const expanded = Boolean(expandedGroups[entry.group.id]);
             return (
-              <LinkedGroupCard
-                key={entry.group.id}
-                name={entry.group.name}
-                memberNames={entry.items.map((m) => trCat(m.item.type))}
-                totalAmount={entry.sortValue * mult}
-                period={annual ? tr("år", "yr") : tr("mnd", "mo")}
-                expanded={expanded}
-                onToggleExpand={() =>
-                  setExpandedGroups((prev) => ({
-                    ...prev,
-                    [entry.group.id]: !prev[entry.group.id],
-                  }))
-                }
-                onEditGroup={() => {
-                  setEditingGroup(entry.group);
-                  setLinkModalOpen(true);
-                }}
-                onDissolveGroup={() =>
-                  organization.onDissolveGroup(entry.group.id)
-                }
-                reordering={reordering}
-                canMoveUp={canMoveUp}
-                canMoveDown={canMoveDown}
-                onMoveUp={() => handleMoveEntry(entry.key, "up")}
-                onMoveDown={() => handleMoveEntry(entry.key, "down")}
+              <DraggableEntryItem
+                key={entry.key}
+                entryKey={entry.key}
+                visualIndex={idx}
+                controller={dragController}
               >
-                {entry.items.map(({ item: x, share }) =>
-                  renderInsuranceLine(x, share),
-                )}
-              </LinkedGroupCard>
+                {renderInsuranceLine(entry.item.item, entry.item.share)}
+              </DraggableEntryItem>
             );
-          }
-
-          return (
-            <ReorderItemWrapper
-              key={entry.key}
-              reordering={reordering}
-              canMoveUp={canMoveUp}
-              canMoveDown={canMoveDown}
-              onMoveUp={() => handleMoveEntry(entry.key, "up")}
-              onMoveDown={() => handleMoveEntry(entry.key, "down")}
-            >
-              {renderInsuranceLine(entry.item.item, entry.item.share)}
-            </ReorderItemWrapper>
-          );
-        })
+          })}
+        </View>
       )}
 
       <GroupLinkModal

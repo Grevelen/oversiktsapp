@@ -12,6 +12,7 @@ import { countText, kr } from "../domain/formatters";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
+import { useDragScroll } from "./DragScrollContext";
 
 export type OrganizationProps = {
   itemGroups?: ItemGroup[];
@@ -29,91 +30,12 @@ export type OrganizationProps = {
     mode: SortMode,
     seedOrder?: string[],
   ) => void;
-  onUpdateCustomOrder: (scope: ItemGroupScope, nextOrder: string[]) => void;
+  onUpdateCustomOrder: (
+    scope: ItemGroupScope,
+    nextOrder: string[],
+    activateCustom?: boolean,
+  ) => void;
 };
-
-export function ReorderControls({
-  canMoveUp,
-  canMoveDown,
-  onMoveUp,
-  onMoveDown,
-}: {
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
-}) {
-  const { tr } = useI18n();
-  return (
-    <View style={styles.reorderCol}>
-      <Pressable
-        onPress={onMoveUp}
-        disabled={!canMoveUp}
-        hitSlop={4}
-        accessibilityRole="button"
-        accessibilityLabel={tr("Flytt opp", "Move up")}
-        style={({ pressed }) => [
-          styles.reorderBtn,
-          !canMoveUp && styles.reorderBtnDisabled,
-          pressed && canMoveUp && S.pressedSoft,
-        ]}
-      >
-        <Ionicons
-          name="chevron-up"
-          size={17}
-          color={canMoveUp ? C.green : C.line}
-        />
-      </Pressable>
-      <Pressable
-        onPress={onMoveDown}
-        disabled={!canMoveDown}
-        hitSlop={4}
-        accessibilityRole="button"
-        accessibilityLabel={tr("Flytt ned", "Move down")}
-        style={({ pressed }) => [
-          styles.reorderBtn,
-          !canMoveDown && styles.reorderBtnDisabled,
-          pressed && canMoveDown && S.pressedSoft,
-        ]}
-      >
-        <Ionicons
-          name="chevron-down"
-          size={17}
-          color={canMoveDown ? C.green : C.line}
-        />
-      </Pressable>
-    </View>
-  );
-}
-
-export function ReorderItemWrapper({
-  reordering,
-  canMoveUp,
-  canMoveDown,
-  onMoveUp,
-  onMoveDown,
-  children,
-}: {
-  reordering: boolean;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
-  children: ReactNode;
-}) {
-  if (!reordering) return <>{children}</>;
-  return (
-    <View style={styles.reorderRowWrap}>
-      <View style={S.flex}>{children}</View>
-      <ReorderControls
-        canMoveUp={canMoveUp}
-        canMoveDown={canMoveDown}
-        onMoveUp={onMoveUp}
-        onMoveDown={onMoveDown}
-      />
-    </View>
-  );
-}
 
 export function LinkedGroupCard({
   name,
@@ -124,11 +46,6 @@ export function LinkedGroupCard({
   onToggleExpand,
   onEditGroup,
   onDissolveGroup,
-  reordering = false,
-  canMoveUp = false,
-  canMoveDown = false,
-  onMoveUp,
-  onMoveDown,
   children,
 }: {
   name: string;
@@ -139,14 +56,10 @@ export function LinkedGroupCard({
   onToggleExpand: () => void;
   onEditGroup: () => void;
   onDissolveGroup: () => void;
-  reordering?: boolean;
-  canMoveUp?: boolean;
-  canMoveDown?: boolean;
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
   children: ReactNode;
 }) {
   const { tr } = useI18n();
+  const { isDragBlockingPress } = useDragScroll();
 
   const subtitle = `${countText(
     memberNames.length,
@@ -154,10 +67,13 @@ export function LinkedGroupCard({
     tr("poster", "items"),
   )} • ${memberNames.join(", ")}`;
 
-  const card = (
+  return (
     <View style={[styles.groupCard, expanded && styles.groupCardExpanded]}>
       <Pressable
-        onPress={onToggleExpand}
+        onPress={() => {
+          if (isDragBlockingPress()) return;
+          onToggleExpand();
+        }}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         style={({ pressed }) => [
@@ -222,22 +138,6 @@ export function LinkedGroupCard({
           </View>
         </View>
       ) : null}
-    </View>
-  );
-
-  if (!reordering || !onMoveUp || !onMoveDown) {
-    return card;
-  }
-
-  return (
-    <View style={styles.reorderRowWrap}>
-      <View style={S.flex}>{card}</View>
-      <ReorderControls
-        canMoveUp={canMoveUp}
-        canMoveDown={canMoveDown}
-        onMoveUp={onMoveUp}
-        onMoveDown={onMoveDown}
-      />
     </View>
   );
 }
@@ -334,29 +234,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     color: C.muted,
-  },
-  reorderRowWrap: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  reorderCol: {
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    marginBottom: 9,
-  },
-  reorderBtn: {
-    width: 30,
-    height: 28,
-    borderRadius: 9,
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.line,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  reorderBtnDisabled: {
-    opacity: 0.4,
   },
 });

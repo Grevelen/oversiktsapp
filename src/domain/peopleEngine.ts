@@ -19,6 +19,51 @@ export function isDepartment(person?: Person | null): boolean {
   return person?.kind === "department";
 }
 
+export function reorderPeople(
+  people: Person[],
+  fromIndex: number,
+  toIndex: number,
+): Person[] {
+  if (
+    fromIndex < 0 ||
+    fromIndex >= people.length ||
+    toIndex < 0 ||
+    toIndex >= people.length ||
+    fromIndex === toIndex
+  ) {
+    return people;
+  }
+  const next = [...people];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
+export type HorizontalRect = {
+  x: number;
+  width: number;
+};
+
+/**
+ * Resolves the target index when dragging a chip horizontally across sibling rects.
+ */
+export function resolveHorizontalDragIndex(
+  rects: HorizontalRect[],
+  fromIndex: number,
+  dragCenterX: number,
+): number {
+  if (rects.length <= 1 || fromIndex < 0 || fromIndex >= rects.length) {
+    return fromIndex;
+  }
+  for (let i = 0; i < rects.length; i += 1) {
+    const mid = rects[i].x + rects[i].width / 2;
+    if (dragCenterX < mid) {
+      return i;
+    }
+  }
+  return rects.length - 1;
+}
+
 /**
  * Adds a person or department to a budget.
  * When adding the very first *person* (not department), automatically creates

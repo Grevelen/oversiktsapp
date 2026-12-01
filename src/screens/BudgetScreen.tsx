@@ -20,7 +20,11 @@ import {
   insIcon,
   subIcon,
 } from "../domain/catalogs";
-import { buildDisplayEntries, moveOrderKey } from "../domain/groupingEngine";
+import {
+  buildDisplayEntries,
+  buildMergedGroupDraft,
+  type DragEntryMeta,
+} from "../domain/groupingEngine";
 import { countText, formatShortMonth, kr } from "../domain/formatters";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
@@ -32,11 +36,14 @@ import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import { EmptyState, MonthNavigator, SortControl } from "../components/Common";
+import {
+  DraggableEntryItem,
+  useDraggableEntries,
+} from "../components/DraggableEntryList";
 import { GestureBudgetLine } from "../components/GestureBudgetLine";
 import { GroupLinkModal } from "../components/GroupLinkModal";
 import {
   LinkedGroupCard,
-  ReorderItemWrapper,
   type OrganizationProps,
 } from "../components/LinkedGroupCard";
 import {
@@ -1136,7 +1143,6 @@ function BudgetGroups({
   onOpenRow?: (id: string | null) => void;
 }) {
   const { tr, trCat, locale } = useI18n();
-  const [reordering, setReordering] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {},
   );
@@ -1150,12 +1156,6 @@ function BudgetGroups({
       organization.onChangeSort(scope, "cost-desc");
     }
   }, [showPersonSort, sort, scope]);
-
-  useEffect(() => {
-    if (sort !== "custom" && reordering) {
-      setReordering(false);
-    }
-  }, [sort, reordering]);
 
   const mult = annual ? 12 : 1;
   const rowValue = (row: BudgetGroupRow) =>
@@ -1220,16 +1220,6 @@ function BudgetGroups({
       nextMode,
       nextMode === "custom" ? entryKeys : undefined,
     );
-    if (nextMode === "custom") {
-      setReordering(true);
-    } else {
-      setReordering(false);
-    }
-  };
-
-  const handleMoveEntry = (key: string, direction: "up" | "down") => {
-    const nextOrder = moveOrderKey(entryKeys, key, direction);
-    organization.onUpdateCustomOrder(scope, nextOrder);
   };
 
   const renderLine = (x: BudgetGroupRow) => (
@@ -1258,33 +1248,131 @@ function BudgetGroups({
   );
 
   const flatMode = sort === "custom";
-  const linkedGroupEntries = displayEntries.filter((e) => e.kind === "group");
-  const ungroupedRows = displayEntries
-    .filter((e): e is Extract<typeof e, { kind: "single" }> => e.kind === "single")
-    .map((e) => e.item);
-
-  const totals = new Map<string, number>();
-  ungroupedRows.forEach((x) =>
-    totals.set(x.category, (totals.get(x.category) || 0) + rowValue(x)),
+  const linkedGroupEntries = useMemo(
+    () =>
+      displayEntries.filter(
+        (e): e is Extract<typeof e, { kind: "group" }> => e.kind === "group",
+      ),
+    [displayEntries],
   );
+  const ungroupedRows = useMemo(
+    () =>
+      displayEntries
+        .filter(
+          (e): e is Extract<typeof e, { kind: "single" }> =>
+            e.kind === "single",
+        )
+        .map((e) => e.item),
+    [displayEntries],
+  );
+
   const localeCode = locale === "en" ? "en" : "nb";
-  const categoryGroups = [...totals.keys()].sort((a, b) => {
-    if (sort === "category-asc") {
-      return trCat(a).localeCompare(trCat(b), localeCode);
-    }
-    if (sort === "category-desc") {
-      return trCat(b).localeCompare(trCat(a), localeCode);
-    }
-    if (sort === "cost-asc") {
+
+  const categorizedSections = useMemo(() => {
+    const totals = new Map<string, number>();
+    ungroupedRows.forEach((x) =>
+      totals.set(x.category, (totals.get(x.category) || 0) + rowValue(x)),
+    );
+    const categoryGroups = [...totals.keys()].sort((a, b) => {
+      if (sort === "category-asc") {
+        return trCat(a).localeCompare(trCat(b), localeCode);
+      }
+      if (sort === "category-desc") {
+        return trCat(b).localeCompare(trCat(a), localeCode);
+      }
+      if (sort === "cost-asc") {
+        return (
+          (totals.get(a) || 0) - (totals.get(b) || 0) ||
+          trCat(a).localeCompare(trCat(b), localeCode)
+        );
+      }
       return (
-        (totals.get(a) || 0) - (totals.get(b) || 0) ||
+        (totals.get(b) || 0) - (totals.get(a) || 0) ||
         trCat(a).localeCompare(trCat(b), localeCode)
       );
+    });
+
+    return categoryGroups.map((category) => {
+      const items = ungroupedRows
+        .filter((x) => x.category === category)
+        .sort((a, b) => {
+          if (sort === "person-asc") {
+            return (
+              (a.personKey || "zzz").localeCompare(
+                b.personKey || "zzz",
+                localeCode,
+              ) || rowValue(b) - rowValue(a)
+            );
+          }
+          return sort === "cost-asc"
+            ? rowValue(a) - rowValue(b)
+            : rowValue(b) - rowValue(a);
+        });
+      return {
+        category,
+        total: totals.get(category) || 0,
+        items,
+      };
+    });
+  }, [ungroupedRows, sort, trCat, localeCode, annual]);
+
+  const dragMetaList = useMemo<DragEntryMeta[]>(() => {
+    if (flatMode) {
+      return displayEntries.map((entry) =>
+        entry.kind === "group"
+          ? {
+              kind: "group" as const,
+              key: entry.key,
+              group: entry.group,
+              title: entry.group.name,
+            }
+          : {
+              kind: "single" as const,
+              key: entry.key,
+              id: rowLinkId(entry.item),
+              title: entry.item.name,
+              category: entry.item.category,
+            },
+      );
     }
-    return (
-      (totals.get(b) || 0) - (totals.get(a) || 0) ||
-      trCat(a).localeCompare(trCat(b), localeCode)
-    );
+    return [
+      ...linkedGroupEntries.map((entry) => ({
+        kind: "group" as const,
+        key: entry.key,
+        group: entry.group,
+        title: entry.group.name,
+      })),
+      ...categorizedSections.flatMap((sec) =>
+        sec.items.map((item) => ({
+          kind: "single" as const,
+          key: rowLinkId(item),
+          id: rowLinkId(item),
+          title: item.name,
+          category: item.category,
+        })),
+      ),
+    ];
+  }, [flatMode, displayEntries, linkedGroupEntries, categorizedSections]);
+
+  const visualIndexByKey = useMemo(() => {
+    const map = new Map<string, number>();
+    dragMetaList.forEach((m, idx) => map.set(m.key, idx));
+    return map;
+  }, [dragMetaList]);
+
+  const dragController = useDraggableEntries({
+    entries: dragMetaList,
+    onReorder: (nextOrder) =>
+      organization.onUpdateCustomOrder(scope, nextOrder, true),
+    onMerge: (source, target) => {
+      const draft = buildMergedGroupDraft({
+        source,
+        target,
+        scope,
+        translateCategory: trCat,
+      });
+      if (draft) organization.onSaveGroup(draft);
+    },
   });
 
   return (
@@ -1299,86 +1387,26 @@ function BudgetGroups({
             setEditingGroup(null);
             setLinkModalOpen(true);
           }}
-          reordering={reordering}
-          onToggleReorder={() => setReordering((v) => !v)}
         />
       ) : null}
 
       {flatMode ? (
-        displayEntries.map((entry, idx) => {
-          const canMoveUp = idx > 0;
-          const canMoveDown = idx < displayEntries.length - 1;
-
-          if (entry.kind === "group") {
-            const expanded = Boolean(expandedGroups[entry.group.id]);
-            return (
-              <LinkedGroupCard
-                key={entry.group.id}
-                name={entry.group.name}
-                memberNames={entry.items.map((m) => m.name)}
-                totalAmount={entry.sortValue}
-                period={annual ? tr("år", "yr") : tr("mnd", "mo")}
-                expanded={expanded}
-                onToggleExpand={() =>
-                  setExpandedGroups((prev) => ({
-                    ...prev,
-                    [entry.group.id]: !prev[entry.group.id],
-                  }))
-                }
-                onEditGroup={() => {
-                  setEditingGroup(entry.group);
-                  setLinkModalOpen(true);
-                }}
-                onDissolveGroup={() =>
-                  organization.onDissolveGroup(entry.group.id)
-                }
-                reordering={reordering}
-                canMoveUp={canMoveUp}
-                canMoveDown={canMoveDown}
-                onMoveUp={() => handleMoveEntry(entry.key, "up")}
-                onMoveDown={() => handleMoveEntry(entry.key, "down")}
-              >
-                {entry.items.map(renderLine)}
-              </LinkedGroupCard>
-            );
-          }
-
-          return (
-            <ReorderItemWrapper
-              key={entry.key}
-              reordering={reordering}
-              canMoveUp={canMoveUp}
-              canMoveDown={canMoveDown}
-              onMoveUp={() => handleMoveEntry(entry.key, "up")}
-              onMoveDown={() => handleMoveEntry(entry.key, "down")}
-            >
-              {renderLine(entry.item)}
-            </ReorderItemWrapper>
-          );
-        })
-      ) : (
-        <>
-          {linkedGroupEntries.length > 0 ? (
-            <View style={S.budgetGroup}>
-              <View style={S.budgetGroupHead}>
-                <Text style={S.budgetGroupTitle}>
-                  {tr("Knyttede poster", "Linked groups")}
-                </Text>
-                <Text style={S.budgetGroupTotal}>
-                  {kr(
-                    Math.round(
-                      linkedGroupEntries.reduce((s, e) => s + e.sortValue, 0),
-                    ),
+        <View>
+          {displayEntries.map((entry, idx) => {
+            if (entry.kind === "group") {
+              const expanded = Boolean(expandedGroups[entry.group.id]);
+              return (
+                <DraggableEntryItem
+                  key={entry.group.id}
+                  entryKey={entry.key}
+                  visualIndex={idx}
+                  controller={dragController}
+                  mergeHintLabel={tr(
+                    `Legg til i «${entry.group.name}»`,
+                    `Add to “${entry.group.name}”`,
                   )}
-                  /{annual ? tr("år", "yr") : tr("mnd", "mo")}
-                </Text>
-              </View>
-              {linkedGroupEntries.map((entry) => {
-                if (entry.kind !== "group") return null;
-                const expanded = Boolean(expandedGroups[entry.group.id]);
-                return (
+                >
                   <LinkedGroupCard
-                    key={entry.group.id}
                     name={entry.group.name}
                     memberNames={entry.items.map((m) => m.name)}
                     totalAmount={entry.sortValue}
@@ -1400,30 +1428,113 @@ function BudgetGroups({
                   >
                     {entry.items.map(renderLine)}
                   </LinkedGroupCard>
+                </DraggableEntryItem>
+              );
+            }
+
+            return (
+              <DraggableEntryItem
+                key={entry.key}
+                entryKey={entry.key}
+                visualIndex={idx}
+                controller={dragController}
+              >
+                {renderLine(entry.item)}
+              </DraggableEntryItem>
+            );
+          })}
+        </View>
+      ) : (
+        <View>
+          {linkedGroupEntries.length > 0 ? (
+            <View
+              onLayout={(e) =>
+                dragController.registerSectionOffset(
+                  "linked",
+                  e.nativeEvent.layout.y,
+                )
+              }
+              style={[
+                S.budgetGroup,
+                dragController.isSectionDragging(
+                  linkedGroupEntries.map((e) => e.key),
+                ) && { zIndex: 100, elevation: 12 },
+              ]}
+            >
+              <View style={S.budgetGroupHead}>
+                <Text style={S.budgetGroupTitle}>
+                  {tr("Knyttede poster", "Linked groups")}
+                </Text>
+                <Text style={S.budgetGroupTotal}>
+                  {kr(
+                    Math.round(
+                      linkedGroupEntries.reduce((s, e) => s + e.sortValue, 0),
+                    ),
+                  )}
+                  /{annual ? tr("år", "yr") : tr("mnd", "mo")}
+                </Text>
+              </View>
+              {linkedGroupEntries.map((entry) => {
+                const expanded = Boolean(expandedGroups[entry.group.id]);
+                return (
+                  <DraggableEntryItem
+                    key={entry.group.id}
+                    entryKey={entry.key}
+                    visualIndex={visualIndexByKey.get(entry.key) ?? 0}
+                    sectionId="linked"
+                    controller={dragController}
+                    mergeHintLabel={tr(
+                      `Legg til i «${entry.group.name}»`,
+                      `Add to “${entry.group.name}”`,
+                    )}
+                  >
+                    <LinkedGroupCard
+                      name={entry.group.name}
+                      memberNames={entry.items.map((m) => m.name)}
+                      totalAmount={entry.sortValue}
+                      period={annual ? tr("år", "yr") : tr("mnd", "mo")}
+                      expanded={expanded}
+                      onToggleExpand={() =>
+                        setExpandedGroups((prev) => ({
+                          ...prev,
+                          [entry.group.id]: !prev[entry.group.id],
+                        }))
+                      }
+                      onEditGroup={() => {
+                        setEditingGroup(entry.group);
+                        setLinkModalOpen(true);
+                      }}
+                      onDissolveGroup={() =>
+                        organization.onDissolveGroup(entry.group.id)
+                      }
+                    >
+                      {entry.items.map(renderLine)}
+                    </LinkedGroupCard>
+                  </DraggableEntryItem>
                 );
               })}
             </View>
           ) : null}
 
-          {categoryGroups.map((category) => {
-            const items = ungroupedRows
-              .filter((x) => x.category === category)
-              .sort((a, b) => {
-                if (sort === "person-asc") {
-                  return (
-                    (a.personKey || "zzz").localeCompare(
-                      b.personKey || "zzz",
-                      localeCode,
-                    ) || rowValue(b) - rowValue(a)
-                  );
-                }
-                return sort === "cost-asc"
-                  ? rowValue(a) - rowValue(b)
-                  : rowValue(b) - rowValue(a);
-              });
-            const total = totals.get(category) || 0;
+          {categorizedSections.map(({ category, total, items }) => {
+            const sectionId = `cat-${category}`;
+            const secDragging = dragController.isSectionDragging(
+              items.map(rowLinkId),
+            );
             return (
-              <View key={category} style={S.budgetGroup}>
+              <View
+                key={category}
+                onLayout={(e) =>
+                  dragController.registerSectionOffset(
+                    sectionId,
+                    e.nativeEvent.layout.y,
+                  )
+                }
+                style={[
+                  S.budgetGroup,
+                  secDragging && { zIndex: 100, elevation: 12 },
+                ]}
+              >
                 <View style={S.budgetGroupHead}>
                   <Text style={S.budgetGroupTitle}>{trCat(category)}</Text>
                   <Text style={S.budgetGroupTotal}>
@@ -1431,11 +1542,24 @@ function BudgetGroups({
                     {annual ? tr("år", "yr") : tr("mnd", "mo")}
                   </Text>
                 </View>
-                {items.map(renderLine)}
+                {items.map((item) => {
+                  const key = rowLinkId(item);
+                  return (
+                    <DraggableEntryItem
+                      key={item.id}
+                      entryKey={key}
+                      visualIndex={visualIndexByKey.get(key) ?? 0}
+                      sectionId={sectionId}
+                      controller={dragController}
+                    >
+                      {renderLine(item)}
+                    </DraggableEntryItem>
+                  );
+                })}
               </View>
             );
           })}
-        </>
+        </View>
       )}
 
       <GroupLinkModal

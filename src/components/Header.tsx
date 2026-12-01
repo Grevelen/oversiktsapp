@@ -24,6 +24,7 @@ import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import { PeriodControl, SheetHandle } from "./Common";
+import { DraggablePeopleChips } from "./DraggablePeopleChips";
 
 export function Header({
   title,
@@ -33,6 +34,7 @@ export function Header({
   people,
   personFilter,
   onChangePersonFilter,
+  onReorderPeople,
   activeWorkspace,
   households,
   switchingWorkspace,
@@ -51,6 +53,7 @@ export function Header({
   people: Person[];
   personFilter: PersonFilter;
   onChangePersonFilter: (next: PersonFilter) => void;
+  onReorderPeople?: (nextPeople: Person[]) => void;
   activeWorkspace: ActiveWorkspace;
   households: FamilyWorkspaceSummary[];
   switchingWorkspace: boolean;
@@ -320,97 +323,13 @@ export function Header({
                   </Pressable>
                 ) : null}
 
-                <ScrollView
-                  horizontal
-                  style={{ flex: 1 }}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={S.headerPeopleScroll}
-                >
-                  <Pressable
-                    onPress={() => onChangePersonFilter("all")}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: personFilter === "all" }}
-                    style={({ pressed }) => [
-                      S.headerQuickChip,
-                      personFilter === "all" && S.headerQuickChipOn,
-                      pressed && S.pressedSubtle,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        S.headerQuickChipText,
-                        personFilter === "all" && S.headerQuickChipTextOn,
-                      ]}
-                    >
-                      {tr("Felles", "All")}
-                    </Text>
-                  </Pressable>
-
-                  {people.map((person) => {
-                    const active = personFilter === person.id;
-                    const dept = isDepartment(person);
-                    return (
-                      <Pressable
-                        key={person.id}
-                        onPress={() => onChangePersonFilter(person.id)}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
-                        style={({ pressed }) => [
-                          S.headerQuickChip,
-                          active && S.headerQuickChipOn,
-                          pressed && S.pressedSubtle,
-                        ]}
-                      >
-                        {dept ? (
-                          <Ionicons
-                            name="briefcase-outline"
-                            size={11}
-                            color={active ? C.white : person.color}
-                          />
-                        ) : (
-                          <View
-                            style={[
-                              S.headerScopeDot,
-                              { backgroundColor: person.color },
-                              active && S.personDotActive,
-                            ]}
-                          />
-                        )}
-                        <Text
-                          numberOfLines={1}
-                          style={[
-                            S.headerQuickChipText,
-                            active && S.headerQuickChipTextOn,
-                          ]}
-                        >
-                          {person.name}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-
-                  {personFilter === "shared" ? (
-                    <Pressable
-                      onPress={() => onChangePersonFilter("all")}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: true }}
-                      style={({ pressed }) => [
-                        S.headerQuickChip,
-                        S.headerQuickChipOn,
-                        pressed && S.pressedSubtle,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          S.headerQuickChipText,
-                          S.headerQuickChipTextOn,
-                        ]}
-                      >
-                        {tr("Kun fellesposter", "Shared only")}
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                </ScrollView>
+                <DraggablePeopleChips
+                  people={people}
+                  value={personFilter}
+                  onChange={onChangePersonFilter}
+                  onReorderPeople={onReorderPeople}
+                  variant="header"
+                />
 
                 {!(
                   activeWorkspace.kind === "household" ||

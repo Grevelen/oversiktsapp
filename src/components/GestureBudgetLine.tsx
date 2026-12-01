@@ -6,6 +6,7 @@ import { kr } from "../domain/formatters";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
+import { useDragScroll } from "./DragScrollContext";
 
 const ACTION_WIDTH = 92;
 const MAX_PULL = 112;
@@ -48,6 +49,7 @@ export function GestureBudgetLine({
   onDelete: () => void;
 }) {
   const { tr } = useI18n();
+  const { isDragBlockingPress } = useDragScroll();
   const x = useRef(new Animated.Value(0)).current;
   const baseOffsetRef = useRef(0);
   const openSideRef = useRef<"edit" | "delete" | null>(null);
@@ -262,7 +264,12 @@ export function GestureBudgetLine({
         style={{ transform: [{ translateX: x }] }}
       >
         <Pressable
-          onPress={editMode ? onEdit : openSide ? close : onPress}
+          onPress={() => {
+            if (isDragBlockingPress()) return;
+            if (editMode) onEdit();
+            else if (openSide) close();
+            else onPress();
+          }}
           accessibilityRole="button"
           accessibilityLabel={`${name}, ${kr(Math.round(value))}`}
           style={({ pressed }) => [

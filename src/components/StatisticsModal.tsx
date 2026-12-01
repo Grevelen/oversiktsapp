@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import type { AppData, PersonFilter } from "../domain/types";
+import type { AppData, Person, PersonFilter } from "../domain/types";
 import { computeStatistics } from "../domain/statisticsEngine";
 import { countText, fmtPct, kr } from "../domain/formatters";
 import { useI18n } from "../i18n";
@@ -28,6 +28,7 @@ export function StatisticsModal({
   togglePeriod,
   initialPersonFilter = "all",
   onOpenPeople,
+  onReorderPeople,
 }: {
   visible: boolean;
   close: () => void;
@@ -38,6 +39,7 @@ export function StatisticsModal({
   togglePeriod: () => void;
   initialPersonFilter?: PersonFilter;
   onOpenPeople: () => void;
+  onReorderPeople?: (nextPeople: Person[]) => void;
 }) {
   const insets = useSafeAreaInsets();
   const { tr, trCat } = useI18n();
@@ -156,6 +158,7 @@ export function StatisticsModal({
               people={data.people}
               value={personFilter}
               onChange={setPersonFilter}
+              onReorderPeople={onReorderPeople}
             />
 
             {/* Kort 1: Slik fordeles inntekten */}

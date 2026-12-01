@@ -2,11 +2,15 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildDisplayEntries,
+  buildMergedGroupDraft,
   createOrUpdateItemGroup,
   dissolveItemGroup,
+  insertionSlotToTargetIndex,
   moveOrderKey,
   pruneItemGroupsAndOrders,
   removeItemFromGroup,
+  reorderOrderKeys,
+  resolveVerticalDragTarget,
   suggestGroupName,
 } from "../src/domain/groupingEngine";
 import { migrateAppData } from "../src/domain/migrations";
@@ -163,5 +167,86 @@ describe("groupingEngine", () => {
       "Storgata 12",
     );
     assert.equal(suggestGroupName(["Bilforsikring", "Reiseforsikring"]), "");
+  });
+
+  it("reorders keys arbitrarily and resolves vertical drag merge vs reorder targets", () => {
+    assert.deepEqual(reorderOrderKeys(["a", "b", "c", "d"], 3, 1), [
+      "a",
+      "d",
+      "b",
+      "c",
+    ]);
+    assert.deepEqual(reorderOrderKeys(["a", "b", "c"], 0, 2), ["b", "c", "a"]);
+
+    const rects = [
+      { key: "a", y: 0, height: 70 },
+      { key: "b", y: 79, height: 70 },
+      { key: "c", y: 158, height: 70 },
+    ];
+    // Dragging "a" over center of "b" -> merge
+    assert.deepEqual(resolveVerticalDragTarget(rects, "a", 114), {
+      kind: "merge",
+      targetKey: "b",
+    });
+    // Dragging "a" into gap between "b" and "c" -> reorder slot 2 (after b)
+    assert.deepEqual(resolveVerticalDragTarget(rects, "a", 153), {
+      kind: "reorder",
+      insertIndex: 2,
+    });
+    assert.equal(insertionSlotToTargetIndex(0, 2, 3), 1);
+    // Dragging "c" above "a" -> reorder slot 0
+    assert.deepEqual(resolveVerticalDragTarget(rects, "c", 5), {
+      kind: "reorder",
+      insertIndex: 0,
+    });
+    assert.equal(insertionSlotToTargetIndex(2, 0, 3), 0);
+    // Hovering own slot -> none
+    assert.deepEqual(resolveVerticalDragTarget(rects, "a", 35), {
+      kind: "none",
+    });
+  });
+
+  it("builds smart merged group drafts when dropping items onto items or groups", () => {
+    // Identical titles -> shared title
+    const sameName = buildMergedGroupDraft({
+      source: { kind: "single", key: "in-1", id: "in-1", title: "Barnetrygd", category: "Støtte" },
+      target: { kind: "single", key: "in-2", id: "in-2", title: "Barnetrygd", category: "Støtte" },
+      scope: "income",
+    });
+    assert.equal(sameName?.name, "Barnetrygd");
+    assert.deepEqual(sameName?.itemIds, ["in-2", "in-1"]);
+
+    // Same category without shared title tokens -> translated category name
+    const sameCat = buildMergedGroupDraft({
+      source: { kind: "single", key: "in-1", id: "in-1", title: "Bedrift A", category: "Lønn" },
+      target: { kind: "single", key: "in-2", id: "in-2", title: "Firma B", category: "Lønn" },
+      scope: "income",
+      translateCategory: (c) => (c === "Lønn" ? "Salary" : c),
+    });
+    assert.equal(sameCat?.name, "Salary");
+
+    // Different categories -> combined title
+    const diffCat = buildMergedGroupDraft({
+      source: { kind: "single", key: "e-1", id: "e-1", title: "Strøm", category: "Strøm" },
+      target: { kind: "single", key: "e-2", id: "e-2", title: "Internett", category: "Internett" },
+      scope: "expense",
+    });
+    assert.equal(diffCat?.name, "Internett + Strøm");
+
+    // Dropping single item onto existing group -> keeps group id and name
+    const existingGroup: ItemGroup = {
+      id: "grp-1",
+      scope: "income",
+      name: "Barnetrygd",
+      itemIds: ["in-1", "in-2"],
+    };
+    const intoGroup = buildMergedGroupDraft({
+      source: { kind: "single", key: "in-3", id: "in-3", title: "Tillegg" },
+      target: { kind: "group", key: "grp-1", group: existingGroup, title: "Barnetrygd" },
+      scope: "income",
+    });
+    assert.equal(intoGroup?.id, "grp-1");
+    assert.equal(intoGroup?.name, "Barnetrygd");
+    assert.deepEqual(intoGroup?.itemIds, ["in-1", "in-2", "in-3"]);
   });
 });

@@ -289,6 +289,188 @@ export function moveOrderKey(
   return next;
 }
 
+export function reorderOrderKeys(
+  currentKeys: string[],
+  fromIndex: number,
+  toIndex: number,
+): string[] {
+  if (
+    fromIndex < 0 ||
+    fromIndex >= currentKeys.length ||
+    toIndex < 0 ||
+    toIndex >= currentKeys.length ||
+    fromIndex === toIndex
+  ) {
+    return currentKeys;
+  }
+  const next = [...currentKeys];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
+export type DragEntryMeta =
+  | {
+      kind: "single";
+      key: string;
+      id: string;
+      title: string;
+      category?: string;
+    }
+  | {
+      kind: "group";
+      key: string;
+      group: ItemGroup;
+      title: string;
+    };
+
+export function buildMergedGroupDraft(params: {
+  source: DragEntryMeta;
+  target: DragEntryMeta;
+  scope: ItemGroupScope;
+  translateCategory?: (category: string) => string;
+}): {
+  id?: string;
+  scope: ItemGroupScope;
+  name: string;
+  itemIds: string[];
+} | null {
+  const { source, target, scope, translateCategory } = params;
+  if (source.key === target.key) return null;
+
+  const sourceIds =
+    source.kind === "group" ? source.group.itemIds : [source.id];
+  const targetIds =
+    target.kind === "group" ? target.group.itemIds : [target.id];
+
+  const mergedIds = [...new Set([...targetIds, ...sourceIds].filter(Boolean))];
+  if (mergedIds.length < 2) return null;
+
+  if (target.kind === "group") {
+    return {
+      id: target.group.id,
+      scope,
+      name: target.group.name,
+      itemIds: mergedIds,
+    };
+  }
+
+  if (source.kind === "group") {
+    return {
+      id: source.group.id,
+      scope,
+      name: source.group.name,
+      itemIds: [...new Set([...sourceIds, ...targetIds].filter(Boolean))],
+    };
+  }
+
+  const cleanSourceTitle = source.title.trim();
+  const cleanTargetTitle = target.title.trim();
+
+  let name = "";
+  if (
+    cleanTargetTitle &&
+    cleanSourceTitle &&
+    cleanTargetTitle.toLocaleLowerCase("nb-NO") ===
+      cleanSourceTitle.toLocaleLowerCase("nb-NO")
+  ) {
+    name = cleanTargetTitle;
+  } else {
+    const suggested = suggestGroupName([cleanTargetTitle, cleanSourceTitle]);
+    if (suggested) {
+      name = suggested;
+    } else if (
+      source.category &&
+      target.category &&
+      source.category === target.category &&
+      source.category !== "Annet" &&
+      source.category !== "Other"
+    ) {
+      name = translateCategory
+        ? translateCategory(target.category)
+        : target.category;
+    } else {
+      name = [cleanTargetTitle, cleanSourceTitle].filter(Boolean).join(" + ");
+    }
+  }
+
+  if (!name.trim()) return null;
+
+  return {
+    scope,
+    name: name.trim(),
+    itemIds: mergedIds,
+  };
+}
+
+export type VerticalRect = {
+  key: string;
+  y: number;
+  height: number;
+};
+
+export type VerticalDragTarget =
+  | { kind: "none" }
+  | { kind: "merge"; targetKey: string }
+  | { kind: "reorder"; insertIndex: number };
+
+/**
+ * Given measured vertical frames of visual entries in top-to-bottom order and the
+ * vertical center of the dragged card, determines whether releasing will:
+ * - merge/link onto a target card (center zone of another card), or
+ * - reorder to an insertion slot (edge/gap zone between cards or ends of list).
+ */
+export function resolveVerticalDragTarget(
+  rects: VerticalRect[],
+  draggedKey: string,
+  dragCenterY: number,
+): VerticalDragTarget {
+  const dragIndex = rects.findIndex((r) => r.key === draggedKey);
+  if (dragIndex < 0 || rects.length < 2) return { kind: "none" };
+
+  // 1. Check if center falls inside the inner merge zone of any OTHER card.
+  for (let i = 0; i < rects.length; i += 1) {
+    const r = rects[i];
+    if (r.key === draggedKey || r.height <= 0) continue;
+    const edgePad = Math.min(22, Math.max(12, r.height * 0.24));
+    const mergeTop = r.y + edgePad;
+    const mergeBottom = r.y + r.height - edgePad;
+    if (mergeBottom > mergeTop && dragCenterY >= mergeTop && dragCenterY <= mergeBottom) {
+      return { kind: "merge", targetKey: r.key };
+    }
+  }
+
+  // 2. Otherwise resolve insertion slot (0..rects.length) based on card midpoints.
+  let insertIndex = rects.length;
+  for (let i = 0; i < rects.length; i += 1) {
+    const mid = rects[i].y + rects[i].height / 2;
+    if (dragCenterY < mid) {
+      insertIndex = i;
+      break;
+    }
+  }
+
+  // Dropping right before or right after the dragged item's own slot is a no-op.
+  if (insertIndex === dragIndex || insertIndex === dragIndex + 1) {
+    return { kind: "none" };
+  }
+
+  return { kind: "reorder", insertIndex };
+}
+
+/**
+ * Converts a visual insertion slot (0..length) into the final destination array index
+ * for `reorderOrderKeys(keys, fromIndex, toIndex)`.
+ */
+export function insertionSlotToTargetIndex(
+  fromIndex: number,
+  insertSlot: number,
+  length: number,
+): number {
+  const raw = insertSlot > fromIndex ? insertSlot - 1 : insertSlot;
+  return Math.max(0, Math.min(length - 1, raw));
+}
+
 export function buildDisplayEntries<T>(params: {
   items: T[];
   groups: ItemGroup[] | undefined;

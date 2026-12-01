@@ -8,6 +8,8 @@ import {
   isDepartment,
   normalizeSplits,
   removePersonFromData,
+  reorderPeople,
+  resolveHorizontalDragIndex,
 } from "../src/domain/peopleEngine";
 import { migrateAppData } from "../src/domain/migrations";
 
@@ -217,5 +219,30 @@ describe("peopleEngine", () => {
     );
     assert.equal(second.people.length, 3);
     assert.equal(second.selfCreated, null);
+  });
+
+  it("reorders people and resolves horizontal drag targets cleanly", () => {
+    const people = [
+      { id: "p1", name: "Ola", color: "#0C624E" },
+      { id: "p2", name: "Kari", color: "#2E5E8C" },
+      { id: "p3", name: "Per", color: "#A8453C" },
+      { id: "p4", name: "Liv", color: "#95610F" },
+    ];
+    const moved = reorderPeople(people, 3, 1);
+    assert.deepEqual(
+      moved.map((p) => p.id),
+      ["p1", "p4", "p2", "p3"],
+    );
+    assert.equal(reorderPeople(people, 1, 1), people);
+
+    const rects = [
+      { x: 0, width: 60 },
+      { x: 66, width: 64 },
+      { x: 136, width: 60 },
+      { x: 202, width: 58 },
+    ];
+    assert.equal(resolveHorizontalDragIndex(rects, 3, 80), 1);
+    assert.equal(resolveHorizontalDragIndex(rects, 3, 10), 0);
+    assert.equal(resolveHorizontalDragIndex(rects, 0, 240), 3);
   });
 });

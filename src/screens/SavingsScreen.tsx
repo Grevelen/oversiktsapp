@@ -9,6 +9,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import type {
   Goal,
+  GoalCategory,
   ItemGroup,
   Person,
   PersonFilter,
@@ -17,7 +18,11 @@ import type {
 import { calculateGoalMetrics } from "../domain/budgetEngine";
 import { fmtPct, groupDigits, kr, num } from "../domain/formatters";
 import { GOAL_CATEGORIES, goalIcon } from "../domain/catalogs";
-import { buildDisplayEntries, moveOrderKey } from "../domain/groupingEngine";
+import {
+  buildDisplayEntries,
+  buildMergedGroupDraft,
+  type DragEntryMeta,
+} from "../domain/groupingEngine";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
   formatFilteredShareHint,
@@ -36,10 +41,13 @@ import {
   Summary,
   Trash,
 } from "../components/Common";
+import {
+  DraggableEntryItem,
+  useDraggableEntries,
+} from "../components/DraggableEntryList";
 import { GroupLinkModal } from "../components/GroupLinkModal";
 import {
   LinkedGroupCard,
-  ReorderItemWrapper,
   type OrganizationProps,
 } from "../components/LinkedGroupCard";
 
@@ -69,7 +77,6 @@ export function SavingsScreen({
   update: (id: string, amount: number) => void;
 }) {
   const { tr, trCat, trGoalCat, locale } = useI18n();
-  const [reordering, setReordering] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {},
   );
@@ -83,12 +90,6 @@ export function SavingsScreen({
       organization.onChangeSort("goal", "cost-desc");
     }
   }, [people.length, sort]);
-
-  useEffect(() => {
-    if (sort !== "custom" && reordering) {
-      setReordering(false);
-    }
-  }, [sort, reordering]);
 
   const validPersonIds = useMemo(
     () => new Set(people.map((p) => p.id)),
@@ -169,22 +170,22 @@ export function SavingsScreen({
       nextMode,
       nextMode === "custom" ? entryKeys : undefined,
     );
-    if (nextMode === "custom") {
-      setReordering(true);
-    } else {
-      setReordering(false);
-    }
   };
 
-  const handleMoveEntry = (key: string, direction: "up" | "down") => {
-    const nextOrder = moveOrderKey(entryKeys, key, direction);
-    organization.onUpdateCustomOrder("goal", nextOrder);
-  };
-
-  const groups = [...GOAL_CATEGORIES].sort((a, b) =>
-    sort === "category-desc"
-      ? trGoalCat(b).localeCompare(trGoalCat(a), locale === "en" ? "en" : "nb")
-      : trGoalCat(a).localeCompare(trGoalCat(b), locale === "en" ? "en" : "nb"),
+  const groups = useMemo(
+    () =>
+      [...GOAL_CATEGORIES].sort((a, b) =>
+        sort === "category-desc"
+          ? trGoalCat(b).localeCompare(
+              trGoalCat(a),
+              locale === "en" ? "en" : "nb",
+            )
+          : trGoalCat(a).localeCompare(
+              trGoalCat(b),
+              locale === "en" ? "en" : "nb",
+            ),
+      ),
+    [sort, trGoalCat, locale],
   );
 
   const sortGoalList = (
@@ -214,6 +215,74 @@ export function SavingsScreen({
   );
   const groupByCategory =
     !hasGoalGroups && (sort === "category-asc" || sort === "category-desc");
+
+  const categorizedSections = useMemo(() => {
+    if (!groupByCategory) return [];
+    const out: {
+      category: GoalCategory;
+      items: { goal: Goal; share: number }[];
+    }[] = [];
+    for (const category of groups) {
+      const list = sortGoalList(
+        filteredGoals.filter((x) => x.goal.category === category),
+      );
+      if (list.length > 0) {
+        out.push({ category, items: list });
+      }
+    }
+    return out;
+  }, [groupByCategory, groups, filteredGoals, sort, people, locale]);
+
+  const dragMetaList = useMemo<DragEntryMeta[]>(() => {
+    if (groupByCategory) {
+      return categorizedSections.flatMap((sec) =>
+        sec.items.map(({ goal }) => ({
+          kind: "single" as const,
+          key: goal.id,
+          id: goal.id,
+          title: trCat(goal.name),
+          category: goal.category,
+        })),
+      );
+    }
+    return displayEntries.map((entry) =>
+      entry.kind === "group"
+        ? {
+            kind: "group" as const,
+            key: entry.key,
+            group: entry.group,
+            title: entry.group.name,
+          }
+        : {
+            kind: "single" as const,
+            key: entry.key,
+            id: entry.item.goal.id,
+            title: trCat(entry.item.goal.name),
+            category: entry.item.goal.category,
+          },
+    );
+  }, [groupByCategory, categorizedSections, displayEntries, trCat]);
+
+  const visualIndexByKey = useMemo(() => {
+    const map = new Map<string, number>();
+    dragMetaList.forEach((m, idx) => map.set(m.key, idx));
+    return map;
+  }, [dragMetaList]);
+
+  const dragController = useDraggableEntries({
+    entries: dragMetaList,
+    onReorder: (nextOrder) =>
+      organization.onUpdateCustomOrder("goal", nextOrder, true),
+    onMerge: (source, target) => {
+      const draft = buildMergedGroupDraft({
+        source,
+        target,
+        scope: "goal",
+        translateCategory: (cat) => trGoalCat(cat as GoalCategory),
+      });
+      if (draft) organization.onSaveGroup(draft);
+    },
+  });
 
   const monthlyTotal = filteredGoals.reduce(
     (a, b) => a + b.goal.monthly * (b.share / 100),
@@ -268,8 +337,6 @@ export function SavingsScreen({
             setEditingGroup(null);
             setLinkModalOpen(true);
           }}
-          reordering={reordering}
-          onToggleReorder={() => setReordering((v) => !v)}
         />
       ) : null}
 
@@ -311,70 +378,93 @@ export function SavingsScreen({
           onAction={goals.length === 0 ? add : onResetPersonFilter}
         />
       ) : groupByCategory ? (
-        groups.map((category) => {
-          const list = sortGoalList(
-            filteredGoals.filter((x) => x.goal.category === category),
-          );
-          if (!list.length) return null;
-          return (
-            <View key={category}>
-              <Text style={S.groupTitle}>{trGoalCat(category)}</Text>
-              {list.map(renderGoalCard)}
-            </View>
-          );
-        })
-      ) : (
-        displayEntries.map((entry, idx) => {
-          const canMoveUp = idx > 0;
-          const canMoveDown = idx < displayEntries.length - 1;
-
-          if (entry.kind === "group") {
-            const expanded = Boolean(expandedGroups[entry.group.id]);
-            return (
-              <LinkedGroupCard
-                key={entry.group.id}
-                name={entry.group.name}
-                memberNames={entry.items.map((m) => trCat(m.goal.name))}
-                totalAmount={entry.sortValue * mult}
-                period={annual ? tr("år", "yr") : tr("mnd", "mo")}
-                expanded={expanded}
-                onToggleExpand={() =>
-                  setExpandedGroups((prev) => ({
-                    ...prev,
-                    [entry.group.id]: !prev[entry.group.id],
-                  }))
-                }
-                onEditGroup={() => {
-                  setEditingGroup(entry.group);
-                  setLinkModalOpen(true);
-                }}
-                onDissolveGroup={() =>
-                  organization.onDissolveGroup(entry.group.id)
-                }
-                reordering={reordering}
-                canMoveUp={canMoveUp}
-                canMoveDown={canMoveDown}
-                onMoveUp={() => handleMoveEntry(entry.key, "up")}
-                onMoveDown={() => handleMoveEntry(entry.key, "down")}
-              >
-                {entry.items.map(renderGoalCard)}
-              </LinkedGroupCard>
+        <View>
+          {categorizedSections.map(({ category, items: list }) => {
+            const sectionId = `goal-cat-${category}`;
+            const secDragging = dragController.isSectionDragging(
+              list.map((x) => x.goal.id),
             );
-          }
+            return (
+              <View
+                key={category}
+                onLayout={(e) =>
+                  dragController.registerSectionOffset(
+                    sectionId,
+                    e.nativeEvent.layout.y,
+                  )
+                }
+                style={secDragging ? { zIndex: 100, elevation: 12 } : undefined}
+              >
+                <Text style={S.groupTitle}>{trGoalCat(category)}</Text>
+                {list.map((entry) => (
+                  <DraggableEntryItem
+                    key={entry.goal.id}
+                    entryKey={entry.goal.id}
+                    visualIndex={visualIndexByKey.get(entry.goal.id) ?? 0}
+                    sectionId={sectionId}
+                    controller={dragController}
+                  >
+                    {renderGoalCard(entry)}
+                  </DraggableEntryItem>
+                ))}
+              </View>
+            );
+          })}
+        </View>
+      ) : (
+        <View>
+          {displayEntries.map((entry, idx) => {
+            if (entry.kind === "group") {
+              const expanded = Boolean(expandedGroups[entry.group.id]);
+              return (
+                <DraggableEntryItem
+                  key={entry.group.id}
+                  entryKey={entry.key}
+                  visualIndex={idx}
+                  controller={dragController}
+                  mergeHintLabel={tr(
+                    `Legg til i «${entry.group.name}»`,
+                    `Add to “${entry.group.name}”`,
+                  )}
+                >
+                  <LinkedGroupCard
+                    name={entry.group.name}
+                    memberNames={entry.items.map((m) => trCat(m.goal.name))}
+                    totalAmount={entry.sortValue * mult}
+                    period={annual ? tr("år", "yr") : tr("mnd", "mo")}
+                    expanded={expanded}
+                    onToggleExpand={() =>
+                      setExpandedGroups((prev) => ({
+                        ...prev,
+                        [entry.group.id]: !prev[entry.group.id],
+                      }))
+                    }
+                    onEditGroup={() => {
+                      setEditingGroup(entry.group);
+                      setLinkModalOpen(true);
+                    }}
+                    onDissolveGroup={() =>
+                      organization.onDissolveGroup(entry.group.id)
+                    }
+                  >
+                    {entry.items.map(renderGoalCard)}
+                  </LinkedGroupCard>
+                </DraggableEntryItem>
+              );
+            }
 
-          return (
-            <ReorderItemWrapper
-              key={entry.key}
-              reordering={reordering}
-              canMoveUp={canMoveUp}
-              canMoveDown={canMoveDown}
-              onMoveUp={() => handleMoveEntry(entry.key, "up")}
-              onMoveDown={() => handleMoveEntry(entry.key, "down")}
-            >
-              {renderGoalCard(entry.item)}
-            </ReorderItemWrapper>
-          );
-        })
+            return (
+              <DraggableEntryItem
+                key={entry.key}
+                entryKey={entry.key}
+                visualIndex={idx}
+                controller={dragController}
+              >
+                {renderGoalCard(entry.item)}
+              </DraggableEntryItem>
+            );
+          })}
+        </View>
       )}
 
       <GroupLinkModal
