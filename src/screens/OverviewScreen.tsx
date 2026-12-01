@@ -10,17 +10,17 @@ import type {
   Tab,
 } from "../domain/types";
 import { resolveBudgetType } from "../domain/catalogs";
-import { fmtPct, kr } from "../domain/formatters";
-import { getBudgetShareForPerson } from "../domain/statisticsEngine";
+import { kr } from "../domain/formatters";
+import {
+  buildOverviewDashboard,
+  type OverviewCardAction,
+  type OverviewMetricCardModel,
+  type OverviewPulseModel,
+} from "../domain/overviewCardsEngine";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
-import {
-  MonthMetric,
-  MonthNavigator,
-  Section,
-  Stat,
-} from "../components/Common";
+import { MonthNavigator, Stat } from "../components/Common";
 import { IntroCelebrationModal } from "../components/IntroCelebrationModal";
 
 export function OverviewScreen({
@@ -64,14 +64,22 @@ export function OverviewScreen({
   onOpenImport: () => void;
   go: (t: Tab) => void;
 }) {
-  const { tr } = useI18n();
+  const { tr, locale } = useI18n();
   const [all, setAll] = useState(false);
   const [insightsOpen, setInsightsOpen] = useState(false);
   const [showIntroCelebration, setShowIntroCelebration] = useState(false);
   const [showSkipIntroConfirm, setShowSkipIntroConfirm] = useState(false);
-  const validPersonIds = useMemo(
-    () => new Set(data.people.map((p) => p.id)),
-    [data.people],
+  const dashboard = useMemo(
+    () =>
+      buildOverviewDashboard({
+        data,
+        budget,
+        monthKey,
+        annual,
+        personFilter,
+        locale,
+      }),
+    [data, budget, monthKey, annual, personFilter, locale],
   );
 
   const first = insights.length ? insights[0] : null;
@@ -333,30 +341,17 @@ export function OverviewScreen({
     );
   }
 
-  const mult = annual ? 12 : 1;
-  const activeTotals = annual ? budget.annual : budget;
-  const totalInsurance = data.insurance.reduce(
-    (a, b) =>
-      a +
-      b.monthly *
-        (getBudgetShareForPerson(b.splits, personFilter, validPersonIds) / 100),
-    0,
-  );
-  const totalSubscriptions = data.subscriptions.reduce(
-    (a, b) =>
-      a +
-      b.monthly *
-        (getBudgetShareForPerson(b.splits, personFilter, validPersonIds) / 100),
-    0,
-  );
-  const savingsRatePct =
-    activeTotals.income > 0
-      ? Math.round((activeTotals.saving / activeTotals.income) * 100)
-      : 0;
   const isBusiness = resolveBudgetType(data.budgetType) === "business";
   const hasUrgentInsight = insights.some(
     (i) => i.id === "negative-budget" || i.id.startsWith("duplicate-sub-"),
   );
+
+  const handleDashboardAction = (action: OverviewCardAction) => {
+    if (action.type === "statistics") return openStatistics();
+    if (action.type === "budgetSection") return openBudgetSection(action.section);
+    if (action.type === "add") return openAdd(action.kind);
+    go(action.tab);
+  };
 
   const insightActionLabel = (insight: Insight): string => {
     switch (insight.id) {
@@ -739,52 +734,243 @@ export function OverviewScreen({
           <Ionicons name="chevron-forward" size={18} color={C.green} />
         </View>
       </Pressable>
-      <Section title={tr("Økonomien din", "Your finances")} />
-      <View style={S.monthGrid}>
-        <View style={S.monthGridRow}>
-          <MonthMetric
-            icon="pie-chart-outline"
-            label={
-              activeTotals.income > 0
-                ? tr("Sparekvote", "Savings rate")
-                : tr("Utgifter", "Expenses")
-            }
-            value={
-              activeTotals.income > 0
-                ? fmtPct(savingsRatePct)
-                : kr(Math.round(activeTotals.expense))
-            }
-            onPress={openStatistics}
-          />
-          <MonthMetric
-            icon="flag-outline"
-            label={tr("Sparing", "Savings")}
-            value={kr(Math.round(activeTotals.saving))}
-            onPress={() => go("Sparing")}
-            onAdd={() => openAdd("goal")}
-            addLabel={tr("Legg til sparemål", "Add savings goal")}
-          />
-        </View>
-        <View style={S.monthGridRow}>
-          <MonthMetric
-            icon="shield-checkmark-outline"
-            label={tr("Forsikringer", "Insurance")}
-            value={kr(Math.round(totalInsurance * mult))}
-            onPress={() => go("Forsikringer")}
-            onAdd={() => openAdd("insurance")}
-            addLabel={tr("Legg til forsikring", "Add insurance")}
-          />
-          <MonthMetric
-            icon="repeat-outline"
-            label={tr("Abonnement", "Subscriptions")}
-            value={kr(Math.round(totalSubscriptions * mult))}
-            onPress={() => go("Abonnement")}
-            onAdd={() => openAdd("subscription")}
-            addLabel={tr("Legg til abonnement", "Add subscription")}
-          />
+      <View style={S.overviewSectionHead}>
+        <Text style={S.sectionTitle}>{dashboard.sectionTitle}</Text>
+        <View style={S.overviewPeriodPill}>
+          <Text style={S.overviewPeriodPillText}>{dashboard.periodTag}</Text>
         </View>
       </View>
+      <OverviewPulseCard
+        pulse={dashboard.pulse}
+        onPress={() => handleDashboardAction(dashboard.pulse.action)}
+      />
+      <View style={S.monthGrid}>
+        {[0, 2, 4].map((rowStart) => {
+          const rowCards = dashboard.cards.slice(rowStart, rowStart + 2);
+          if (rowCards.length === 0) return null;
+          return (
+            <View key={rowStart} style={S.monthGridRow}>
+              {rowCards.map((card) => (
+                <OverviewMetricCard
+                  key={card.id}
+                  card={card}
+                  onPress={() => handleDashboardAction(card.action)}
+                  onAdd={card.addKind ? () => openAdd(card.addKind!) : undefined}
+                />
+              ))}
+            </View>
+          );
+        })}
+      </View>
     </>
+  );
+}
+
+function OverviewPulseCard({
+  pulse,
+  onPress,
+}: {
+  pulse: OverviewPulseModel;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${pulse.title}: ${pulse.badgeText}`}
+      style={({ pressed }) => [S.overviewPulseCard, pressed && S.pressedSoft]}
+    >
+      <View style={S.overviewPulseHead}>
+        <View style={S.overviewPulseHeadLeft}>
+          <View style={S.overviewPulseIcon}>
+            <Ionicons name={pulse.icon} size={18} color={C.green} />
+          </View>
+          <Text numberOfLines={1} style={S.overviewPulseTitle}>
+            {pulse.title}
+          </Text>
+        </View>
+        <View style={S.overviewPulseHeadRight}>
+          <View
+            style={[
+              S.overviewPulseBadge,
+              pulse.badgeTone === "positive" && S.overviewPulseBadgePositive,
+              pulse.badgeTone === "warning" && S.overviewPulseBadgeWarning,
+              pulse.badgeTone === "danger" && S.overviewPulseBadgeDanger,
+            ]}
+          >
+            <Text
+              numberOfLines={1}
+              style={[
+                S.overviewPulseBadgeText,
+                pulse.badgeTone === "positive" &&
+                  S.overviewPulseBadgeTextPositive,
+                pulse.badgeTone === "warning" &&
+                  S.overviewPulseBadgeTextWarning,
+                pulse.badgeTone === "danger" && S.overviewPulseBadgeTextDanger,
+              ]}
+            >
+              {pulse.badgeText}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={15} color={C.muted} />
+        </View>
+      </View>
+
+      {pulse.hasIncome ? (
+        <>
+          <View style={S.overviewPulseBar}>
+            {pulse.segments.map((seg) =>
+              seg.flex > 0 ? (
+                <View
+                  key={seg.key}
+                  style={[
+                    S.overviewPulseBarSeg,
+                    { flex: seg.flex, backgroundColor: seg.color },
+                  ]}
+                />
+              ) : null,
+            )}
+          </View>
+          <View style={S.overviewPulseStats}>
+            {pulse.segments.map((seg) => (
+              <View key={seg.key} style={S.overviewPulseStatCol}>
+                <View style={S.overviewPulseStatLabelRow}>
+                  <View
+                    style={[
+                      S.overviewPulseDot,
+                      { backgroundColor: seg.color },
+                    ]}
+                  />
+                  <Text numberOfLines={1} style={S.overviewPulseStatLabel}>
+                    {seg.label}
+                  </Text>
+                </View>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.72}
+                  style={[
+                    S.overviewPulseStatValue,
+                    seg.tone === "danger" && S.overviewPulseStatValueDanger,
+                  ]}
+                >
+                  {seg.valueText}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </>
+      ) : (
+        <Text style={S.overviewPulseEmpty}>{pulse.emptyPrompt}</Text>
+      )}
+    </Pressable>
+  );
+}
+
+function OverviewMetricCard({
+  card,
+  onPress,
+  onAdd,
+}: {
+  card: OverviewMetricCardModel;
+  onPress: () => void;
+  onAdd?: () => void;
+}) {
+  const iconColor =
+    card.tone === "danger"
+      ? C.red
+      : card.tone === "warning"
+        ? C.amber
+        : C.green;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${card.label}: ${card.value}, ${card.sublabel}`}
+      style={({ pressed }) => [S.overviewCard, pressed && S.pressedSoft]}
+    >
+      <View>
+        <View style={S.overviewCardTop}>
+          <View
+            style={[
+              S.monthMetricIcon,
+              card.tone === "warning" && S.overviewCardIconWarning,
+              card.tone === "danger" && S.overviewCardIconDanger,
+            ]}
+          >
+            <Ionicons name={card.icon} size={18} color={iconColor} />
+          </View>
+          {onAdd ? (
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation();
+                onAdd();
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={card.addLabel || card.label}
+              style={({ pressed }) => [
+                S.monthMetricAddBtn,
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <Ionicons name="add" size={17} color={C.green} />
+            </Pressable>
+          ) : (
+            <Ionicons name="chevron-forward" size={15} color={C.muted} />
+          )}
+        </View>
+
+        <View style={S.overviewCardBody}>
+          <Text numberOfLines={1} style={S.monthMetricLabel}>
+            {card.label}
+          </Text>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.72}
+            style={S.overviewCardValue}
+          >
+            {card.value}
+          </Text>
+        </View>
+      </View>
+
+      <View style={S.overviewCardFooter}>
+        <View style={S.overviewCardSubRow}>
+          {card.dotColor ? (
+            <View
+              style={[S.overviewPulseDot, { backgroundColor: card.dotColor }]}
+            />
+          ) : null}
+          <Text
+            numberOfLines={1}
+            style={[
+              S.overviewCardSub,
+              card.tone === "positive" && S.overviewCardSubPositive,
+              card.tone === "warning" && S.overviewCardSubWarning,
+              card.tone === "danger" && S.overviewCardSubDanger,
+            ]}
+          >
+            {card.sublabel}
+          </Text>
+        </View>
+        {typeof card.progressPct === "number" ? (
+          <View style={S.overviewCardTrack}>
+            <View
+              style={[
+                S.overviewCardFill,
+                {
+                  width: `${Math.min(100, Math.max(2, card.progressPct))}%`,
+                  backgroundColor: card.progressColor || C.green,
+                },
+              ]}
+            />
+          </View>
+        ) : null}
+      </View>
+    </Pressable>
   );
 }
 
