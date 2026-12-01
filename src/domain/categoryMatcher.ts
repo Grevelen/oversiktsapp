@@ -1,9 +1,13 @@
-import type { CustomCategories, CustomCategoryKind } from "./types";
+import type {
+  BudgetType,
+  CustomCategories,
+  CustomCategoryKind,
+} from "./types";
 import {
-  EXPENSE_TYPES,
-  INCOME_TYPES,
-  INSURANCE_TYPES,
-  SUBSCRIPTION_TYPES,
+  getCatalogExpenseTypes,
+  getCatalogIncomeTypes,
+  getCatalogInsuranceTypes,
+  getCatalogSubscriptionTypes,
 } from "./catalogs";
 import { normalizeSearchText } from "./formatters";
 import { translateCategory } from "../i18n/translations";
@@ -47,29 +51,33 @@ function labelMatchesNorm(label: string, norm: string): boolean {
   return en !== label && normalizeCategoryText(en) === norm;
 }
 
-export function getBuiltInLabels(kind: CustomCategoryKind): string[] {
+export function getBuiltInLabels(
+  kind: CustomCategoryKind,
+  budgetType: BudgetType = "personal",
+): string[] {
   if (kind === "income") {
-    return INCOME_TYPES.flatMap(([, items]) => items).filter(
-      (label) => !isPlaceholderCategory(label),
-    );
+    return getCatalogIncomeTypes(budgetType)
+      .flatMap(([, items]) => items)
+      .filter((label) => !isPlaceholderCategory(label));
   }
   if (kind === "insurance") {
-    return INSURANCE_TYPES.filter((label) => !isPlaceholderCategory(label));
-  }
-  if (kind === "subscription") {
-    return SUBSCRIPTION_TYPES.flatMap(([, items]) => items).filter(
+    return getCatalogInsuranceTypes(budgetType).filter(
       (label) => !isPlaceholderCategory(label),
     );
   }
+  if (kind === "subscription") {
+    return getCatalogSubscriptionTypes(budgetType)
+      .flatMap(([, items]) => items)
+      .filter((label) => !isPlaceholderCategory(label));
+  }
   // expense: built-in expense items (excluding summary Abonnement labels) + subscription services
-  const expenseLeaves = EXPENSE_TYPES.filter(
-    ([group]) => group !== "Abonnement",
-  )
+  const expenseLeaves = getCatalogExpenseTypes(budgetType)
+    .filter(([group]) => group !== "Abonnement")
     .flatMap(([, items]) => items)
     .filter((label) => !isPlaceholderCategory(label));
-  const subLeaves = SUBSCRIPTION_TYPES.flatMap(([, items]) => items).filter(
-    (label) => !isPlaceholderCategory(label),
-  );
+  const subLeaves = getCatalogSubscriptionTypes(budgetType)
+    .flatMap(([, items]) => items)
+    .filter((label) => !isPlaceholderCategory(label));
   return [...expenseLeaves, ...subLeaves];
 }
 
@@ -99,24 +107,30 @@ export function sanitizeCustomCategoryList(
   return result;
 }
 
-export function normalizeCustomCategories(input: unknown): CustomCategories {
+export function normalizeCustomCategories(
+  input: unknown,
+  budgetType: BudgetType = "personal",
+): CustomCategories {
   const obj =
     input && typeof input === "object"
       ? (input as Partial<Record<CustomCategoryKind, unknown>>)
       : {};
   return {
-    income: sanitizeCustomCategoryList(obj.income, getBuiltInLabels("income")),
+    income: sanitizeCustomCategoryList(
+      obj.income,
+      getBuiltInLabels("income", budgetType),
+    ),
     expense: sanitizeCustomCategoryList(
       obj.expense,
-      getBuiltInLabels("expense"),
+      getBuiltInLabels("expense", budgetType),
     ),
     insurance: sanitizeCustomCategoryList(
       obj.insurance,
-      getBuiltInLabels("insurance"),
+      getBuiltInLabels("insurance", budgetType),
     ),
     subscription: sanitizeCustomCategoryList(
       obj.subscription,
-      getBuiltInLabels("subscription"),
+      getBuiltInLabels("subscription", budgetType),
     ),
   };
 }
@@ -125,13 +139,14 @@ export function addCustomCategory(
   current: CustomCategories | undefined,
   kind: CustomCategoryKind,
   rawLabel: string,
+  budgetType: BudgetType = "personal",
 ): CustomCategories {
-  const base = normalizeCustomCategories(current);
+  const base = normalizeCustomCategories(current, budgetType);
   const cleaned = rawLabel.trim().replace(/\s+/g, " ");
   if (cleaned.length < 2 || isPlaceholderCategory(cleaned)) return base;
   const nextList = sanitizeCustomCategoryList(
     [...base[kind], cleaned],
-    getBuiltInLabels(kind),
+    getBuiltInLabels(kind, budgetType),
   );
   return {
     ...base,
@@ -141,18 +156,20 @@ export function addCustomCategory(
 
 export function getIncomeGroups(
   custom?: CustomCategories,
+  budgetType: BudgetType = "personal",
 ): [string, string[]][] {
+  const catalog = getCatalogIncomeTypes(budgetType);
   const saved = custom?.income || [];
-  return saved.length
-    ? [[CUSTOM_CATEGORY_GROUP, saved], ...INCOME_TYPES]
-    : INCOME_TYPES;
+  return saved.length ? [[CUSTOM_CATEGORY_GROUP, saved], ...catalog] : catalog;
 }
 
 export function getExpenseGroups(
   custom?: CustomCategories,
+  budgetType: BudgetType = "personal",
 ): [string, string[]][] {
+  const catalog = getCatalogExpenseTypes(budgetType);
   const saved = custom?.expense || [];
-  const base: [string, string[]][] = EXPENSE_TYPES.map(([group, items]) => {
+  const base: [string, string[]][] = catalog.map(([group, items]) => {
     if (group === "Forsikringer" && custom?.insurance?.length) {
       const idx = items.findIndex((x) => isPlaceholderCategory(x));
       if (idx >= 0) {
@@ -170,34 +187,35 @@ export function getExpenseGroups(
 
 export function getSubscriptionGroups(
   custom?: CustomCategories,
+  budgetType: BudgetType = "personal",
 ): [string, string[]][] {
+  const catalog = getCatalogSubscriptionTypes(budgetType);
   const saved = custom?.subscription || [];
-  return saved.length
-    ? [[CUSTOM_CATEGORY_GROUP, saved], ...SUBSCRIPTION_TYPES]
-    : SUBSCRIPTION_TYPES;
+  return saved.length ? [[CUSTOM_CATEGORY_GROUP, saved], ...catalog] : catalog;
 }
 
-export function getInsuranceTypes(custom?: CustomCategories): string[] {
+export function getInsuranceTypes(
+  custom?: CustomCategories,
+  budgetType: BudgetType = "personal",
+): string[] {
+  const catalog = getCatalogInsuranceTypes(budgetType);
   const saved = custom?.insurance || [];
-  if (!saved.length) return INSURANCE_TYPES;
-  const idx = INSURANCE_TYPES.findIndex((x) => isPlaceholderCategory(x));
+  if (!saved.length) return catalog;
+  const idx = catalog.findIndex((x) => isPlaceholderCategory(x));
   if (idx >= 0) {
-    return [
-      ...INSURANCE_TYPES.slice(0, idx),
-      ...saved,
-      ...INSURANCE_TYPES.slice(idx),
-    ];
+    return [...catalog.slice(0, idx), ...saved, ...catalog.slice(idx)];
   }
-  return [...INSURANCE_TYPES, ...saved];
+  return [...catalog, ...saved];
 }
 
 export function getExpenseSuggestionGroups(
   custom?: CustomCategories,
+  budgetType: BudgetType = "personal",
 ): [string, string[]][] {
-  const expenseWithoutSub = getExpenseGroups(custom).filter(
+  const expenseWithoutSub = getExpenseGroups(custom, budgetType).filter(
     ([group]) => group !== "Abonnement",
   );
-  return [...expenseWithoutSub, ...getSubscriptionGroups(custom)];
+  return [...expenseWithoutSub, ...getSubscriptionGroups(custom, budgetType)];
 }
 
 export function matchCategoryInput(
@@ -207,16 +225,18 @@ export function matchCategoryInput(
   options?: {
     preferredGroup?: string | null;
     preferredSubGroup?: string | null;
+    budgetType?: BudgetType;
   },
 ): CategoryInputState {
   const trimmed = rawInput.trim().replace(/\s+/g, " ");
   if (!trimmed) return { status: "empty" };
 
+  const budgetType = options?.budgetType ?? "personal";
   const norm = normalizeCategoryText(trimmed);
   const candidates: CategoryMatch[] = [];
 
   if (kind === "income") {
-    for (const [group, items] of getIncomeGroups(custom)) {
+    for (const [group, items] of getIncomeGroups(custom, budgetType)) {
       const isCustom = group === CUSTOM_CATEGORY_GROUP;
       for (const label of items) {
         if (isPlaceholderCategory(label)) continue;
@@ -229,7 +249,7 @@ export function matchCategoryInput(
     const customSet = new Set(
       (custom?.insurance || []).map(normalizeCategoryText),
     );
-    for (const label of getInsuranceTypes(custom)) {
+    for (const label of getInsuranceTypes(custom, budgetType)) {
       if (isPlaceholderCategory(label)) continue;
       if (labelMatchesNorm(label, norm)) {
         candidates.push({
@@ -239,7 +259,7 @@ export function matchCategoryInput(
       }
     }
   } else if (kind === "subscription") {
-    for (const [group, items] of getSubscriptionGroups(custom)) {
+    for (const [group, items] of getSubscriptionGroups(custom, budgetType)) {
       const isCustom = group === CUSTOM_CATEGORY_GROUP;
       for (const label of items) {
         if (isPlaceholderCategory(label)) continue;
@@ -253,7 +273,7 @@ export function matchCategoryInput(
     const customInsSet = new Set(
       (custom?.insurance || []).map(normalizeCategoryText),
     );
-    for (const [group, items] of getExpenseGroups(custom)) {
+    for (const [group, items] of getExpenseGroups(custom, budgetType)) {
       if (group === "Abonnement") continue;
       for (const label of items) {
         if (isPlaceholderCategory(label)) continue;
@@ -270,7 +290,7 @@ export function matchCategoryInput(
       }
     }
     // plus subscription groups nested under Abonnement
-    for (const [subGroup, items] of getSubscriptionGroups(custom)) {
+    for (const [subGroup, items] of getSubscriptionGroups(custom, budgetType)) {
       const isCustom = subGroup === CUSTOM_CATEGORY_GROUP;
       for (const label of items) {
         if (isPlaceholderCategory(label)) continue;

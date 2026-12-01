@@ -16,6 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import type {
   ActiveWorkspace,
   BudgetItem,
+  BudgetType,
   CustomCategories,
   CustomCategoryKind,
   FormKind,
@@ -29,6 +30,7 @@ import type {
   PersonSplit,
   Subscription,
 } from "../../domain/types";
+import { resolveBudgetType } from "../../domain/catalogs";
 import { workspaceKey } from "../../domain/migrations";
 import { equalSplits, normalizeSplits } from "../../domain/peopleEngine";
 import { getSelectedFilterIds } from "../../domain/statisticsEngine";
@@ -80,6 +82,7 @@ export function ItemFormModal({
   activeWorkspace,
   availableWorkspaces,
   onboardingComplete = true,
+  budgetType = "personal",
   selfName,
   people,
   onAddPerson,
@@ -103,6 +106,7 @@ export function ItemFormModal({
   activeWorkspace?: ActiveWorkspace;
   availableWorkspaces?: ActiveWorkspace[];
   onboardingComplete?: boolean;
+  budgetType?: BudgetType;
   selfName?: string;
   people: Person[];
   onAddPerson?: (person: Person) => void;
@@ -139,9 +143,12 @@ export function ItemFormModal({
 }) {
   const insets = useSafeAreaInsets();
   const { tr, trCat } = useI18n();
+  const bt = resolveBudgetType(budgetType);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const customCategoriesRef = useRef(customCategories);
   customCategoriesRef.current = customCategories;
+  const budgetTypeRef = useRef(bt);
+  budgetTypeRef.current = bt;
   const initialRef = useRef(initial);
   initialRef.current = initial;
   const trCatRef = useRef(trCat);
@@ -346,13 +353,16 @@ export function ItemFormModal({
                 : false,
     );
 
+    const currentBudgetType = budgetTypeRef.current;
     const validExpenseGroups = new Set(
-      getExpenseGroups(custom).map(([g]) => g),
+      getExpenseGroups(custom, currentBudgetType).map(([g]) => g),
     );
     const validSubGroups = new Set(
-      getSubscriptionGroups(custom).map(([g]) => g),
+      getSubscriptionGroups(custom, currentBudgetType).map(([g]) => g),
     );
-    const validIncomeGroups = new Set(getIncomeGroups(custom).map(([g]) => g));
+    const validIncomeGroups = new Set(
+      getIncomeGroups(custom, currentBudgetType).map(([g]) => g),
+    );
 
     if (kind === "expense") {
       const expCat = String(i.category || "");
@@ -362,6 +372,7 @@ export function ItemFormModal({
         ? matchCategoryInput("expense", i.name, custom, {
             preferredGroup: expCat || null,
             preferredSubGroup: preferredSub,
+            budgetType: currentBudgetType,
           })
         : null;
       const resolvedGroup =
@@ -388,6 +399,7 @@ export function ItemFormModal({
               const matched = i.name
                 ? matchCategoryInput("subscription", i.name, custom, {
                     preferredGroup: i.category || null,
+                    budgetType: currentBudgetType,
                   })
                 : null;
               return matched?.status === "matched" && matched.match.group
@@ -403,7 +415,9 @@ export function ItemFormModal({
     setIncomeGroup(
       kind === "income" && i.category
         ? (() => {
-            const matched = matchCategoryInput("income", i.category, custom);
+            const matched = matchCategoryInput("income", i.category, custom, {
+              budgetType: currentBudgetType,
+            });
             if (matched.status === "matched" && matched.match.group) {
               return matched.match.group;
             }
@@ -429,8 +443,9 @@ export function ItemFormModal({
     );
     setCustomInsuranceSelected(
       kind === "insurance" && Boolean(i.type)
-        ? matchCategoryInput("insurance", i.type || "", custom).status ===
-            "custom"
+        ? matchCategoryInput("insurance", i.type || "", custom, {
+            budgetType: currentBudgetType,
+          }).status === "custom"
         : false,
     );
     setShowSubscriptionDate(false);
@@ -589,6 +604,7 @@ export function ItemFormModal({
         "insurance",
         fields.name || "",
         customCategories,
+        { budgetType: bt },
       );
       const canonicalType =
         matched.status === "matched"
@@ -634,7 +650,7 @@ export function ItemFormModal({
         "subscription",
         fields.name || "",
         customCategories,
-        { preferredGroup: subscriptionGroup },
+        { preferredGroup: subscriptionGroup, budgetType: bt },
       );
       const canonicalName =
         matched.status === "matched"
@@ -712,7 +728,7 @@ export function ItemFormModal({
         "income",
         fields.category || "",
         customCategories,
-        { preferredGroup: incomeGroup },
+        { preferredGroup: incomeGroup, budgetType: bt },
       );
       const canonicalCategory =
         matched.status === "matched"
@@ -750,6 +766,7 @@ export function ItemFormModal({
       ? matchCategoryInput("expense", rawTyped, customCategories, {
           preferredGroup: expenseGroup,
           preferredSubGroup: subscriptionGroup,
+          budgetType: bt,
         })
       : { status: "empty" as const };
     const detectedCategory =
@@ -1024,6 +1041,7 @@ export function ItemFormModal({
                     setMoreOpen={setMoreDetailsOpen}
                     showDate={showIncomeDate}
                     setShowDate={setShowIncomeDate}
+                    budgetType={bt}
                     customCategories={customCategories}
                     onSaveCustomCategory={
                       onSaveCustomCategory
@@ -1052,6 +1070,7 @@ export function ItemFormModal({
                     showDate={showExpenseDate}
                     setShowDate={setShowExpenseDate}
                     autoFocusAmount={isQuickOneTime}
+                    budgetType={bt}
                     customCategories={customCategories}
                     onSaveCustomCategory={onSaveCustomCategory}
                     onInputFocus={onInputFocus}
@@ -1076,6 +1095,7 @@ export function ItemFormModal({
                     setShowStartDate={setShowInsuranceStartDate}
                     showExpiryDate={showInsuranceExpiryDate}
                     setShowExpiryDate={setShowInsuranceExpiryDate}
+                    budgetType={bt}
                     customCategories={customCategories}
                     onSaveCustomCategory={
                       onSaveCustomCategory
@@ -1101,6 +1121,7 @@ export function ItemFormModal({
                     setMoreOpen={setMoreDetailsOpen}
                     showDate={showSubscriptionDate}
                     setShowDate={setShowSubscriptionDate}
+                    budgetType={bt}
                     customCategories={customCategories}
                     onSaveCustomCategory={
                       onSaveCustomCategory
@@ -1124,6 +1145,7 @@ export function ItemFormModal({
                     setMoreOpen={setMoreDetailsOpen}
                     showDate={showGoalDate}
                     setShowDate={setShowGoalDate}
+                    budgetType={bt}
                     onInputFocus={onInputFocus}
                     personPicker={personPickerNode}
                   />

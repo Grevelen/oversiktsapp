@@ -34,6 +34,8 @@ export type CurrencyCode = "NOK" | "SEK" | "DKK" | "EUR" | "USD" | "GBP";
 
 export type AppLocale = "nb" | "en";
 
+export type BudgetType = "personal" | "business";
+
 export type SortMode =
   | "cost-desc"
   | "cost-asc"
@@ -172,6 +174,8 @@ export type AppData = {
   locale?: AppLocale;
   /** Optional custom name for the local budget when signed out. */
   budgetName?: string;
+  /** Distinguishes personal/family budgets from business budgets. Defaults to "personal". */
+  budgetType?: BudgetType;
   /** Set on legacy personal user_data once migrated to a regular budget. */
   migratedToHouseholdId?: string;
   people: Person[];

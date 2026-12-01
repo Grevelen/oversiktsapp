@@ -4,6 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import type {
   ActiveWorkspace,
   AppData,
+  BudgetType,
   CloudSyncStatus,
 } from "../domain/types";
 import {
@@ -45,15 +46,21 @@ export type FamilyWorkspaceSummary = {
   role: "owner" | "member";
 };
 
-function extractHouseholds(
+export function extractHouseholds(
   rows: HouseholdMembership[],
+  currentUserId?: string,
 ): FamilyWorkspaceSummary[] {
   const result: FamilyWorkspaceSummary[] = [];
+  const seen = new Set<string>();
   for (const row of rows) {
+    if (currentUserId && row.user_id && row.user_id !== currentUserId) {
+      continue;
+    }
     const info = Array.isArray(row.households)
       ? row.households[0]
       : row.households;
-    if (info && info.id) {
+    if (info && info.id && !seen.has(info.id)) {
+      seen.add(info.id);
       result.push({
         id: info.id,
         name: info.name || trSync("Budsjett", "Budget"),
@@ -195,8 +202,8 @@ export function useCloudSync({
       return [];
     }
     try {
-      const rows = await getMyHouseholds();
-      const parsed = extractHouseholds(rows);
+      const rows = await getMyHouseholds(session.user.id);
+      const parsed = extractHouseholds(rows, session.user.id);
       setHouseholds(parsed);
       const ws = workspaceRef.current;
       if (ws.kind === "household") {
@@ -264,11 +271,11 @@ export function useCloudSync({
       }
 
       const [rows, personalRecord] = await Promise.all([
-        getMyHouseholds(),
+        getMyHouseholds(userId),
         loadPersonalCloudMaybe().catch(() => null),
       ]);
 
-      let parsed = extractHouseholds(rows);
+      let parsed = extractHouseholds(rows, userId);
       const alreadyMigrated = Boolean(
         personalRecord?.payload?.migratedToHouseholdId,
       );
@@ -329,7 +336,7 @@ export function useCloudSync({
         };
         const newId = await createHousehold(desiredName, cleanPayload);
         await markLegacyPersonalMigrated(personalRecord, newId);
-        parsed = extractHouseholds(await getMyHouseholds());
+        parsed = extractHouseholds(await getMyHouseholds(userId), userId);
         if (currentWs.kind === "personal") {
           const record = await loadHouseholdData(newId);
           targetWorkspace = {
@@ -902,7 +909,11 @@ export function useCloudSync({
   );
 
   const createAndActivateHousehold = useCallback(
-    async (name: string, seedMode: "current" | "empty"): Promise<string> => {
+    async (
+      name: string,
+      seedMode: "current" | "empty",
+      budgetType: BudgetType = "personal",
+    ): Promise<string> => {
       const trimmed = name.trim();
       if (!trimmed) {
         throw new Error(
@@ -918,9 +929,14 @@ export function useCloudSync({
         const current = latestDataRef.current;
         const initialPayload: AppData =
           seedMode === "current"
-            ? { ...stripLegacyMigrationFields(current), onboardingComplete: true }
+            ? {
+                ...stripLegacyMigrationFields(current),
+                budgetType,
+                onboardingComplete: true,
+              }
             : {
                 ...seed,
+                budgetType,
                 onboardingComplete: true,
                 locale: current.locale ?? "nb",
                 currency: current.currency ?? "NOK",

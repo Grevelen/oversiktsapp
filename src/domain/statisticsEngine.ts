@@ -102,6 +102,15 @@ const CATEGORY_COLORS: Record<string, string> = {
   "Helse og fritid": "#4E6B4C",
   Annet: "#66716C",
   Egne: "#5A6B8C",
+  // Business expense groups
+  "Lønn og personal": "#0C624E",
+  "Lokaler og drift": "#2E5E8C",
+  "Varekostnad og innkjøp": "#95610F",
+  "IT og programvare": "#3B6E8C",
+  "Markedsføring og salg": "#B35C2E",
+  "Regnskap og rådgivning": "#5A6B8C",
+  "Transport og reise": "#7C6430",
+  "Skatt og avgifter": "#8C3D4A",
 };
 
 const CATEGORY_PALETTE = [

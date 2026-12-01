@@ -9,8 +9,11 @@ import {
   type TextInputInstance,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import type { CustomCategories, Period } from "../../domain/types";
-import { subscriptionGroupIcon } from "../../domain/catalogs";
+import type { BudgetType, CustomCategories, Period } from "../../domain/types";
+import {
+  resolveBudgetType,
+  subscriptionGroupIcon,
+} from "../../domain/catalogs";
 import {
   CUSTOM_CATEGORY_GROUP,
   getSubscriptionGroups,
@@ -37,6 +40,7 @@ export function SubscriptionForm({
   setMoreOpen,
   showDate,
   setShowDate,
+  budgetType = "personal",
   customCategories,
   onSaveCustomCategory,
   onInputFocus,
@@ -54,6 +58,7 @@ export function SubscriptionForm({
   setMoreOpen: (v: boolean) => void;
   showDate: boolean;
   setShowDate: (v: boolean) => void;
+  budgetType?: BudgetType;
   customCategories?: CustomCategories;
   onSaveCustomCategory?: (label: string) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
@@ -65,14 +70,15 @@ export function SubscriptionForm({
   const nameInputRef = useRef<TextInputInstance>(null);
   const amountInputRef = useRef<TextInputInstance>(null);
   const noteInputRef = useRef<TextInputInstance>(null);
+  const resolvedBudgetType = resolveBudgetType(budgetType);
 
-  const groups = getSubscriptionGroups(customCategories);
+  const groups = getSubscriptionGroups(customCategories, resolvedBudgetType);
   const suggestions = getTextSuggestions(fields.name || "", groups, trCat);
   const inputState = matchCategoryInput(
     "subscription",
     fields.name || "",
     customCategories,
-    { preferredGroup: subscriptionGroup },
+    { preferredGroup: subscriptionGroup, budgetType: resolvedBudgetType },
   );
   const exactMatch =
     inputState.status === "matched" ? inputState.match : undefined;
@@ -82,7 +88,7 @@ export function SubscriptionForm({
       "subscription",
       v,
       customCategories,
-      { preferredGroup: subscriptionGroup },
+      { preferredGroup: subscriptionGroup, budgetType: resolvedBudgetType },
     );
     if (nextState.status === "matched" && nextState.match.group) {
       if (subscriptionGroup !== nextState.match.group) {
@@ -241,10 +247,17 @@ export function SubscriptionForm({
         onSubmitEditing={() => {
           if (!fields.monthly) amountInputRef.current?.focus();
         }}
-        placeholder={tr(
-          "Velg over eller skriv inn her",
-          "Choose above or type here",
-        )}
+        placeholder={
+          resolvedBudgetType === "business"
+            ? tr(
+                "F.eks. Fiken, Microsoft 365 eller Cloudflare",
+                "E.g. Microsoft 365, Accounting, or Hosting",
+              )
+            : tr(
+                "Velg over eller skriv inn her",
+                "Choose above or type here",
+              )
+        }
         style={S.input}
       />
 
@@ -343,10 +356,17 @@ export function SubscriptionForm({
             onChangeText={(v) => setField("note", v)}
             onFocus={onInputFocus}
             onContentSizeChange={() => onTargetFocus?.(noteInputRef.current)}
-            placeholder={tr(
-              "F.eks. familieabonnement, jobb, student eller annet",
-              "E.g. family plan, work, student, etc.",
-            )}
+            placeholder={
+              resolvedBudgetType === "business"
+                ? tr(
+                    "F.eks. antall lisenser, avdeling eller avtalenummer",
+                    "E.g. number of seats, department, or contract ID",
+                  )
+                : tr(
+                    "F.eks. familieabonnement, jobb, student eller annet",
+                    "E.g. family plan, work, student, etc.",
+                  )
+            }
             style={[S.input, S.textArea]}
             multiline
             textAlignVertical="top"

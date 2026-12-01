@@ -16,6 +16,7 @@ export type HouseholdDataRecord = CloudDataRecord & {
 };
 
 export type HouseholdMembership = {
+  user_id?: string;
   role: "owner" | "member";
   joined_at: string;
   households:
@@ -107,10 +108,13 @@ export async function createHousehold(
   return data as string;
 }
 
-export async function getMyHouseholds(): Promise<HouseholdMembership[]> {
+export async function getMyHouseholds(
+  userId: string,
+): Promise<HouseholdMembership[]> {
   const { data, error } = await supabase
     .from("household_members")
-    .select("role, joined_at, households(id, name, created_at)")
+    .select("user_id, role, joined_at, households(id, name, created_at)")
+    .eq("user_id", userId)
     .order("joined_at", { ascending: true });
   if (error) throw error;
   return (data || []) as HouseholdMembership[];

@@ -3,6 +3,7 @@ import type {
   AppData,
   AppLocale,
   BudgetItem,
+  BudgetType,
   CurrencyCode,
   Goal,
   Insurance,
@@ -239,6 +240,12 @@ export function migrateAppData(input: unknown): AppData {
     typeof old.budgetName === "string" && old.budgetName.trim()
       ? old.budgetName.trim()
       : undefined;
+  const budgetType: BudgetType | undefined =
+    old.budgetType === "business"
+      ? "business"
+      : old.budgetType === "personal"
+        ? "personal"
+        : undefined;
   const migratedToHouseholdId =
     typeof old.migratedToHouseholdId === "string" &&
     old.migratedToHouseholdId.trim()
@@ -250,6 +257,7 @@ export function migrateAppData(input: unknown): AppData {
     currency,
     locale,
     ...(budgetName ? { budgetName } : {}),
+    ...(budgetType ? { budgetType } : {}),
     ...(migratedToHouseholdId ? { migratedToHouseholdId } : {}),
     people,
     incomes,
@@ -257,7 +265,10 @@ export function migrateAppData(input: unknown): AppData {
     insurance,
     subscriptions,
     goals,
-    customCategories: normalizeCustomCategories(old.customCategories),
+    customCategories: normalizeCustomCategories(
+      old.customCategories,
+      budgetType ?? "personal",
+    ),
     itemGroups,
     customSortOrders,
     sortPreferences,

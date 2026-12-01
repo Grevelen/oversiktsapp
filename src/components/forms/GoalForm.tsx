@@ -9,11 +9,12 @@ import {
   type TextInputInstance,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import type { GoalCategory } from "../../domain/types";
+import type { BudgetType, GoalCategory } from "../../domain/types";
 import {
   GOAL_CATEGORIES,
-  GOAL_SUGGESTIONS,
+  getCatalogGoalSuggestions,
   goalIcon,
+  resolveBudgetType,
 } from "../../domain/catalogs";
 import { goalUsesTargetDate } from "../../domain/budgetEngine";
 import { groupDigits } from "../../domain/formatters";
@@ -32,6 +33,7 @@ export function GoalForm({
   setMoreOpen,
   showDate,
   setShowDate,
+  budgetType = "personal",
   onInputFocus,
   personPicker,
 }: {
@@ -43,12 +45,14 @@ export function GoalForm({
   setMoreOpen: (v: boolean) => void;
   showDate: boolean;
   setShowDate: (v: boolean) => void;
+  budgetType?: BudgetType;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
   personPicker?: ReactNode;
 }) {
   const { tr, trCat, trGoalCat } = useI18n();
   const monthlyInputRef = useRef<TextInputInstance>(null);
-  const suggestions = GOAL_SUGGESTIONS[category] || [];
+  const resolvedBudgetType = resolveBudgetType(budgetType);
+  const suggestions = getCatalogGoalSuggestions(resolvedBudgetType)[category] || [];
   const currentNameLower = (fields.name || "").trim().toLowerCase();
 
   return (
@@ -159,32 +163,59 @@ export function GoalForm({
           if (!fields.monthly) monthlyInputRef.current?.focus();
         }}
         placeholder={
-          category === "Buffer"
-            ? tr("Navn (f.eks. Bufferkonto)", "Name (e.g. Emergency fund)")
-            : category === "Sparekonto"
-              ? tr(
-                  "Navn (f.eks. Høyrentekonto eller BSU)",
-                  "Name (e.g. High-yield account or BSU)",
-                )
-              : category === "Fond"
+          resolvedBudgetType === "business"
+            ? category === "Buffer"
+              ? tr("Navn (f.eks. Driftsbuffer)", "Name (e.g. Operating buffer)")
+              : category === "Sparekonto"
                 ? tr(
-                    "Navn (f.eks. Globalt indeksfond)",
-                    "Name (e.g. Global index fund)",
+                    "Navn (f.eks. Skattetrekkskonto eller MVA-konto)",
+                    "Name (e.g. Tax reserve or VAT account)",
                   )
-                : category === "Aksjer"
+                : category === "Fond"
                   ? tr(
-                      "Navn (f.eks. Enkeltaksjer eller ETF)",
-                      "Name (e.g. Individual stocks or ETF)",
+                      "Navn (f.eks. Overskuddslikviditet)",
+                      "Name (e.g. Surplus liquidity fund)",
                     )
-                  : category === "Pensjon"
+                  : category === "Aksjer"
                     ? tr(
-                        "Navn (f.eks. IPS eller privat pensjon)",
-                        "Name (e.g. IPS or private pension)",
+                        "Navn (f.eks. Aksjeinvestering)",
+                        "Name (e.g. Equity investment)",
                       )
-                    : tr(
-                        "Navn på sparemål (f.eks. Egenkapital bolig)",
-                        "Goal name (e.g. Home down payment)",
+                    : category === "Pensjon"
+                      ? tr(
+                          "Navn (f.eks. Tjenestepensjon (OTP))",
+                          "Name (e.g. Occupational pension)",
+                        )
+                      : tr(
+                          "Navn på sparemål (f.eks. Nytt utstyr)",
+                          "Goal name (e.g. New equipment)",
+                        )
+            : category === "Buffer"
+              ? tr("Navn (f.eks. Bufferkonto)", "Name (e.g. Emergency fund)")
+              : category === "Sparekonto"
+                ? tr(
+                    "Navn (f.eks. Høyrentekonto eller BSU)",
+                    "Name (e.g. High-yield account or BSU)",
+                  )
+                : category === "Fond"
+                  ? tr(
+                      "Navn (f.eks. Globalt indeksfond)",
+                      "Name (e.g. Global index fund)",
+                    )
+                  : category === "Aksjer"
+                    ? tr(
+                        "Navn (f.eks. Enkeltaksjer eller ETF)",
+                        "Name (e.g. Individual stocks or ETF)",
                       )
+                    : category === "Pensjon"
+                      ? tr(
+                          "Navn (f.eks. IPS eller privat pensjon)",
+                          "Name (e.g. IPS or private pension)",
+                        )
+                      : tr(
+                          "Navn på sparemål (f.eks. Egenkapital bolig)",
+                          "Goal name (e.g. Home down payment)",
+                        )
         }
         style={S.input}
       />

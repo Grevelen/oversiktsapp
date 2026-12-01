@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download Overs – Calm financial clarity</title>
+  <meta name="description" content="Download Overs for iOS on the App Store, or join a shared budget with an 8-digit invite code.">
+  <meta name="theme-color" content="#173D32">
+  <link rel="icon" type="image/png" href="/assets/icon.png">
+  <link rel="apple-touch-icon" href="/assets/icon.png">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="alternate" hreflang="nb" href="https://oversfinance.no/download">
+  <link rel="alternate" hreflang="en" href="https://oversfinance.no/en/download">
+  <style>
+    .hero-download {
+      padding: clamp(28px, 5vw, 52px);
+    }
+
+    .hero-download h1 {
+      font-size: clamp(32px, 5.4vw, 48px);
+      max-width: 18ch;
+    }
+
+    .invite-card {
+      background: var(--surface);
+      border: 1.5px solid rgba(12, 98, 78, 0.28);
+      border-radius: var(--radius-xl);
+      padding: clamp(24px, 4.5vw, 36px);
+      margin: 8px 0 22px;
+      box-shadow: 0 8px 24px rgba(23, 61, 50, 0.06);
+    }
+
+    .invite-card[hidden] {
+      display: none;
+    }
+
+    .invite-card h2 {
+      font-size: clamp(24px, 4vw, 32px);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      margin: 0 0 10px;
+      color: var(--dark);
+    }
+
+    .invite-card .invite-lead {
+      margin: 0;
+      color: var(--sub);
+      font-size: 15.5px;
+      max-width: 54ch;
+    }
+
+    .invite-code-wrap {
+      margin: 18px 0 20px;
+    }
+
+    .invite-code-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .invite-code-display {
+      display: inline-block;
+      padding: 12px 20px;
+      border-radius: var(--radius-md);
+      background: var(--pale);
+      border: 1px solid rgba(12, 98, 78, 0.18);
+      color: var(--dark);
+      font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: clamp(26px, 5vw, 34px);
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      font-variant-numeric: tabular-nums;
+      user-select: all;
+    }
+
+    .invite-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    button.btn {
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .invite-copy-status {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--green);
+      min-height: 1.2em;
+    }
+
+    .invite-note {
+      margin: 18px 0 0;
+      padding-top: 16px;
+      border-top: 1px solid var(--hairline);
+      font-size: 14.5px;
+      color: var(--sub);
+    }
+
+    .step-path {
+      color: var(--dark);
+      font-weight: 650;
+    }
+
+    .banner-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap-narrow nav">
+      <a class="brand" href="/en/">
+        <img src="/assets/icon.png" alt="Overs icon">
+        <span>Overs</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/en/">Home</a>
+        <a href="/en/support">Support</a>
+        <a href="/en/privacy">Privacy</a>
+        <a href="/en/terms">Terms</a>
+        <a class="lang-pill" id="lang-switch" href="/download" lang="nb">Norsk</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap-narrow">
+    <section class="invite-card" id="invite-card" hidden aria-live="polite">
+      <p class="section-kicker">Shared budget invite</p>
+      <h2>You’ve been invited to a budget in Overs</h2>
+      <p class="invite-lead">Open the invitation directly in Overs if you already have the app installed, or copy the code below.</p>
+      <div class="invite-code-wrap">
+        <span class="invite-code-label">Invite code</span>
+        <div class="invite-code-display" id="invite-code-display">0000 0000</div>
+      </div>
+      <div class="invite-actions">
+        <a class="btn btn-primary" id="open-app-btn" href="overs://join">Open in Overs</a>
+        <button class="btn btn-secondary" id="copy-code-btn" type="button">Copy code</button>
+        <span class="invite-copy-status" id="copy-status" role="status" aria-live="polite"></span>
+      </div>
+      <p class="invite-note">Don’t have Overs yet? Download the app from the App Store below, open Overs, and tap <span class="step-path">“Have an invite code?”</span>.</p>
+    </section>
+
+    <section class="hero hero-download">
+      <div class="eyebrow">Download · iPhone & iPad</div>
+      <h1>Download Overs</h1>
+      <p class="hero-lead">Bring income, expenses, insurance, subscriptions, and savings together in one calm, structured overview — with no bank linking or account required.</p>
+      <div class="hero-actions">
+        <a class="btn btn-light" href="https://apps.apple.com/app/id6829312788" rel="noopener">Download on the App Store</a>
+        <a class="btn btn-outline-light" href="/en/">Back to home</a>
+      </div>
+      <div class="trust-row">
+        <span>• Works locally with no sign-in</span>
+        <span>• No bank linking</span>
+        <span>• Optional cloud sync & shared budgets</span>
+      </div>
+    </section>
+
+    <section class="section">
+      <p class="section-kicker">Shared budgets</p>
+      <h2>How to join with an invite code</h2>
+      <p class="section-lead">Received an 8-digit invite code to a shared budget? Once Overs is installed, follow the option that fits you:</p>
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-badge" aria-hidden="true">1</div>
+          <h3>New to Overs</h3>
+          <p>Open Overs after downloading and tap <span class="step-path">“Have an invite code?”</span> at the bottom of the welcome screen. Sign in and enter the 8-digit code to go straight into the shared budget.</p>
+        </article>
+        <article class="card">
+          <div class="card-badge" aria-hidden="true">2</div>
+          <h3>Already using Overs?</h3>
+          <p>Open <span class="step-path">Menu → Budgets → Join with invite code</span>, and enter the 8-digit code to connect to the shared budget.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top: 4px;">
+      <div class="callout">
+        <strong>Private by default.</strong> Signing in is only needed when you want cloud backup, multi-device sync, or shared budgets with others.
+      </div>
+    </section>
+
+    <section class="section" style="padding-top: 8px;">
+      <div class="split-banner">
+        <div>
+          <h3>Want to learn more about Overs?</h3>
+          <p>Explore the features on the home page, or find answers to common questions about cloud sync, shared budgets, and privacy.</p>
+        </div>
+        <div class="banner-actions">
+          <a class="btn btn-primary" href="/en/">Back to home</a>
+          <a class="btn btn-secondary" href="/en/support">Visit support</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap-narrow footer-inner">
+      <span>© 2026 Overs · oversfinance.no</span>
+      <div class="footer-links">
+        <a href="/en/">Home</a>
+        <a href="/en/privacy">Privacy</a>
+        <a href="/en/terms">Terms</a>
+        <a href="/en/support">Support</a>
+        <a href="mailto:hei@oversfinance.no">hei@oversfinance.no</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var inviteCard = document.getElementById("invite-card");
+      var codeDisplay = document.getElementById("invite-code-display");
+      var openAppBtn = document.getElementById("open-app-btn");
+      var copyCodeBtn = document.getElementById("copy-code-btn");
+      var copyStatus = document.getElementById("copy-status");
+      var langSwitch = document.getElementById("lang-switch");
+      var currentCode = "";
+      var statusTimer = null;
+
+      function extractCode() {
+        var hash = window.location.hash ? window.location.hash.slice(1) : "";
+        if (!hash) return "";
+        var raw = "";
+        if (hash.indexOf("=") !== -1) {
+          var params = new URLSearchParams(hash);
+          raw = params.get("code") || "";
+        } else {
+          raw = hash;
+        }
+        var digits = raw.replace(/\D/g, "");
+        return digits.length === 8 ? digits : "";
+      }
+
+      function renderInvite() {
+        currentCode = extractCode();
+        if (!currentCode) {
+          inviteCard.hidden = true;
+          langSwitch.setAttribute("href", "/download");
+          return;
+        }
+        var formatted = currentCode.slice(0, 4) + " " + currentCode.slice(4);
+        codeDisplay.textContent = formatted;
+        openAppBtn.setAttribute("href", "overs://join?code=" + currentCode);
+        langSwitch.setAttribute("href", "/download#code=" + currentCode);
+        inviteCard.hidden = false;
+      }
+
+      function showCopyMessage(text) {
+        copyStatus.textContent = text;
+        if (statusTimer) window.clearTimeout(statusTimer);
+        statusTimer = window.setTimeout(function () {
+          copyStatus.textContent = "";
+        }, 2500);
+      }
+
+      function fallbackCopy(value) {
+        var area = document.createElement("textarea");
+        area.value = value;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        var copied = false;
+        try {
+          copied = document.execCommand("copy");
+        } catch (e) {
+          copied = false;
+        }
+        document.body.removeChild(area);
+        return copied;
+      }
+
+      copyCodeBtn.addEventListener("click", function () {
+        if (!currentCode) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(currentCode).then(
+            function () { showCopyMessage("Code copied ✓"); },
+            function () {
+              showCopyMessage(fallbackCopy(currentCode) ? "Code copied ✓" : "Could not copy");
+            }
+          );
+        } else {
+          showCopyMessage(fallbackCopy(currentCode) ? "Code copied ✓" : "Could not copy");
+        }
+      });
+
+      window.addEventListener("hashchange", renderInvite);
+      renderInvite();
+    })();
+  </script>
+</body>
+</html>

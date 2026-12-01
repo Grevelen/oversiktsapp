@@ -1,4 +1,11 @@
-import type { Goal, GoalCategory, Icon, SortMode, Tab } from "./types";
+import type {
+  BudgetType,
+  Goal,
+  GoalCategory,
+  Icon,
+  SortMode,
+  Tab,
+} from "./types";
 
 export const TABS: { name: Tab; icon: Icon }[] = [
   { name: "Oversikt", icon: "home-outline" },
@@ -354,9 +361,245 @@ export const SUBSCRIPTION_TYPES: [string, string[]][] = [
   ["Annet", ["Annet abonnement"]],
 ];
 
+export function resolveBudgetType(budgetType?: BudgetType): BudgetType {
+  return budgetType === "business" ? "business" : "personal";
+}
+
+export const BUSINESS_INCOME_TYPES: [string, string[]][] = [
+  [
+    "Salg og fakturering",
+    [
+      "Varesalg",
+      "Tjenestesalg",
+      "Prosjektinntekter",
+      "Abonnementsinntekter",
+      "Konsulentinntekter",
+    ],
+  ],
+  [
+    "Tilskudd og støtte",
+    ["Offentlig tilskudd", "Støtte og refusjon", "MVA-refusjon"],
+  ],
+  ["Finans og kapital", ["Renteinntekter", "Utbytte", "Leieinntekter"]],
+  ["Annet", ["Annen driftsinntekt"]],
+];
+
+export const BUSINESS_INSURANCE_TYPES: string[] = [
+  "Yrkesskadeforsikring",
+  "Ansvarsforsikring",
+  "Bedriftsforsikring",
+  "Styreansvarsforsikring",
+  "Cyberforsikring",
+  "Næringsbilforsikring",
+  "Eiendelsforsikring",
+  "Avbruddsforsikring",
+  "Reiseforsikring (ansatte)",
+  "Behandlingsforsikring",
+  "Personalforsikring",
+  "Annen forsikring",
+];
+
+export const BUSINESS_SUBSCRIPTION_TYPES: [string, string[]][] = [
+  [
+    "Regnskap og økonomi",
+    [
+      "Fiken",
+      "Tripletex",
+      "PowerOffice",
+      "Visma",
+      "24SevenOffice",
+      "Stripe",
+      "Vipps Bedrift",
+    ],
+  ],
+  [
+    "Kontor og samhandling",
+    [
+      "Microsoft 365",
+      "Google Workspace",
+      "Slack",
+      "Notion",
+      "Zoom",
+      "Dropbox",
+      "Miro",
+    ],
+  ],
+  [
+    "Sky og IT",
+    [
+      "AWS",
+      "Google Cloud",
+      "Azure",
+      "Cloudflare",
+      "Supabase",
+      "Vercel",
+      "GitHub",
+      "Domene og webhotell",
+    ],
+  ],
+  [
+    "Salg og markedsføring",
+    [
+      "HubSpot",
+      "Pipedrive",
+      "Mailchimp",
+      "Meta Ads",
+      "Google Ads",
+      "LinkedIn",
+      "Canva",
+      "Figma",
+      "Adobe Creative Cloud",
+    ],
+  ],
+  [
+    "Mobil og internett",
+    ["Bedriftsmobil", "Bedriftsinternett", "Sentralbord / telefoni"],
+  ],
+  ["Annet", ["Bransjemedlemskap", "Annet abonnement"]],
+];
+
+export const BUSINESS_EXPENSE_TYPES: [string, string[]][] = [
+  [
+    "Lønn og personal",
+    [
+      "Lønn til ansatte",
+      "Arbeidsgiveravgift",
+      "Feriepenger",
+      "Tjenestepensjon (OTP)",
+      "Kurs og kompetanse",
+      "Personalvelferd",
+    ],
+  ],
+  [
+    "Lokaler og drift",
+    [
+      "Kontorleie",
+      "Strøm og oppvarming",
+      "Renhold",
+      "Vedlikehold lokaler",
+      "Kontorrekvisita",
+    ],
+  ],
+  [
+    "Varekostnad og innkjøp",
+    [
+      "Varekjøp",
+      "Råvarer og materiell",
+      "Frakt og logistikk",
+      "Underleverandører",
+    ],
+  ],
+  [
+    "IT og programvare",
+    [
+      "Programvare og lisenser",
+      "IT-utstyr",
+      "Nettside og domene",
+      "IT-drift og support",
+    ],
+  ],
+  [
+    "Markedsføring og salg",
+    [
+      "Annonsering",
+      "Markedsføring",
+      "Messer og arrangement",
+      "Kundemøter og representasjon",
+    ],
+  ],
+  [
+    "Regnskap og rådgivning",
+    [
+      "Regnskapsfører",
+      "Revisor",
+      "Advokat og juridisk",
+      "Konsulenttjenester",
+    ],
+  ],
+  [
+    "Transport og reise",
+    [
+      "Firmabil / leasing",
+      "Drivstoff og lading",
+      "Bompenger og parkering",
+      "Tjenestereiser",
+      "Hotell og diett",
+    ],
+  ],
+  ["Forsikringer", BUSINESS_INSURANCE_TYPES],
+  ["Abonnement", []],
+  [
+    "Skatt og avgifter",
+    ["MVA-oppgjør", "Forskuddsskatt", "Skattetrekk", "Offentlige avgifter"],
+  ],
+  ["Gjeld", ["Bedriftslån", "Kassekreditt", "Leasing", "Renter og gebyrer"]],
+  ["Annet", ["Bankgebyrer", "Inventar og utstyr", "Annen driftskostnad"]],
+];
+
+export const BUSINESS_GOAL_SUGGESTIONS: Record<GoalCategory, string[]> = {
+  Buffer: ["Driftsbuffer", "Likviditetsreserve", "Uforutsette kostnader"],
+  Sparekonto: [
+    "Skattetrekkskonto",
+    "MVA-konto",
+    "Feriepengekonto",
+    "Bedriftskonto",
+  ],
+  Sparemål: [
+    "Nytt utstyr",
+    "Kontoroppgradering",
+    "Vekst og lansering",
+    "Utbytteavsetning",
+  ],
+  Fond: ["Overskuddslikviditet (fond)", "Langsiktig kapitalfond"],
+  Aksjer: ["Aksjeinvestering (holding)", "Finansielle plasseringer"],
+  Pensjon: ["Tjenestepensjon (OTP)", "Pensjonsavsetning eier"],
+};
+
+export function getCatalogIncomeTypes(
+  budgetType: BudgetType = "personal",
+): [string, string[]][] {
+  return resolveBudgetType(budgetType) === "business"
+    ? BUSINESS_INCOME_TYPES
+    : INCOME_TYPES;
+}
+
+export function getCatalogExpenseTypes(
+  budgetType: BudgetType = "personal",
+): [string, string[]][] {
+  return resolveBudgetType(budgetType) === "business"
+    ? BUSINESS_EXPENSE_TYPES
+    : EXPENSE_TYPES;
+}
+
+export function getCatalogInsuranceTypes(
+  budgetType: BudgetType = "personal",
+): string[] {
+  return resolveBudgetType(budgetType) === "business"
+    ? BUSINESS_INSURANCE_TYPES
+    : INSURANCE_TYPES;
+}
+
+export function getCatalogSubscriptionTypes(
+  budgetType: BudgetType = "personal",
+): [string, string[]][] {
+  return resolveBudgetType(budgetType) === "business"
+    ? BUSINESS_SUBSCRIPTION_TYPES
+    : SUBSCRIPTION_TYPES;
+}
+
+export function getCatalogGoalSuggestions(
+  budgetType: BudgetType = "personal",
+): Record<GoalCategory, string[]> {
+  return resolveBudgetType(budgetType) === "business"
+    ? BUSINESS_GOAL_SUGGESTIONS
+    : GOAL_SUGGESTIONS;
+}
+
 export const insIcon = (value: string): Icon => {
   const x = value.toLowerCase();
-  if (x.includes("bil") || x.includes("car")) return "car-sport-outline";
+  if (x.includes("bil") || x.includes("car") || x.includes("vehicle")) {
+    return "car-sport-outline";
+  }
   if (x.includes("mc") || x.includes("moped") || x.includes("motorcycle")) {
     return "speedometer-outline";
   }
@@ -364,6 +607,31 @@ export const insIcon = (value: string): Icon => {
     return "boat-outline";
   }
   if (x.includes("reise") || x.includes("travel")) return "airplane-outline";
+  if (x.includes("cyber")) return "lock-closed-outline";
+  if (
+    x.includes("yrkesskade") ||
+    x.includes("behandling") ||
+    x.includes("workers") ||
+    x.includes("treatment")
+  ) {
+    return "medkit-outline";
+  }
+  if (
+    x.includes("styreansvar") ||
+    x.includes("ansvar") ||
+    x.includes("liability") ||
+    x.includes("directors")
+  ) {
+    return "briefcase-outline";
+  }
+  if (x.includes("avbrudd") || x.includes("interruption")) {
+    return "alert-circle-outline";
+  }
+  if (x.includes("eiendel") || x.includes("assets")) return "cube-outline";
+  if (x.includes("personal") || x.includes("staff")) return "people-outline";
+  if (x.includes("bedrift") || x.includes("business")) {
+    return "business-outline";
+  }
   if (x.includes("liv") || x.includes("life")) return "heart-outline";
   if (x.includes("ufør") || x.includes("ufor") || x.includes("disability")) {
     return "medkit-outline";
@@ -395,6 +663,44 @@ export const subIcon = (value: string, category?: string): Icon => {
   }
   const x = `${category || ""} ${value}`.toLowerCase();
   if (
+    x.includes("fiken") ||
+    x.includes("tripletex") ||
+    x.includes("poweroffice") ||
+    x.includes("visma") ||
+    x.includes("24sevenoffice") ||
+    x.includes("stripe") ||
+    x.includes("vipps") ||
+    x.includes("regnskap") ||
+    x.includes("accounting")
+  ) {
+    return "calculator-outline";
+  }
+  if (
+    x.includes("google workspace") ||
+    x.includes("slack") ||
+    x.includes("notion") ||
+    x.includes("zoom") ||
+    x.includes("miro") ||
+    x.includes("samhandling") ||
+    x.includes("collaboration")
+  ) {
+    return "briefcase-outline";
+  }
+  if (
+    x.includes("hubspot") ||
+    x.includes("pipedrive") ||
+    x.includes("mailchimp") ||
+    x.includes("meta ads") ||
+    x.includes("google ads") ||
+    x.includes("linkedin") ||
+    x.includes("canva") ||
+    x.includes("figma") ||
+    x.includes("markedsføring") ||
+    x.includes("marketing")
+  ) {
+    return "megaphone-outline";
+  }
+  if (
     x.includes("musikk") ||
     x.includes("music") ||
     x.includes("lyd") ||
@@ -417,7 +723,12 @@ export const subIcon = (value: string, category?: string): Icon => {
   ) {
     return "wifi-outline";
   }
-  if (x.includes("telefon") || x.includes("mobil") || x.includes("mobile")) {
+  if (
+    x.includes("telefon") ||
+    x.includes("sentralbord") ||
+    x.includes("mobil") ||
+    x.includes("mobile")
+  ) {
     return "phone-portrait-outline";
   }
   if (
@@ -442,6 +753,15 @@ export const subIcon = (value: string, category?: string): Icon => {
     x.includes("onedrive") ||
     x.includes("google one") ||
     x.includes("cloud") ||
+    x.includes("aws") ||
+    x.includes("azure") ||
+    x.includes("supabase") ||
+    x.includes("vercel") ||
+    x.includes("github") ||
+    x.includes("domene") ||
+    x.includes("webhotell") ||
+    x.includes("domain") ||
+    x.includes("hosting") ||
     x.includes("chatgpt") ||
     x.includes("claude") ||
     x.includes("1password") ||
@@ -530,12 +850,24 @@ export const goalIcon = (goal: Goal): Icon => {
     return "people-outline";
   }
   if (/\b(bryllup|wedding)\b/i.test(goal.name)) return "heart-outline";
+  if (/\b(skatt|skattetrekk|skattetrekkskonto|mva|tax|vat)\b/i.test(goal.name)) {
+    return "receipt-outline";
+  }
+  if (/\b(utstyr|equipment|kontoroppgradering|kontor|office)\b/i.test(goal.name)) {
+    return "business-outline";
+  }
+  if (/\b(vekst|lansering|growth|launch)\b/i.test(goal.name)) {
+    return "rocket-outline";
+  }
+  if (/\b(utbytte|utbytteavsetning|dividend)\b/i.test(goal.name)) {
+    return "cash-outline";
+  }
   if (goal.category === "Sparekonto") return "business-outline";
   return "flag-outline";
 };
 
 export const incomeIcon = (category: string): Icon => {
-  for (const [group, items] of INCOME_TYPES) {
+  for (const [group, items] of [...INCOME_TYPES, ...BUSINESS_INCOME_TYPES]) {
     if (
       group === category ||
       items.some((item) => item.toLowerCase() === category.toLowerCase())
@@ -559,7 +891,10 @@ export const incomeGroupIcon = (group: string): Icon => {
     case "Arbeid":
       return "briefcase-outline";
     case "Bedrift og næring":
+    case "Salg og fakturering":
       return "storefront-outline";
+    case "Tilskudd og støtte":
+      return "ribbon-outline";
     case "Trygd og pensjon":
     case "Trygd":
       return "umbrella-outline";
@@ -568,6 +903,7 @@ export const incomeGroupIcon = (group: string): Icon => {
     case "Studier":
       return "school-outline";
     case "Kapital og eiendom":
+    case "Finans og kapital":
       return "trending-up-outline";
     default:
       return "ellipsis-horizontal-outline";
@@ -587,14 +923,28 @@ export const expenseGroupIcon = (group: string): Icon => {
     case "Mat og husholdning":
       return "basket-outline";
     case "Barn":
+    case "Lønn og personal":
       return "people-outline";
+    case "Lokaler og drift":
+      return "business-outline";
+    case "Varekostnad og innkjøp":
+      return "cube-outline";
+    case "IT og programvare":
+      return "laptop-outline";
+    case "Markedsføring og salg":
+      return "megaphone-outline";
+    case "Regnskap og rådgivning":
+      return "calculator-outline";
     case "Transport":
+    case "Transport og reise":
       return "car-outline";
     case "Helse og personlig":
     case "Helse og fritid":
       return "heart-outline";
     case "Fritid og reise":
       return "airplane-outline";
+    case "Skatt og avgifter":
+      return "receipt-outline";
     case "Gjeld":
       return "card-outline";
     default:
@@ -615,15 +965,23 @@ export const subscriptionGroupIcon = (group: string): Icon => {
     case "Mobil":
       return "phone-portrait-outline";
     case "Internett":
+    case "Mobil og internett":
       return "wifi-outline";
     case "Avis og magasin":
     case "Avis / nyheter":
       return "newspaper-outline";
     case "Sky, KI og apper":
     case "Skylagring":
+    case "Sky og IT":
       return "cloud-outline";
     case "Programvare":
       return "apps-outline";
+    case "Regnskap og økonomi":
+      return "calculator-outline";
+    case "Kontor og samhandling":
+      return "briefcase-outline";
+    case "Salg og markedsføring":
+      return "megaphone-outline";
     case "Trening":
       return "fitness-outline";
     case "Medlemskap":

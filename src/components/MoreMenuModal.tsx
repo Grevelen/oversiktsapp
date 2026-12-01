@@ -25,6 +25,7 @@ import type {
   ActiveWorkspace,
   AppData,
   AppLocale,
+  BudgetType,
   CloudSyncStatus,
   CurrencyCode,
   Icon,
@@ -32,6 +33,14 @@ import type {
   PersonKind,
 } from "../domain/types";
 import type { FamilyWorkspaceSummary } from "../hooks/useCloudSync";
+import { resolveBudgetType } from "../domain/catalogs";
+import {
+  buildBudgetInviteMessage,
+  buildGmailAppUrl,
+  buildGmailWebUrl,
+  buildMailtoUrl,
+} from "../domain/inviteMessage";
+import { copyTextWithFallback } from "../services/importFileService";
 import {
   CURRENCY_OPTIONS,
   countText,
@@ -112,6 +121,7 @@ export function MoreMenuModal({
   initialOpenPeople = false,
   selfName,
   joinCodeIntent = null,
+  prefilledJoinCode = null,
   onClearJoinCodeIntent,
   onOpenStatistics,
   onOpenImport,
@@ -129,6 +139,7 @@ export function MoreMenuModal({
   onLoadBudgetData,
   onMutateBudgetData,
   onRenameLocalBudget,
+  onChangeActiveBudgetType,
   onCreateFamily,
   onJoinFamily,
   onRenameFamily,
@@ -150,6 +161,7 @@ export function MoreMenuModal({
   initialOpenPeople?: boolean;
   selfName?: string;
   joinCodeIntent?: "join-now" | "after-login" | null;
+  prefilledJoinCode?: string | null;
   onClearJoinCodeIntent?: () => void;
   onOpenStatistics: () => void;
   onOpenImport: () => void;
@@ -170,9 +182,11 @@ export function MoreMenuModal({
     mutator: (prev: AppData) => AppData,
   ) => Promise<AppData>;
   onRenameLocalBudget?: (nextName: string) => void;
+  onChangeActiveBudgetType?: (nextType: BudgetType) => void;
   onCreateFamily: (
     name: string,
     seedMode: "current" | "empty",
+    budgetType?: BudgetType,
   ) => Promise<string>;
   onJoinFamily: (code: string) => Promise<{ householdId: string; name: string }>;
   onRenameFamily: (householdId: string, nextName: string) => Promise<void>;
@@ -213,6 +227,7 @@ export function MoreMenuModal({
   const [profileNameInput, setProfileNameInput] = useState("");
   const [householdBusy, setHouseholdBusy] = useState(false);
   const [householdName, setHouseholdName] = useState("");
+  const [newBudgetType, setNewBudgetType] = useState<BudgetType>("personal");
   const [showCreateBudgetForm, setShowCreateBudgetForm] = useState(false);
   const [householdError, setHouseholdError] = useState("");
   const [syncMessage, setSyncMessage] = useState("");
@@ -224,6 +239,8 @@ export function MoreMenuModal({
     null,
   );
   const [inviteCode, setInviteCode] = useState("");
+  const [inviteRecipientEmail, setInviteRecipientEmail] = useState("");
+  const [inviteCopied, setInviteCopied] = useState(false);
   const [promptState, setPromptState] = useState<TextPromptState>(null);
   const [promptValue, setPromptValue] = useState("");
   const closeAfterJoinRef = useRef(false);
@@ -246,6 +263,8 @@ export function MoreMenuModal({
 
   const userDisplayName = getUserDisplayName(session);
   const editableDisplayName = getEditableDisplayName(session);
+  const inviterDisplayName =
+    editableDisplayName.trim() || session?.user.email?.trim() || "";
   const effectiveSelfName = selfName?.trim() || tr("Meg", "Me");
   const localBudgetTitle =
     localData.budgetName?.trim() || tr("Privat", "Personal");
@@ -306,6 +325,9 @@ export function MoreMenuModal({
       setPromptState(null);
       closeAfterJoinRef.current = false;
       setShowCreateBudgetForm(false);
+      setNewBudgetType("personal");
+      setInviteRecipientEmail("");
+      setInviteCopied(false);
       setPeopleBudgetId(null);
       setEditingPersonId(null);
       setPersonName("");
@@ -328,13 +350,14 @@ export function MoreMenuModal({
       sessionUserId &&
       (joinCodeIntent === "join-now" || joinCodeIntent === "after-login")
     ) {
+      const code = (prefilledJoinCode || "").replace(/\D/g, "").slice(0, 8);
       closeAfterJoinRef.current = true;
       setSection("family");
-      setPromptValue("");
-      setPromptState({ kind: "join-group", initialValue: "" });
+      setPromptValue(code);
+      setPromptState({ kind: "join-group", initialValue: code });
       onClearJoinCodeIntentRef.current?.();
     }
-  }, [visible, sessionUserId, joinCodeIntent]);
+  }, [visible, sessionUserId, joinCodeIntent, prefilledJoinCode]);
 
   useEffect(() => {
     if (session) {
@@ -580,6 +603,8 @@ export function MoreMenuModal({
     if (inviteHouseholdId === householdId && inviteCode) {
       setInviteHouseholdId(null);
       setInviteCode("");
+      setInviteRecipientEmail("");
+      setInviteCopied(false);
       return;
     }
     setHouseholdBusy(true);
@@ -587,6 +612,8 @@ export function MoreMenuModal({
     setPeopleBudgetId(null);
     setMembersHouseholdId(null);
     setGroupMembers([]);
+    setInviteRecipientEmail("");
+    setInviteCopied(false);
     try {
       const code = await createGroupInviteCode(householdId);
       setInviteHouseholdId(householdId);
@@ -599,6 +626,111 @@ export function MoreMenuModal({
       );
     } finally {
       setHouseholdBusy(false);
+    }
+  };
+
+  const handleChangeBudgetType = async (
+    budgetId: string,
+    nextType: BudgetType,
+  ) => {
+    if (householdBusy) return;
+    if (budgetId === activeBudgetId) {
+      onChangeActiveBudgetType?.(nextType);
+      return;
+    }
+    if (!onMutateBudgetData) return;
+    setHouseholdBusy(true);
+    setHouseholdError("");
+    try {
+      const updated = await onMutateBudgetData(budgetId, (prev) => ({
+        ...prev,
+        budgetType: nextType,
+      }));
+      setBudgetDataMap((prev) => ({ ...prev, [budgetId]: updated }));
+    } catch (error) {
+      setHouseholdError(
+        error instanceof Error
+          ? error.message
+          : tr(
+              "Kunne ikke endre budsjettype.",
+              "Could not change budget type.",
+            ),
+      );
+    } finally {
+      setHouseholdBusy(false);
+    }
+  };
+
+  const openInviteMail = async (budgetName: string) => {
+    const msg = buildBudgetInviteMessage({
+      budgetName,
+      inviterName: inviterDisplayName,
+      rawCode: inviteCode,
+      locale,
+    });
+    const url = buildMailtoUrl({
+      to: inviteRecipientEmail,
+      subject: msg.subject,
+      body: msg.body,
+    });
+    try {
+      await Linking.openURL(url);
+    } catch {
+      await Share.share({ title: msg.subject, message: msg.body });
+    }
+  };
+
+  const openInviteGmail = async (budgetName: string) => {
+    const msg = buildBudgetInviteMessage({
+      budgetName,
+      inviterName: inviterDisplayName,
+      rawCode: inviteCode,
+      locale,
+    });
+    try {
+      await Linking.openURL(
+        buildGmailAppUrl({
+          to: inviteRecipientEmail,
+          subject: msg.subject,
+          body: msg.body,
+        }),
+      );
+    } catch {
+      try {
+        await Linking.openURL(
+          buildGmailWebUrl({
+            to: inviteRecipientEmail,
+            subject: msg.subject,
+            body: msg.body,
+          }),
+        );
+      } catch {
+        await Share.share({ title: msg.subject, message: msg.body });
+      }
+    }
+  };
+
+  const shareInviteMessage = async (budgetName: string) => {
+    const msg = buildBudgetInviteMessage({
+      budgetName,
+      inviterName: inviterDisplayName,
+      rawCode: inviteCode,
+      locale,
+    });
+    await Share.share({ title: msg.subject, message: msg.body });
+  };
+
+  const copyInviteMessage = async (budgetName: string) => {
+    const msg = buildBudgetInviteMessage({
+      budgetName,
+      inviterName: inviterDisplayName,
+      rawCode: inviteCode,
+      locale,
+    });
+    const outcome = await copyTextWithFallback(msg.body, msg.subject);
+    if (outcome === "copied") {
+      setInviteCopied(true);
+      setTimeout(() => setInviteCopied(false), 2200);
     }
   };
 
@@ -628,7 +760,12 @@ export function MoreMenuModal({
     setPersonError("");
     setEditingPersonId(null);
     setPersonName("");
-    setPersonKind("person");
+    const existingData = getBudgetDataById(budgetId);
+    setPersonKind(
+      resolveBudgetType(existingData?.budgetType) === "business"
+        ? "department"
+        : "person",
+    );
     if (peopleBudgetId === budgetId) {
       setPeopleBudgetId(null);
       return;
@@ -645,6 +782,11 @@ export function MoreMenuModal({
         const loaded = await onLoadBudgetData(budgetId);
         setBudgetDataMap((prev) => ({ ...prev, [budgetId]: loaded }));
         setPersonColor(nextPersonColor(loaded.people));
+        setPersonKind(
+          resolveBudgetType(loaded.budgetType) === "business"
+            ? "department"
+            : "person",
+        );
       } catch (error) {
         setPersonError(
           error instanceof Error
@@ -962,13 +1104,14 @@ export function MoreMenuModal({
             setHouseholdError("");
             setSyncMessage("");
             try {
-              await onCreateFamily(name, "empty");
+              await onCreateFamily(name, "empty", newBudgetType);
               setHouseholdName("");
+              setNewBudgetType("personal");
               setShowCreateBudgetForm(false);
               setSyncMessage(
                 tr(
-                  `«${name}» er opprettet og aktivt. Du kan også invitere andre med kode.`,
-                  `“${name}” is created and active. You can also invite others with a code.`,
+                  `«${name}» er opprettet og aktivt. Du kan også invitere andre med kode eller e-post.`,
+                  `“${name}” is created and active. You can also invite others with a code or email.`,
                 ),
               );
             } catch (error) {
@@ -992,13 +1135,14 @@ export function MoreMenuModal({
             setHouseholdError("");
             setSyncMessage("");
             try {
-              await onCreateFamily(name, "current");
+              await onCreateFamily(name, "current", newBudgetType);
               setHouseholdName("");
+              setNewBudgetType("personal");
               setShowCreateBudgetForm(false);
               setSyncMessage(
                 tr(
-                  `«${name}» er opprettet med budsjettet ditt. Du kan også invitere andre med kode.`,
-                  `“${name}” is created with your budget. You can also invite others with a code.`,
+                  `«${name}» er opprettet med budsjettet ditt. Du kan også invitere andre med kode eller e-post.`,
+                  `“${name}” is created with your budget. You can also invite others with a code or email.`,
                 ),
               );
             } catch (error) {
@@ -2218,6 +2362,10 @@ export function MoreMenuModal({
                       <View style={{ marginTop: 10, gap: 10 }}>
                         {budgetItems.map((budgetItem) => {
                           const budgetData = getBudgetDataById(budgetItem.id);
+                          const budgetType = resolveBudgetType(
+                            budgetData?.budgetType,
+                          );
+                          const isBusiness = budgetType === "business";
                           const budgetPeople = budgetData?.people || [];
                           const showPeople = peopleBudgetId === budgetItem.id;
                           const loadingPeople =
@@ -2256,13 +2404,36 @@ export function MoreMenuModal({
                               >
                                 <View style={{ flex: 1 }}>
                                   <Text style={S.groupCardKicker}>
-                                    {budgetItem.isActive
-                                      ? tr("AKTIVT BUDSJETT", "ACTIVE BUDGET")
-                                      : tr("BUDSJETT", "BUDGET")}
+                                    {`${
+                                      budgetItem.isActive
+                                        ? tr("AKTIVT BUDSJETT", "ACTIVE BUDGET")
+                                        : tr("BUDSJETT", "BUDGET")
+                                    } · ${
+                                      isBusiness
+                                        ? tr("BEDRIFT", "BUSINESS")
+                                        : tr("PRIVAT", "PERSONAL")
+                                    }`}
                                   </Text>
-                                  <Text style={S.cardTitle}>
-                                    {budgetItem.name}
-                                  </Text>
+                                  <View
+                                    style={{
+                                      flexDirection: "row",
+                                      alignItems: "center",
+                                      gap: 6,
+                                    }}
+                                  >
+                                    <Ionicons
+                                      name={
+                                        isBusiness
+                                          ? "briefcase-outline"
+                                          : "layers-outline"
+                                      }
+                                      size={15}
+                                      color={C.green}
+                                    />
+                                    <Text style={S.cardTitle}>
+                                      {budgetItem.name}
+                                    </Text>
+                                  </View>
                                   <Text style={S.cardSub}>
                                     {budgetItem.role === "local"
                                       ? tr("Lagret lokalt", "Saved locally")
@@ -2484,32 +2655,76 @@ export function MoreMenuModal({
 
                                   {budgetItem.role === "owner" ||
                                   budgetItem.role === "local" ? (
-                                    <Pressable
-                                      onPress={() =>
-                                        budgetItem.isCloud
-                                          ? openRenamePrompt(
-                                              budgetItem.id,
-                                              budgetItem.name,
-                                            )
-                                          : openRenameLocalPrompt(
-                                              budgetItem.name,
-                                            )
-                                      }
-                                      accessibilityRole="button"
-                                      style={({ pressed }) => [
-                                        S.groupActionButton,
-                                        pressed && S.pressedSubtle,
-                                      ]}
-                                    >
-                                      <Ionicons
-                                        name="pencil-outline"
-                                        size={15}
-                                        color={C.green}
-                                      />
-                                      <Text style={S.groupActionText}>
-                                        {tr("Endre navn", "Rename")}
-                                      </Text>
-                                    </Pressable>
+                                    <>
+                                      <Pressable
+                                        onPress={() =>
+                                          void handleChangeBudgetType(
+                                            budgetItem.id,
+                                            isBusiness
+                                              ? "personal"
+                                              : "business",
+                                          )
+                                        }
+                                        disabled={householdBusy}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={
+                                          isBusiness
+                                            ? tr(
+                                                "Bytt budsjettype til Privat",
+                                                "Switch budget type to Personal",
+                                              )
+                                            : tr(
+                                                "Bytt budsjettype til Bedrift",
+                                                "Switch budget type to Business",
+                                              )
+                                        }
+                                        style={({ pressed }) => [
+                                          S.groupActionButton,
+                                          pressed && S.pressedSubtle,
+                                        ]}
+                                      >
+                                        <Ionicons
+                                          name={
+                                            isBusiness
+                                              ? "briefcase-outline"
+                                              : "person-outline"
+                                          }
+                                          size={15}
+                                          color={C.green}
+                                        />
+                                        <Text style={S.groupActionText}>
+                                          {isBusiness
+                                            ? tr("Bedrift", "Business")
+                                            : tr("Privat", "Personal")}
+                                        </Text>
+                                      </Pressable>
+                                      <Pressable
+                                        onPress={() =>
+                                          budgetItem.isCloud
+                                            ? openRenamePrompt(
+                                                budgetItem.id,
+                                                budgetItem.name,
+                                              )
+                                            : openRenameLocalPrompt(
+                                                budgetItem.name,
+                                              )
+                                        }
+                                        accessibilityRole="button"
+                                        style={({ pressed }) => [
+                                          S.groupActionButton,
+                                          pressed && S.pressedSubtle,
+                                        ]}
+                                      >
+                                        <Ionicons
+                                          name="pencil-outline"
+                                          size={15}
+                                          color={C.green}
+                                        />
+                                        <Text style={S.groupActionText}>
+                                          {tr("Endre navn", "Rename")}
+                                        </Text>
+                                      </Pressable>
+                                    </>
                                   ) : null}
 
                                   {budgetItem.isCloud &&
@@ -2977,35 +3192,123 @@ export function MoreMenuModal({
                                     </Text>
                                     <Text style={S.aboutText}>
                                       {tr(
-                                        "Engangskoden utløper etter 24 timer. Den som blir med får tilgang til dette budsjettet.",
-                                        "One-time code expires after 24 hours. Anyone who joins gets access to this budget.",
+                                        "Engangskoden utløper etter 24 timer. Send invitasjonen på e-post, Gmail eller del den direkte — nedlastingslenke til Overs følger med automatisk.",
+                                        "One-time code expires after 24 hours. Send the invitation via email, Gmail, or share directly — a download link for Overs is included automatically.",
                                       )}
                                     </Text>
-                                    <Pressable
-                                      onPress={() =>
-                                        void Share.share({
-                                          message: tr(
-                                            `Bli med i budsjettet «${budgetItem.name}» i Overs.\nInvitasjonskode: ${inviteCode.slice(0, 4)} ${inviteCode.slice(4)}\nLast ned Overs: https://apps.apple.com/no/app/id6829312788`,
-                                            `Join the budget “${budgetItem.name}” in Overs.\nInvite code: ${inviteCode.slice(0, 4)} ${inviteCode.slice(4)}\nDownload Overs: https://apps.apple.com/no/app/id6829312788`,
-                                          ),
-                                        })
-                                      }
-                                      accessibilityRole="button"
-                                      style={({ pressed }) => [
-                                        S.groupSyncButton,
-                                        { marginTop: 6 },
-                                        pressed && S.pressedSubtle,
+                                    <TextInput
+                                      value={inviteRecipientEmail}
+                                      onChangeText={setInviteRecipientEmail}
+                                      onFocus={onInputFocus}
+                                      placeholder={tr(
+                                        "Mottakers e-post (valgfritt)",
+                                        "Recipient email (optional)",
+                                      )}
+                                      keyboardType="email-address"
+                                      autoCapitalize="none"
+                                      autoCorrect={false}
+                                      style={[
+                                        S.input,
+                                        { marginTop: 8, marginBottom: 4 },
                                       ]}
+                                    />
+                                    <View
+                                      style={{
+                                        flexDirection: "row",
+                                        flexWrap: "wrap",
+                                        gap: 8,
+                                        marginTop: 6,
+                                      }}
                                     >
-                                      <Ionicons
-                                        name="share-outline"
-                                        size={15}
-                                        color={C.green}
-                                      />
-                                      <Text style={S.groupActionText}>
-                                        {tr("Del kode", "Share code")}
-                                      </Text>
-                                    </Pressable>
+                                      <Pressable
+                                        onPress={() =>
+                                          void openInviteMail(budgetItem.name)
+                                        }
+                                        accessibilityRole="button"
+                                        style={({ pressed }) => [
+                                          S.groupSyncButton,
+                                          pressed && S.pressedSubtle,
+                                        ]}
+                                      >
+                                        <Ionicons
+                                          name="mail-outline"
+                                          size={15}
+                                          color={C.green}
+                                        />
+                                        <Text style={S.groupActionText}>
+                                          {Platform.OS === "ios"
+                                            ? tr("Mail / E-post", "Mail / Email")
+                                            : tr("E-post", "Email")}
+                                        </Text>
+                                      </Pressable>
+                                      <Pressable
+                                        onPress={() =>
+                                          void openInviteGmail(budgetItem.name)
+                                        }
+                                        accessibilityRole="button"
+                                        style={({ pressed }) => [
+                                          S.groupSyncButton,
+                                          pressed && S.pressedSubtle,
+                                        ]}
+                                      >
+                                        <Ionicons
+                                          name="logo-google"
+                                          size={14}
+                                          color={C.green}
+                                        />
+                                        <Text style={S.groupActionText}>
+                                          Gmail
+                                        </Text>
+                                      </Pressable>
+                                      <Pressable
+                                        onPress={() =>
+                                          void shareInviteMessage(
+                                            budgetItem.name,
+                                          )
+                                        }
+                                        accessibilityRole="button"
+                                        style={({ pressed }) => [
+                                          S.groupSyncButton,
+                                          pressed && S.pressedSubtle,
+                                        ]}
+                                      >
+                                        <Ionicons
+                                          name="share-outline"
+                                          size={15}
+                                          color={C.green}
+                                        />
+                                        <Text style={S.groupActionText}>
+                                          {tr("Del", "Share")}
+                                        </Text>
+                                      </Pressable>
+                                      <Pressable
+                                        onPress={() =>
+                                          void copyInviteMessage(
+                                            budgetItem.name,
+                                          )
+                                        }
+                                        accessibilityRole="button"
+                                        style={({ pressed }) => [
+                                          S.groupSyncButton,
+                                          pressed && S.pressedSubtle,
+                                        ]}
+                                      >
+                                        <Ionicons
+                                          name={
+                                            inviteCopied
+                                              ? "checkmark-outline"
+                                              : "copy-outline"
+                                          }
+                                          size={15}
+                                          color={C.green}
+                                        />
+                                        <Text style={S.groupActionText}>
+                                          {inviteCopied
+                                            ? tr("Kopiert", "Copied")
+                                            : tr("Kopier", "Copy")}
+                                        </Text>
+                                      </Pressable>
+                                    </View>
                                   </View>
                                 ) : null}
 
@@ -3147,16 +3450,73 @@ export function MoreMenuModal({
                     <>
                       {households.length === 0 || showCreateBudgetForm ? (
                         <View style={{ marginTop: 10 }}>
+                          <View style={[S.chips, { marginBottom: 6 }]}>
+                            {(
+                              [
+                                {
+                                  type: "personal" as const,
+                                  icon: "person-outline" as const,
+                                  label: tr("Privat / familie", "Personal / family"),
+                                },
+                                {
+                                  type: "business" as const,
+                                  icon: "briefcase-outline" as const,
+                                  label: tr("Bedrift", "Business"),
+                                },
+                              ] as const
+                            ).map((opt) => {
+                              const active = newBudgetType === opt.type;
+                              return (
+                                <Pressable
+                                  key={opt.type}
+                                  onPress={() => setNewBudgetType(opt.type)}
+                                  accessibilityRole="button"
+                                  accessibilityState={{ selected: active }}
+                                  style={({ pressed }) => [
+                                    S.chip,
+                                    {
+                                      flexDirection: "row",
+                                      alignItems: "center",
+                                      gap: 5,
+                                    },
+                                    active && S.chipOn,
+                                    pressed && S.pressedSubtle,
+                                  ]}
+                                >
+                                  <Ionicons
+                                    name={opt.icon}
+                                    size={13}
+                                    color={active ? C.white : C.green}
+                                  />
+                                  <Text
+                                    style={[
+                                      S.chipText,
+                                      active && S.chipTextOn,
+                                    ]}
+                                  >
+                                    {opt.label}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
                           <TextInput
                             value={householdName}
                             onChangeText={setHouseholdName}
                             onFocus={onInputFocus}
                             returnKeyType="done"
                             onSubmitEditing={createNewHousehold}
-                            placeholder={tr(
-                              "Navn (f.eks. Familien, Hytta eller Bedrift AS)",
-                              "Name (e.g. Family, Cabin, or Business)",
-                            )}
+                            placeholder={
+                              newBudgetType === "business"
+                                ? tr(
+                                    "Navn (f.eks. Bedrift AS eller Prosjekt)",
+                                    "Name (e.g. Company Ltd or Project)",
+                                  )
+                                : tr(
+                                    "Navn (f.eks. Familien, Hytta eller Privat)",
+                                    "Name (e.g. Family, Cabin, or Personal)",
+                                  )
+                            }
                             style={[S.input, { marginTop: 2 }]}
                             autoCapitalize="words"
                           />
@@ -3166,6 +3526,7 @@ export function MoreMenuModal({
                                 onPress={() => {
                                   setShowCreateBudgetForm(false);
                                   setHouseholdName("");
+                                  setNewBudgetType("personal");
                                   setHouseholdError("");
                                 }}
                                 accessibilityRole="button"

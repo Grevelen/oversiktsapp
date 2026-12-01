@@ -173,4 +173,34 @@ describe("migrations", () => {
     assert.equal(empty.budgetName, undefined);
     assert.equal(empty.migratedToHouseholdId, undefined);
   });
+
+  it("preserves valid budgetType and uses it when normalizing customCategories", () => {
+    const omitted = migrateAppData({});
+    assert.equal(omitted.budgetType, undefined);
+    assert.equal("budgetType" in omitted, false);
+
+    const personal = migrateAppData({ budgetType: "personal" });
+    assert.equal(personal.budgetType, "personal");
+
+    const invalid = migrateAppData({ budgetType: "enterprise" });
+    assert.equal(invalid.budgetType, undefined);
+    assert.equal("budgetType" in invalid, false);
+
+    const business = migrateAppData({
+      budgetType: "business",
+      customCategories: {
+        income: ["Tjenestesalg", "Sponsorinntekt"],
+        expense: ["Arbeidsgiveravgift", "Egen kostnad"],
+        insurance: ["Yrkesskadeforsikring", "Maskinforsikring"],
+        subscription: ["Fiken", "Internt verktøy"],
+      },
+    });
+    assert.equal(business.budgetType, "business");
+    assert.deepEqual(business.customCategories, {
+      income: ["Sponsorinntekt"],
+      expense: ["Egen kostnad"],
+      insurance: ["Maskinforsikring"],
+      subscription: ["Internt verktøy"],
+    });
+  });
 });

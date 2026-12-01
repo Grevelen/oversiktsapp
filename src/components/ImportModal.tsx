@@ -14,13 +14,19 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { AppData, GoalCategory, Period } from "../domain/types";
+import type {
+  AppData,
+  BudgetType,
+  GoalCategory,
+  Period,
+} from "../domain/types";
 import {
-  EXPENSE_TYPES,
   GOAL_CATEGORIES,
-  INCOME_TYPES,
   INSURANCE_PROVIDERS,
-  SUBSCRIPTION_TYPES,
+  getCatalogExpenseTypes,
+  getCatalogIncomeTypes,
+  getCatalogSubscriptionTypes,
+  resolveBudgetType,
 } from "../domain/catalogs";
 import {
   countText,
@@ -62,39 +68,22 @@ const TARGET_ORDER: ImportTargetKind[] = [
 
 const PERIOD_OPTIONS: Period[] = ["month", "quarter", "year", "once"];
 
-const INCOME_GROUPS = INCOME_TYPES.map(([group]) => group);
-const EXPENSE_GROUPS = EXPENSE_TYPES.filter(
-  ([group]) => group !== "Forsikringer" && group !== "Abonnement",
-).map(([group]) => group);
-const SUBSCRIPTION_GROUPS = SUBSCRIPTION_TYPES.map(([group]) => group);
-
-function defaultCategoryForKind(kind: ImportTargetKind): string {
+function defaultCategoryForKind(
+  kind: ImportTargetKind,
+  budgetType: BudgetType,
+): string {
+  const isBusiness = budgetType === "business";
   switch (kind) {
     case "income":
-      return "Arbeid";
+      return isBusiness ? "Salg og fakturering" : "Arbeid";
     case "expense":
-      return "Annet";
+      return isBusiness ? "Lokaler og drift" : "Annet";
     case "insurance":
       return "";
     case "subscription":
-      return "Annet";
+      return isBusiness ? "Kontor og samhandling" : "Annet";
     case "goal":
       return "Sparemål";
-  }
-}
-
-function categoriesForKind(kind: ImportTargetKind): string[] {
-  switch (kind) {
-    case "income":
-      return INCOME_GROUPS;
-    case "expense":
-      return EXPENSE_GROUPS;
-    case "insurance":
-      return INSURANCE_PROVIDERS.filter((p) => p !== "Annet selskap");
-    case "subscription":
-      return SUBSCRIPTION_GROUPS;
-    case "goal":
-      return GOAL_CATEGORIES;
   }
 }
 
@@ -113,6 +102,38 @@ export function ImportModal({
 }) {
   const { locale, tr } = useI18n();
   const insets = useSafeAreaInsets();
+  const budgetType = resolveBudgetType(data.budgetType);
+
+  const incomeGroups = useMemo(
+    () => getCatalogIncomeTypes(budgetType).map(([group]) => group),
+    [budgetType],
+  );
+  const expenseGroups = useMemo(
+    () =>
+      getCatalogExpenseTypes(budgetType)
+        .filter(([group]) => group !== "Forsikringer" && group !== "Abonnement")
+        .map(([group]) => group),
+    [budgetType],
+  );
+  const subscriptionGroups = useMemo(
+    () => getCatalogSubscriptionTypes(budgetType).map(([group]) => group),
+    [budgetType],
+  );
+
+  const categoriesForKind = (kind: ImportTargetKind): string[] => {
+    switch (kind) {
+      case "income":
+        return incomeGroups;
+      case "expense":
+        return expenseGroups;
+      case "insurance":
+        return INSURANCE_PROVIDERS.filter((p) => p !== "Annet selskap");
+      case "subscription":
+        return subscriptionGroups;
+      case "goal":
+        return GOAL_CATEGORIES;
+    }
+  };
 
   const [step, setStep] = useState<Step>("source");
   const [busy, setBusy] = useState(false);
@@ -136,7 +157,10 @@ export function ImportModal({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editAmountText, setEditAmountText] = useState("");
 
-  const aiPrompt = useMemo(() => getOversAiImportPrompt(locale), [locale]);
+  const aiPrompt = useMemo(
+    () => getOversAiImportPrompt(locale, budgetType),
+    [locale, budgetType],
+  );
 
   useEffect(() => {
     if (!visible) return;
@@ -780,10 +804,17 @@ export function ImportModal({
                         onChangeText={setPasteText}
                         multiline
                         textAlignVertical="top"
-                        placeholder={tr(
-                          "Type;Navn;Kategori;Beløp;Periode\nInntekt;Lønn;Arbeid;42000;Måned\nUtgift;Husleie;Bolig;13500;Måned",
-                          "Type;Name;Category;Amount;Period\nIncome;Salary;Work;42000;Month\nExpense;Rent;Housing;13500;Month",
-                        )}
+                        placeholder={
+                          budgetType === "business"
+                            ? tr(
+                                "Type;Navn;Kategori;Beløp;Periode\nInntekt;Tjenestesalg;Salg og fakturering;145000;Måned\nUtgift;Kontorleie;Lokaler og drift;18500;Måned",
+                                "Type;Name;Category;Amount;Period\nIncome;Service revenue;Sales & invoicing;145000;Month\nExpense;Office rent;Premises & operations;18500;Month",
+                              )
+                            : tr(
+                                "Type;Navn;Kategori;Beløp;Periode\nInntekt;Lønn;Arbeid;42000;Måned\nUtgift;Husleie;Bolig;13500;Måned",
+                                "Type;Name;Category;Amount;Period\nIncome;Salary;Work;42000;Month\nExpense;Rent;Housing;13500;Month",
+                              )
+                        }
                         placeholderTextColor={C.muted}
                         style={styles.pasteInput}
                       />
@@ -1163,7 +1194,10 @@ export function ImportModal({
                                         onPress={() =>
                                           updateDraft(item.id, {
                                             targetKind: k,
-                                            category: defaultCategoryForKind(k),
+                                            category: defaultCategoryForKind(
+                                              k,
+                                              budgetType,
+                                            ),
                                             confidence: "high",
                                           })
                                         }

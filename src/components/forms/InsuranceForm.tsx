@@ -10,11 +10,16 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type {
+  BudgetType,
   CustomCategories,
   InsuredValueUnit,
   Period,
 } from "../../domain/types";
-import { INSURANCE_PROVIDERS, insIcon } from "../../domain/catalogs";
+import {
+  INSURANCE_PROVIDERS,
+  insIcon,
+  resolveBudgetType,
+} from "../../domain/catalogs";
 import {
   getInsuranceTypes,
   isPlaceholderCategory,
@@ -47,6 +52,7 @@ export function InsuranceForm({
   setShowStartDate,
   showExpiryDate,
   setShowExpiryDate,
+  budgetType = "personal",
   customCategories,
   onSaveCustomCategory,
   onInputFocus,
@@ -66,6 +72,7 @@ export function InsuranceForm({
   setShowStartDate: (v: boolean) => void;
   showExpiryDate: boolean;
   setShowExpiryDate: (v: boolean) => void;
+  budgetType?: BudgetType;
   customCategories?: CustomCategories;
   onSaveCustomCategory?: (label: string) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
@@ -77,8 +84,12 @@ export function InsuranceForm({
   const amountInputRef = useRef<TextInputInstance>(null);
   const [showAllTypes, setShowAllTypes] = useState(false);
   const [providerOpen, setProviderOpen] = useState(false);
+  const resolvedBudgetType = resolveBudgetType(budgetType);
 
-  const insuranceTypes = getInsuranceTypes(customCategories);
+  const insuranceTypes = getInsuranceTypes(
+    customCategories,
+    resolvedBudgetType,
+  );
   const customCount = customCategories?.insurance?.length || 0;
   const visibleLimit = TOP_INSURANCE_COUNT + customCount;
   const placeholderType = insuranceTypes.find((t) => isPlaceholderCategory(t));
@@ -107,6 +118,7 @@ export function InsuranceForm({
     "insurance",
     fields.name || "",
     customCategories,
+    { budgetType: resolvedBudgetType },
   );
   const exactMatch =
     inputState.status === "matched" ? inputState.match : undefined;
@@ -276,6 +288,7 @@ export function InsuranceForm({
             "insurance",
             v,
             customCategories,
+            { budgetType: resolvedBudgetType },
           );
           setCustomInsuranceSelected(nextState.status === "custom");
           setField("name", v);
@@ -285,10 +298,17 @@ export function InsuranceForm({
         onSubmitEditing={() => {
           if (!fields.monthly) amountInputRef.current?.focus();
         }}
-        placeholder={tr(
-          "Velg over eller skriv inn her",
-          "Choose above or type here",
-        )}
+        placeholder={
+          resolvedBudgetType === "business"
+            ? tr(
+                "F.eks. Yrkesskadeforsikring eller Ansvarsforsikring",
+                "E.g. Liability or Workers' comp insurance",
+              )
+            : tr(
+                "Velg over eller skriv inn her",
+                "Choose above or type here",
+              )
+        }
         style={S.input}
       />
 

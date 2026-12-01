@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type {
+  BudgetType,
   CustomCategories,
   CustomCategoryKind,
   Period,
@@ -17,6 +18,7 @@ import type {
 import {
   INSURANCE_PROVIDERS,
   expenseGroupIcon,
+  resolveBudgetType,
   subscriptionGroupIcon,
 } from "../../domain/catalogs";
 import {
@@ -52,6 +54,7 @@ export function ExpenseForm({
   showDate,
   setShowDate,
   autoFocusAmount,
+  budgetType = "personal",
   customCategories,
   onSaveCustomCategory,
   onInputFocus,
@@ -71,6 +74,7 @@ export function ExpenseForm({
   showDate: boolean;
   setShowDate: (v: boolean) => void;
   autoFocusAmount?: boolean;
+  budgetType?: BudgetType;
   customCategories?: CustomCategories;
   onSaveCustomCategory?: (kind: CustomCategoryKind, label: string) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
@@ -80,12 +84,16 @@ export function ExpenseForm({
   const autoOpenedRef = useRef(false);
   const nameInputRef = useRef<TextInputInstance>(null);
   const amountInputRef = useRef<TextInputInstance>(null);
-  const expenseGroups = getExpenseGroups(customCategories);
-  const subscriptionGroups = getSubscriptionGroups(customCategories);
+  const resolvedBudgetType = resolveBudgetType(budgetType);
+  const expenseGroups = getExpenseGroups(customCategories, resolvedBudgetType);
+  const subscriptionGroups = getSubscriptionGroups(
+    customCategories,
+    resolvedBudgetType,
+  );
   const suggestionGroups =
     expenseGroup === "Abonnement"
       ? subscriptionGroups
-      : getExpenseSuggestionGroups(customCategories);
+      : getExpenseSuggestionGroups(customCategories, resolvedBudgetType);
   const suggestions = getTextSuggestions(
     fields.name || "",
     suggestionGroups,
@@ -108,6 +116,7 @@ export function ExpenseForm({
     {
       preferredGroup: expenseGroup,
       preferredSubGroup: subscriptionGroup,
+      budgetType: resolvedBudgetType,
     },
   );
   const exactMatch =
@@ -127,6 +136,7 @@ export function ExpenseForm({
     const nextState = matchCategoryInput("expense", v, customCategories, {
       preferredGroup: expenseGroup,
       preferredSubGroup: subscriptionGroup,
+      budgetType: resolvedBudgetType,
     });
     if (nextState.status === "matched" && nextState.match.group) {
       const targetGroup = nextState.match.group;
@@ -503,10 +513,17 @@ export function ExpenseForm({
         onFocus={onInputFocus}
         returnKeyType="next"
         onSubmitEditing={() => amountInputRef.current?.focus()}
-        placeholder={tr(
-          "Velg over eller skriv inn her",
-          "Choose above or type here",
-        )}
+        placeholder={
+          resolvedBudgetType === "business"
+            ? tr(
+                "F.eks. Kontorleie, Fiken eller Annonsering",
+                "E.g. Office rent, Software, or Advertising",
+              )
+            : tr(
+                "Velg over eller skriv inn her",
+                "Choose above or type here",
+              )
+        }
         style={S.input}
       />
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
+  Linking,
   Platform,
   Pressable,
   RefreshControl,
@@ -19,6 +20,7 @@ import type {
   AppLocale,
   BudgetItem,
   BudgetRow,
+  BudgetType,
   CurrencyCode,
   CustomCategoryKind,
   FormKind,
@@ -51,6 +53,7 @@ import {
   sanitizePersonFilter,
 } from "../src/domain/statisticsEngine";
 import { addCustomCategory } from "../src/domain/categoryMatcher";
+import { extractJoinCodeFromUrl } from "../src/domain/inviteMessage";
 import { applyImportedItems } from "../src/domain/import/importApplier";
 import type { ImportDraftItem } from "../src/domain/import/importTypes";
 import {
@@ -128,6 +131,9 @@ export default function App() {
   const [joinCodeIntent, setJoinCodeIntent] = useState<
     "join-now" | "after-login" | null
   >(null);
+  const [prefilledJoinCode, setPrefilledJoinCode] = useState<string | null>(
+    null,
+  );
   const [statsOpen, setStatsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -179,7 +185,10 @@ export default function App() {
     return first || tr("Meg", "Me");
   }, [session, tr]);
 
-  const clearJoinCodeIntent = useCallback(() => setJoinCodeIntent(null), []);
+  const clearJoinCodeIntent = useCallback(() => {
+    setJoinCodeIntent(null);
+    setPrefilledJoinCode(null);
+  }, []);
 
   const openJoinWithCodeFromOnboarding = useCallback(() => {
     if (session) {
@@ -190,6 +199,32 @@ export default function App() {
       setJoinCodeIntent("after-login");
     }
     setAboutOpen(true);
+  }, [session]);
+
+  // Listen for overs://join?code=XXXXXXXX deep links from invite messages.
+  useEffect(() => {
+    const handleIncomingUrl = (url: string | null | undefined) => {
+      const code = extractJoinCodeFromUrl(url);
+      if (!code) return;
+      setPrefilledJoinCode(code);
+      setMenuOpenPeople(false);
+      if (session) {
+        setMenuInitialSection("family");
+        setJoinCodeIntent("join-now");
+      } else {
+        setMenuInitialSection("account");
+        setJoinCodeIntent("after-login");
+      }
+      setAboutOpen(true);
+    };
+
+    Linking.getInitialURL()
+      .then((url) => handleIncomingUrl(url))
+      .catch(() => {});
+    const sub = Linking.addEventListener("url", ({ url }) =>
+      handleIncomingUrl(url),
+    );
+    return () => sub.remove();
   }, [session]);
 
   const validPersonIds = useMemo(
@@ -1327,7 +1362,12 @@ export default function App() {
     (kind: CustomCategoryKind, label: string) => {
       setData((d) => ({
         ...d,
-        customCategories: addCustomCategory(d.customCategories, kind, label),
+        customCategories: addCustomCategory(
+          d.customCategories,
+          kind,
+          label,
+          d.budgetType,
+        ),
       }));
     },
     [setData],
@@ -1349,6 +1389,10 @@ export default function App() {
     setData((d) => ({ ...d, budgetName: trimmed }));
   };
 
+  const changeActiveBudgetType = (nextType: BudgetType) => {
+    setData((d) => ({ ...d, budgetType: nextType }));
+  };
+
   const togglePeriod = () => setAnnualView((v) => !v);
 
   return (
@@ -1367,6 +1411,7 @@ export default function App() {
             onReorderPeople={reorderPeopleList}
             activeWorkspace={workspace}
             localBudgetName={data.budgetName}
+            budgetType={data.budgetType}
             households={households}
             switchingWorkspace={switchingWorkspace}
             onSelectWorkspace={switchWorkspace}
@@ -1552,11 +1597,13 @@ export default function App() {
               setMenuInitialSection("menu");
               setMenuOpenPeople(false);
               setJoinCodeIntent(null);
+              setPrefilledJoinCode(null);
             }}
             initialSection={menuInitialSection}
             initialOpenPeople={menuOpenPeople}
             selfName={selfName}
             joinCodeIntent={joinCodeIntent}
+            prefilledJoinCode={prefilledJoinCode}
             onClearJoinCodeIntent={clearJoinCodeIntent}
             onOpenStatistics={() => setStatsOpen(true)}
             onOpenImport={() => setImportOpen(true)}
@@ -1579,6 +1626,7 @@ export default function App() {
               )
             }
             onRenameLocalBudget={renameLocalBudget}
+            onChangeActiveBudgetType={changeActiveBudgetType}
             onCreateFamily={createAndActivateHousehold}
             onJoinFamily={joinAndActivateHousehold}
             onRenameFamily={renameFamily}
@@ -1602,7 +1650,7 @@ export default function App() {
             budgetName={
               workspace.kind === "household"
                 ? workspace.name
-                : data.budgetName?.trim() || tr("Mitt budsjett", "My budget")
+                : data.budgetName?.trim() || tr("Privat", "Personal")
             }
             onConfirmImport={handleConfirmImport}
           />
@@ -1642,6 +1690,7 @@ export default function App() {
             activePersonFilter={activePersonFilter}
             activeWorkspace={workspace}
             availableWorkspaces={availableWorkspaces}
+            budgetType={data.budgetType}
             onboardingComplete={data.onboardingComplete}
             selfName={selfName}
             people={data.people}

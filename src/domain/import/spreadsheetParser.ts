@@ -1,12 +1,17 @@
 import * as XLSX from "xlsx";
-import type { AppData, GoalCategory, Period } from "../types";
+import type { AppData, BudgetType, GoalCategory, Period } from "../types";
 import {
+  BUSINESS_EXPENSE_TYPES,
+  BUSINESS_INCOME_TYPES,
+  BUSINESS_INSURANCE_TYPES,
+  BUSINESS_SUBSCRIPTION_TYPES,
   EXPENSE_TYPES,
   GOAL_CATEGORIES,
   INCOME_TYPES,
   INSURANCE_PROVIDERS,
   INSURANCE_TYPES,
   SUBSCRIPTION_TYPES,
+  resolveBudgetType,
 } from "../catalogs";
 import { matchCategoryInput } from "../categoryMatcher";
 import {
@@ -306,7 +311,10 @@ function parseExplicitTargetKind(rawText: string): ImportTargetKind | null {
   return null;
 }
 
-function detectSectionHeader(row: RawRow): SectionState | null {
+function detectSectionHeader(
+  row: RawRow,
+  budgetType: BudgetType = "personal",
+): SectionState | null {
   const nonEmpty = row.map(cellToString).filter(Boolean);
   if (nonEmpty.length === 0 || nonEmpty.length > 2) return null;
 
@@ -353,8 +361,8 @@ function detectSectionHeader(row: RawRow): SectionState | null {
     return { kind: "expense", expenseGroupHint: null };
   }
 
-  // Expense sub-group section headers (e.g. "Bolig", "Mat og husholdning", "Transport", "Barn", "Gjeld")
-  const expenseGroup = matchExpenseGroupLabel(label);
+  // Expense sub-group section headers (e.g. "Bolig", "Mat og husholdning", "Lønn og personal", etc.)
+  const expenseGroup = matchExpenseGroupLabel(label, budgetType);
   if (expenseGroup && expenseGroup !== "Annet") {
     return { kind: "expense", expenseGroupHint: expenseGroup };
   }
@@ -362,10 +370,51 @@ function detectSectionHeader(row: RawRow): SectionState | null {
   return null;
 }
 
-function matchExpenseGroupLabel(raw: string): string | null {
+function matchExpenseGroupLabel(
+  raw: string,
+  budgetType: BudgetType = "personal",
+): string | null {
   const norm = normalizeSearchText(raw);
   if (!norm) return null;
-  const map: [RegExp, string][] = [
+
+  const businessMap: [RegExp, string][] = [
+    [
+      /^(lonn og personal|personal|ansatte|payroll|payroll & staff|payroll and staff|staff|salaries)$/,
+      "Lønn og personal",
+    ],
+    [
+      /^(lokaler|lokaler og drift|kontor|drift|premises|premises & operations|premises and operations|office|facilities)$/,
+      "Lokaler og drift",
+    ],
+    [
+      /^(varekostnad|varekostnad og innkjop|innkjop|varekjop|cost of goods|cost of goods & purchasing|cost of goods and purchasing|cogs|purchasing)$/,
+      "Varekostnad og innkjøp",
+    ],
+    [
+      /^(it|it og programvare|programvare og lisenser|it & software|it and software)$/,
+      "IT og programvare",
+    ],
+    [
+      /^(markedsforing|markedsforing og salg|annonsering|marketing|marketing & sales|marketing and sales|advertising)$/,
+      "Markedsføring og salg",
+    ],
+    [
+      /^(regnskap og radgivning|radgivning|accounting & advisory|accounting and advisory|advisory|legal)$/,
+      "Regnskap og rådgivning",
+    ],
+    [
+      /^(transport og reise|tjenestereise|tjenestereiser|transport & travel|transport and travel|business travel)$/,
+      "Transport og reise",
+    ],
+    [
+      /^(skatt og avgifter|skatt|mva|avgifter|taxes|taxes & duties|taxes and duties|tax|vat)$/,
+      "Skatt og avgifter",
+    ],
+    [/^(gjeld|lan|kreditt|debt|loans?)$/, "Gjeld"],
+    [/^(annet|diverse|ovrig|other|misc)$/, "Annet"],
+  ];
+
+  const personalMap: [RegExp, string][] = [
     [/^(bolig|bo|hus|hus og hjem|housing|home)$/, "Bolig"],
     [
       /^(mat|mat og husholdning|mat og dagligvarer|dagligvarer|husholdning|food|food & household|food and household|groceries)$/,
@@ -384,20 +433,58 @@ function matchExpenseGroupLabel(raw: string): string | null {
     [/^(gjeld|lan|kreditt|debt|loans?)$/, "Gjeld"],
     [/^(annet|diverse|ovrig|other|misc)$/, "Annet"],
   ];
-  for (const [re, group] of map) {
-    if (re.test(norm)) return group;
+
+  if (budgetType === "business" && /^(transport|bil|car)$/.test(norm)) {
+    return "Transport og reise";
   }
-  for (const [group] of EXPENSE_TYPES) {
-    if (group === "Forsikringer" || group === "Abonnement") continue;
-    if (normalizeSearchText(group) === norm) return group;
+
+  const orderedMaps =
+    budgetType === "business"
+      ? [businessMap, personalMap]
+      : [personalMap, businessMap];
+  for (const map of orderedMaps) {
+    for (const [re, group] of map) {
+      if (re.test(norm)) return group;
+    }
+  }
+
+  const orderedCatalogs =
+    budgetType === "business"
+      ? [BUSINESS_EXPENSE_TYPES, EXPENSE_TYPES]
+      : [EXPENSE_TYPES, BUSINESS_EXPENSE_TYPES];
+  for (const catalog of orderedCatalogs) {
+    for (const [group] of catalog) {
+      if (group === "Forsikringer" || group === "Abonnement") continue;
+      if (normalizeSearchText(group) === norm) return group;
+    }
   }
   return null;
 }
 
-function matchIncomeGroupLabel(raw: string): string | null {
+function matchIncomeGroupLabel(
+  raw: string,
+  budgetType: BudgetType = "personal",
+): string | null {
   const norm = normalizeSearchText(raw);
   if (!norm) return null;
-  const map: [RegExp, string][] = [
+
+  const businessMap: [RegExp, string][] = [
+    [
+      /^(salg|salg og fakturering|fakturering|sales|sales & invoicing|sales and invoicing|invoicing)$/,
+      "Salg og fakturering",
+    ],
+    [
+      /^(tilskudd|tilskudd og stotte|stotte|grants|grants & subsidies|grants and subsidies|subsidies)$/,
+      "Tilskudd og støtte",
+    ],
+    [
+      /^(finans|finans og kapital|finance|finance & capital|finance and capital)$/,
+      "Finans og kapital",
+    ],
+    [/^(annet|other)$/, "Annet"],
+  ];
+
+  const personalMap: [RegExp, string][] = [
     [/^(arbeid|lonn|jobb|work|salary|employment)$/, "Arbeid"],
     [/^(bedrift|bedrift og naering|naering|business|self[\s-]?employed)$/, "Bedrift og næring"],
     [/^(trygd|trygd og pensjon|pensjon|nav|benefits|benefits & pension|pension)$/, "Trygd og pensjon"],
@@ -405,19 +492,58 @@ function matchIncomeGroupLabel(raw: string): string | null {
     [/^(kapital|kapital og eiendom|eiendom|utleie|capital|capital & property|property)$/, "Kapital og eiendom"],
     [/^(annet|other)$/, "Annet"],
   ];
-  for (const [re, group] of map) {
-    if (re.test(norm)) return group;
+
+  const orderedMaps =
+    budgetType === "business"
+      ? [businessMap, personalMap]
+      : [personalMap, businessMap];
+  for (const map of orderedMaps) {
+    for (const [re, group] of map) {
+      if (re.test(norm)) return group;
+    }
   }
-  for (const [group] of INCOME_TYPES) {
-    if (normalizeSearchText(group) === norm) return group;
+
+  const orderedCatalogs =
+    budgetType === "business"
+      ? [BUSINESS_INCOME_TYPES, INCOME_TYPES]
+      : [INCOME_TYPES, BUSINESS_INCOME_TYPES];
+  for (const catalog of orderedCatalogs) {
+    for (const [group] of catalog) {
+      if (normalizeSearchText(group) === norm) return group;
+    }
   }
   return null;
 }
 
-function matchSubscriptionGroupLabel(raw: string): string | null {
+function matchSubscriptionGroupLabel(
+  raw: string,
+  budgetType: BudgetType = "personal",
+): string | null {
   const norm = normalizeSearchText(raw);
   if (!norm) return null;
-  const map: [RegExp, string][] = [
+
+  const businessMap: [RegExp, string][] = [
+    [
+      /^(regnskap og okonomi|accounting & finance|accounting and finance)$/,
+      "Regnskap og økonomi",
+    ],
+    [
+      /^(kontor og samhandling|samhandling|office & collaboration|office and collaboration|collaboration)$/,
+      "Kontor og samhandling",
+    ],
+    [/^(sky og it|cloud & it|cloud and it)$/, "Sky og IT"],
+    [
+      /^(salg og markedsforing|sales & marketing|sales and marketing)$/,
+      "Salg og markedsføring",
+    ],
+    [
+      /^(mobil og internett|mobile & internet|mobile and internet)$/,
+      "Mobil og internett",
+    ],
+    [/^(annet|other)$/, "Annet"],
+  ];
+
+  const personalMap: [RegExp, string][] = [
     [/^(tv|tv og stromming|stromming|streaming|tv & streaming|video)$/, "TV og strømming"],
     [/^(lyd|lyd og musikk|musikk|audio|music|audio & music)$/, "Lyd og musikk"],
     [/^(mobil|telefon|mobile|phone)$/, "Mobil"],
@@ -430,11 +556,25 @@ function matchSubscriptionGroupLabel(raw: string): string | null {
     [/^(hverdag|hverdag og bil|everyday|everyday & car)$/, "Hverdag og bil"],
     [/^(annet|other)$/, "Annet"],
   ];
-  for (const [re, group] of map) {
-    if (re.test(norm)) return group;
+
+  const orderedMaps =
+    budgetType === "business"
+      ? [businessMap, personalMap]
+      : [personalMap, businessMap];
+  for (const map of orderedMaps) {
+    for (const [re, group] of map) {
+      if (re.test(norm)) return group;
+    }
   }
-  for (const [group] of SUBSCRIPTION_TYPES) {
-    if (normalizeSearchText(group) === norm) return group;
+
+  const orderedCatalogs =
+    budgetType === "business"
+      ? [BUSINESS_SUBSCRIPTION_TYPES, SUBSCRIPTION_TYPES]
+      : [SUBSCRIPTION_TYPES, BUSINESS_SUBSCRIPTION_TYPES];
+  for (const catalog of orderedCatalogs) {
+    for (const [group] of catalog) {
+      if (normalizeSearchText(group) === norm) return group;
+    }
   }
   return null;
 }
@@ -484,6 +624,7 @@ function classifyItem(params: {
   signedAmount: number;
   hasInOutCols: boolean;
   customCategories?: AppData["customCategories"];
+  budgetType?: BudgetType;
 }): {
   targetKind: ImportTargetKind;
   category: string;
@@ -499,6 +640,9 @@ function classifyItem(params: {
     hasInOutCols,
     customCategories,
   } = params;
+
+  const budgetType = resolveBudgetType(params.budgetType);
+  const isBusiness = budgetType === "business";
 
   const combinedNorm = normalizeSearchText(`${name} ${explicitCategory || ""}`);
   const nameNorm = normalizeSearchText(name);
@@ -516,16 +660,19 @@ function classifyItem(params: {
       targetKind = parseExplicitTargetKind(catText);
     } else if (matchGoalCategoryLabel(catText)) {
       targetKind = "goal";
-    } else if (matchSubscriptionGroupLabel(catText) && matchSubscriptionGroupLabel(catText) !== "Annet") {
+    } else if (
+      matchSubscriptionGroupLabel(catText, budgetType) &&
+      matchSubscriptionGroupLabel(catText, budgetType) !== "Annet"
+    ) {
       targetKind = "subscription";
     } else if (
-      matchIncomeGroupLabel(catText) &&
-      matchIncomeGroupLabel(catText) !== "Annet"
+      matchIncomeGroupLabel(catText, budgetType) &&
+      matchIncomeGroupLabel(catText, budgetType) !== "Annet"
     ) {
       targetKind = "income";
     } else if (
-      matchExpenseGroupLabel(catText) &&
-      matchExpenseGroupLabel(catText) !== "Annet"
+      matchExpenseGroupLabel(catText, budgetType) &&
+      matchExpenseGroupLabel(catText, budgetType) !== "Annet"
     ) {
       targetKind = "expense";
     }
@@ -536,10 +683,18 @@ function classifyItem(params: {
   }
 
   // Catalog matching on item name
-  const subMatch = matchCategoryInput("subscription", name, customCategories);
-  const insMatch = matchCategoryInput("insurance", name, customCategories);
-  const incMatch = matchCategoryInput("income", name, customCategories);
-  const expMatch = matchCategoryInput("expense", name, customCategories);
+  const subMatch = matchCategoryInput("subscription", name, customCategories, {
+    budgetType,
+  });
+  const insMatch = matchCategoryInput("insurance", name, customCategories, {
+    budgetType,
+  });
+  const incMatch = matchCategoryInput("income", name, customCategories, {
+    budgetType,
+  });
+  const expMatch = matchCategoryInput("expense", name, customCategories, {
+    budgetType,
+  });
 
   if (!targetKind) {
     if (hasInOutCols && signedAmount > 0) {
@@ -551,25 +706,33 @@ function classifyItem(params: {
     } else if (incMatch.status === "matched") {
       targetKind = "income";
     } else if (
-      /\b(forsikring|innbo|kasko|ulykke|uføre|ufore|insurance|policy)\b/.test(
+      /\b(forsikring|innbo|kasko|ulykke|uføre|ufore|yrkesskade|ansvarsforsikring|cyberforsikring|insurance|policy)\b/.test(
         combinedNorm,
       )
     ) {
       targetKind = "insurance";
     } else if (
-      /\b(sparing|sparemal|buffer|bufferkonto|sparekonto|bsu|indeksfond|aksjefond|fondssparing|aksjesparing|pensjonssparing|ips|kron|nordnet|savings?|emergency fund)\b/.test(
+      /\b(sparing|sparemal|buffer|bufferkonto|driftsbuffer|likviditetsreserve|sparekonto|skattetrekkskonto|mva-konto|feriepengekonto|bsu|indeksfond|aksjefond|fondssparing|aksjesparing|pensjonssparing|ips|kron|nordnet|savings?|emergency fund)\b/.test(
         combinedNorm,
       )
     ) {
       targetKind = "goal";
     } else if (
+      isBusiness &&
+      /\b(varesalg|tjenestesalg|prosjektinntekt|abonnementsinntekt|konsulentinntekt|salgsinntekt|tilskudd|mva-refusjon|utbytte|leieinntekt|renteinntekt|revenue|dividend)\b/.test(
+        combinedNorm,
+      )
+    ) {
+      targetKind = "income";
+    } else if (
+      !isBusiness &&
       /\b(lonn|fastlonn|feriepenger|barnetrygd|stipend|dagpenger|sykepenger|foreldrepenger|kontantstotte|utbytte|leieinntekt|renteinntekt|honorar|salary|payroll|dividend)\b/.test(
         combinedNorm,
       )
     ) {
       targetKind = "income";
     } else if (
-      /\b(spotify|netflix|tv\s*2\s*play|disney|viaplay|hbo|prime\s*video|apple\s*tv|youtube|storytel|fabel|bookbeat|podme|audible|telenor|telia|ice|talkmore|onecall|chilimobil|altibox|nextgentel|globalconnect|vg\+|aftenposten|icloud|google\s*one|microsoft\s*365|chatgpt|claude|adobe|dropbox|1password|vpn|sats|evo|fresh\s*fitness|feel24|treningssenter|obos|fagforening|dnt|naf|playstation|xbox|nintendo|discord|boligalarm|verisure|sector\s*alarm|matkasse|hellofresh|abonnement|subscription)\b/.test(
+      /\b(spotify|netflix|tv\s*2\s*play|disney|viaplay|hbo|prime\s*video|apple\s*tv|youtube|storytel|fabel|bookbeat|podme|audible|telenor|telia|ice|talkmore|onecall|chilimobil|altibox|nextgentel|globalconnect|vg\+|aftenposten|icloud|google\s*one|microsoft\s*365|google\s*workspace|chatgpt|claude|adobe|dropbox|1password|vpn|sats|evo|fresh\s*fitness|feel24|treningssenter|obos|fagforening|dnt|naf|playstation|xbox|nintendo|discord|boligalarm|verisure|sector\s*alarm|matkasse|hellofresh|fiken|tripletex|poweroffice|visma|24sevenoffice|stripe|vipps\s*bedrift|slack|notion|zoom|miro|aws|google\s*cloud|azure|cloudflare|supabase|vercel|github|hubspot|pipedrive|mailchimp|meta\s*ads|google\s*ads|linkedin|canva|figma|bedriftsmobil|bedriftsinternett|sentralbord|abonnement|subscription)\b/.test(
         combinedNorm,
       )
     ) {
@@ -601,7 +764,7 @@ function classifyItem(params: {
 
   // 2. Determine canonical category & confidence for the chosen targetKind
   if (targetKind === "income") {
-    const explicitGroup = matchIncomeGroupLabel(catText);
+    const explicitGroup = matchIncomeGroupLabel(catText, budgetType);
     if (explicitGroup) {
       return {
         targetKind,
@@ -616,6 +779,34 @@ function classifyItem(params: {
         category: incMatch.match.group,
         origin: incMatch.match.label,
         confidence: "high",
+      };
+    }
+    if (isBusiness) {
+      if (
+        /\b(salg|faktura|varesalg|tjenestesalg|prosjekt|konsulent|abonnement|sales|invoic|revenue|consulting)\b/.test(
+          combinedNorm,
+        )
+      ) {
+        return { targetKind, category: "Salg og fakturering", confidence: "high" };
+      }
+      if (
+        /\b(tilskudd|stotte|refusjon|mva|grant|subsid|refund)\b/.test(
+          combinedNorm,
+        )
+      ) {
+        return { targetKind, category: "Tilskudd og støtte", confidence: "high" };
+      }
+      if (
+        /\b(rente|utbytte|leieinntekt|utleie|finans|kapital|interest|dividend|rental)\b/.test(
+          combinedNorm,
+        )
+      ) {
+        return { targetKind, category: "Finans og kapital", confidence: "high" };
+      }
+      return {
+        targetKind,
+        category: "Annet",
+        confidence: kindFromExplicit || section.kind === "income" ? "medium" : "low",
       };
     }
     if (/\b(lonn|overtid|feriepenger|bonus|honorar|salary|payroll|wage)\b/.test(combinedNorm)) {
@@ -641,11 +832,12 @@ function classifyItem(params: {
   }
 
   if (targetKind === "insurance") {
+    const allInsuranceTypes = [...INSURANCE_TYPES, ...BUSINESS_INSURANCE_TYPES];
     const provider =
       detectInsuranceProvider(catText) ||
       detectInsuranceProvider(name) ||
       (catText &&
-      !INSURANCE_TYPES.some(
+      !allInsuranceTypes.some(
         (t) => normalizeSearchText(t) === normalizeSearchText(catText),
       ) &&
       normalizeSearchText(catText) !== "forsikring" &&
@@ -667,7 +859,7 @@ function classifyItem(params: {
   }
 
   if (targetKind === "subscription") {
-    const explicitGroup = matchSubscriptionGroupLabel(catText);
+    const explicitGroup = matchSubscriptionGroupLabel(catText, budgetType);
     if (explicitGroup) {
       return {
         targetKind,
@@ -682,6 +874,28 @@ function classifyItem(params: {
         category: subMatch.match.group,
         origin: subMatch.match.label,
         confidence: "high",
+      };
+    }
+    if (isBusiness) {
+      if (/\b(fiken|tripletex|poweroffice|visma|24sevenoffice|stripe|vipps|regnskap|accounting)\b/.test(combinedNorm)) {
+        return { targetKind, category: "Regnskap og økonomi", confidence: "high" };
+      }
+      if (/\b(microsoft\s*365|google\s*workspace|slack|notion|zoom|dropbox|miro|kontor|samhandling)\b/.test(combinedNorm)) {
+        return { targetKind, category: "Kontor og samhandling", confidence: "high" };
+      }
+      if (/\b(aws|google\s*cloud|azure|cloudflare|supabase|vercel|github|domene|webhotell|sky|cloud|hosting)\b/.test(combinedNorm)) {
+        return { targetKind, category: "Sky og IT", confidence: "high" };
+      }
+      if (/\b(hubspot|pipedrive|mailchimp|meta\s*ads|google\s*ads|linkedin|canva|figma|adobe|markedsforing|marketing)\b/.test(combinedNorm)) {
+        return { targetKind, category: "Salg og markedsføring", confidence: "high" };
+      }
+      if (/\b(mobil|internett|bredband|fiber|sentralbord|telefoni|telenor|telia|ice)\b/.test(combinedNorm)) {
+        return { targetKind, category: "Mobil og internett", confidence: "high" };
+      }
+      return {
+        targetKind,
+        category: "Annet",
+        confidence: kindFromExplicit || section.kind === "subscription" ? "medium" : "low",
       };
     }
     if (/\b(netflix|tv\s*2|disney|viaplay|hbo|max|prime|apple\s*tv|skyshowtime|strim|youtube\s*premium|stromming|streaming)\b/.test(combinedNorm)) {
@@ -727,19 +941,19 @@ function classifyItem(params: {
     if (explicitCat) {
       return { targetKind, category: explicitCat, confidence: "high" };
     }
-    if (/(buffer|nodfond|emergency)/.test(combinedNorm)) {
+    if (/(buffer|likviditetsreserve|nodfond|emergency)/.test(combinedNorm)) {
       return { targetKind, category: "Buffer", confidence: "high" };
     }
-    if (/(bsu|hoyrente|sparekonto|fastrente)/.test(combinedNorm)) {
+    if (/(bsu|hoyrente|sparekonto|skattetrekkskonto|mva-konto|feriepengekonto|bedriftskonto|fastrente)/.test(combinedNorm)) {
       return { targetKind, category: "Sparekonto", confidence: "high" };
     }
-    if (/(indeksfond|aksjefond|rentefond|fondssparing|kombinasjonsfond|\bfond\b|\betf\b|\bkron\b)/.test(combinedNorm)) {
+    if (/(indeksfond|aksjefond|rentefond|fondssparing|kombinasjonsfond|kapitalfond|\bfond\b|\betf\b|\bkron\b)/.test(combinedNorm)) {
       return { targetKind, category: "Fond", confidence: "high" };
     }
-    if (/(aksjespar|enkeltaksj|utbytteaksj|\baksje|\bask\b|nordnet|\bstock|\bshare)/.test(combinedNorm)) {
+    if (/(aksjespar|aksjeinvestering|enkeltaksj|utbytteaksj|\baksje|\bask\b|nordnet|\bstock|\bshare)/.test(combinedNorm)) {
       return { targetKind, category: "Aksjer", confidence: "high" };
     }
-    if (/(pensjon|\bips\b|\bepk\b|pension|retirement)/.test(combinedNorm)) {
+    if (/(pensjon|\botp\b|\bips\b|\bepk\b|pension|retirement)/.test(combinedNorm)) {
       return { targetKind, category: "Pensjon", confidence: "high" };
     }
     return {
@@ -750,7 +964,7 @@ function classifyItem(params: {
   }
 
   // targetKind === "expense"
-  const explicitGroup = matchExpenseGroupLabel(catText);
+  const explicitGroup = matchExpenseGroupLabel(catText, budgetType);
   if (explicitGroup) {
     return {
       targetKind,
@@ -782,6 +996,77 @@ function classifyItem(params: {
       targetKind,
       category: section.expenseGroupHint,
       confidence: "high",
+    };
+  }
+
+  if (isBusiness) {
+    if (
+      /\b(lonn|arbeidsgiveravgift|feriepenger|tjenestepensjon|otp|personal|kurs|kompetanse|payroll|salaries)\b/.test(
+        combinedNorm,
+      )
+    ) {
+      return { targetKind, category: "Lønn og personal", confidence: "high" };
+    }
+    if (
+      /\b(kontorleie|husleie|leie|lokaler|strom|oppvarming|renhold|kontorrekvisita|office\s*rent|premises|cleaning)\b/.test(
+        combinedNorm,
+      )
+    ) {
+      return { targetKind, category: "Lokaler og drift", confidence: "high" };
+    }
+    if (
+      /\b(varekjop|ravarer|materiell|frakt|logistikk|underleverandor|innkjop|inventory|shipping|subcontractor)\b/.test(
+        combinedNorm,
+      )
+    ) {
+      return { targetKind, category: "Varekostnad og innkjøp", confidence: "high" };
+    }
+    if (
+      /\b(programvare|lisenser|it-utstyr|nettside|domene|it-drift|support|software|hardware)\b/.test(
+        combinedNorm,
+      )
+    ) {
+      return { targetKind, category: "IT og programvare", confidence: "high" };
+    }
+    if (
+      /\b(annonsering|markedsforing|messe|arrangement|kundemoter|representasjon|advertising|marketing|events)\b/.test(
+        combinedNorm,
+      )
+    ) {
+      return { targetKind, category: "Markedsføring og salg", confidence: "high" };
+    }
+    if (
+      /\b(regnskapsforer|revisor|advokat|juridisk|konsulent|accountant|auditor|legal|consulting)\b/.test(
+        combinedNorm,
+      )
+    ) {
+      return { targetKind, category: "Regnskap og rådgivning", confidence: "high" };
+    }
+    if (
+      /\b(firmabil|drivstoff|lading|bompenger|parkering|tjenestereise|hotell|diett|fuel|tolls|travel)\b/.test(
+        combinedNorm,
+      )
+    ) {
+      return { targetKind, category: "Transport og reise", confidence: "high" };
+    }
+    if (
+      /\b(mva|forskuddsskatt|skattetrekk|skatt|offentlige avgifter|vat|tax)\b/.test(
+        combinedNorm,
+      )
+    ) {
+      return { targetKind, category: "Skatt og avgifter", confidence: "high" };
+    }
+    if (
+      /\b(bedriftslan|kassekreditt|leasing|renter|gjeld|loan|credit\s*line|debt)\b/.test(
+        combinedNorm,
+      )
+    ) {
+      return { targetKind, category: "Gjeld", confidence: "high" };
+    }
+    return {
+      targetKind,
+      category: "Annet",
+      confidence: kindFromExplicit || section.kind === "expense" ? "medium" : "low",
     };
   }
 
@@ -1076,6 +1361,7 @@ export function parseRowsToImportResult(params: {
     };
   }
 
+  const budgetType = resolveBudgetType(existingData?.budgetType);
   const colMap = detectColumnMap(rows);
   let section: SectionState = { kind: null, expenseGroupHint: null };
   let multiMonthAveraged = false;
@@ -1109,7 +1395,7 @@ export function parseRowsToImportResult(params: {
     }
 
     // Check section header row
-    const detectedSection = detectSectionHeader(row);
+    const detectedSection = detectSectionHeader(row, budgetType);
     if (detectedSection) {
       section = detectedSection;
       skippedRows.push({
@@ -1337,6 +1623,7 @@ export function parseRowsToImportResult(params: {
       signedAmount,
       hasInOutCols: Boolean(colMap && (colMap.inCol >= 0 || colMap.outCol >= 0)),
       customCategories: existingData?.customCategories,
+      budgetType,
     });
 
     const duplicateOf = findDuplicateInAppData(

@@ -9,8 +9,8 @@ import {
   type TextInputInstance,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import type { CustomCategories, Period } from "../../domain/types";
-import { incomeGroupIcon } from "../../domain/catalogs";
+import type { BudgetType, CustomCategories, Period } from "../../domain/types";
+import { incomeGroupIcon, resolveBudgetType } from "../../domain/catalogs";
 import {
   CUSTOM_CATEGORY_GROUP,
   getIncomeGroups,
@@ -38,6 +38,7 @@ export function IncomeForm({
   setMoreOpen,
   showDate,
   setShowDate,
+  budgetType = "personal",
   customCategories,
   onSaveCustomCategory,
   onInputFocus,
@@ -53,6 +54,7 @@ export function IncomeForm({
   setMoreOpen: (v: boolean) => void;
   showDate: boolean;
   setShowDate: (v: boolean) => void;
+  budgetType?: BudgetType;
   customCategories?: CustomCategories;
   onSaveCustomCategory?: (label: string) => void;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
@@ -62,14 +64,15 @@ export function IncomeForm({
   const autoOpenedRef = useRef(false);
   const categoryInputRef = useRef<TextInputInstance>(null);
   const amountInputRef = useRef<TextInputInstance>(null);
+  const resolvedBudgetType = resolveBudgetType(budgetType);
 
-  const groups = getIncomeGroups(customCategories);
+  const groups = getIncomeGroups(customCategories, resolvedBudgetType);
   const suggestions = getTextSuggestions(fields.category || "", groups, trCat);
   const inputState = matchCategoryInput(
     "income",
     fields.category || "",
     customCategories,
-    { preferredGroup: incomeGroup },
+    { preferredGroup: incomeGroup, budgetType: resolvedBudgetType },
   );
   const exactMatch =
     inputState.status === "matched" ? inputState.match : undefined;
@@ -94,6 +97,7 @@ export function IncomeForm({
     setField("category", v);
     const nextState = matchCategoryInput("income", v, customCategories, {
       preferredGroup: incomeGroup,
+      budgetType: resolvedBudgetType,
     });
     if (nextState.status === "matched" && nextState.match.group) {
       if (incomeGroup !== nextState.match.group) {
@@ -266,10 +270,17 @@ export function IncomeForm({
         onSubmitEditing={() => {
           if (!fields.monthly) amountInputRef.current?.focus();
         }}
-        placeholder={tr(
-          "Velg over eller skriv inn her",
-          "Choose above or type here",
-        )}
+        placeholder={
+          resolvedBudgetType === "business"
+            ? tr(
+                "F.eks. Varesalg, Fakturering eller Tilskudd",
+                "E.g. Product sales, Invoicing, or Grant",
+              )
+            : tr(
+                "Velg over eller skriv inn her",
+                "Choose above or type here",
+              )
+        }
         style={S.input}
       />
 
@@ -358,10 +369,17 @@ export function IncomeForm({
             onChangeText={(v) => setField("origin", v)}
             onFocus={onInputFocus}
             returnKeyType="done"
-            placeholder={tr(
-              "Utbetaler eller kilde (valgfritt)",
-              "Payer or source (optional)",
-            )}
+            placeholder={
+              resolvedBudgetType === "business"
+                ? tr(
+                    "Kunde eller kilde (valgfritt)",
+                    "Customer or source (optional)",
+                  )
+                : tr(
+                    "Utbetaler eller kilde (valgfritt)",
+                    "Payer or source (optional)",
+                  )
+            }
             style={S.input}
           />
           <TextInput

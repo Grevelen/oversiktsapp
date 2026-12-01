@@ -187,4 +187,132 @@ describe("categoryMatcher", () => {
     assert.deepEqual(cleaned.insurance, []);
     assert.deepEqual(cleaned.subscription, []);
   });
+
+  it("matches business catalogs in nb and en while excluding personal-only items", () => {
+    // Personal-only income item must NOT match in business budget
+    const childSupport = matchCategoryInput("income", "Barnebidrag", undefined, {
+      budgetType: "business",
+    });
+    assert.equal(childSupport.status, "custom");
+
+    const businessIncomeGroups = getIncomeGroups(undefined, "business");
+    const businessIncomeItems = businessIncomeGroups.flatMap(([, items]) => items);
+    assert.equal(businessIncomeItems.includes("Barnebidrag"), false);
+    assert.equal(businessIncomeItems.includes("Tjenestesalg"), true);
+
+    // Business income (nb + en)
+    const serviceRevNb = matchCategoryInput("income", "tjenestesalg", undefined, {
+      budgetType: "business",
+    });
+    assert.equal(serviceRevNb.status, "matched");
+    if (serviceRevNb.status === "matched") {
+      assert.equal(serviceRevNb.match.group, "Salg og fakturering");
+      assert.equal(serviceRevNb.match.label, "Tjenestesalg");
+    }
+
+    const vatRefundEn = matchCategoryInput("income", "VAT refund", undefined, {
+      budgetType: "business",
+    });
+    assert.equal(vatRefundEn.status, "matched");
+    if (vatRefundEn.status === "matched") {
+      assert.equal(vatRefundEn.match.group, "Tilskudd og støtte");
+      assert.equal(vatRefundEn.match.label, "MVA-refusjon");
+    }
+
+    // Business insurance (nb + en)
+    const workersCompNb = matchCategoryInput(
+      "insurance",
+      "yrkesskadeforsikring",
+      undefined,
+      { budgetType: "business" },
+    );
+    assert.equal(workersCompNb.status, "matched");
+    if (workersCompNb.status === "matched") {
+      assert.equal(workersCompNb.match.label, "Yrkesskadeforsikring");
+    }
+
+    const workersCompEn = matchCategoryInput(
+      "insurance",
+      "Workers' compensation",
+      undefined,
+      { budgetType: "business" },
+    );
+    assert.equal(workersCompEn.status, "matched");
+    if (workersCompEn.status === "matched") {
+      assert.equal(workersCompEn.match.label, "Yrkesskadeforsikring");
+    }
+
+    // Business subscription (both direct and nested under ExpenseForm)
+    const fiken = matchCategoryInput("subscription", "fiken", undefined, {
+      budgetType: "business",
+    });
+    assert.equal(fiken.status, "matched");
+    if (fiken.status === "matched") {
+      assert.equal(fiken.match.group, "Regnskap og økonomi");
+      assert.equal(fiken.match.label, "Fiken");
+    }
+
+    const fikenInExpense = matchCategoryInput("expense", "Fiken", undefined, {
+      budgetType: "business",
+    });
+    assert.equal(fikenInExpense.status, "matched");
+    if (fikenInExpense.status === "matched") {
+      assert.equal(fikenInExpense.match.group, "Abonnement");
+      assert.equal(fikenInExpense.match.subGroup, "Regnskap og økonomi");
+      assert.equal(fikenInExpense.match.label, "Fiken");
+    }
+
+    // Business expense (nb + en)
+    const payrollTaxNb = matchCategoryInput(
+      "expense",
+      "Arbeidsgiveravgift",
+      undefined,
+      { budgetType: "business" },
+    );
+    assert.equal(payrollTaxNb.status, "matched");
+    if (payrollTaxNb.status === "matched") {
+      assert.equal(payrollTaxNb.match.group, "Lønn og personal");
+      assert.equal(payrollTaxNb.match.label, "Arbeidsgiveravgift");
+    }
+
+    const payrollTaxEn = matchCategoryInput(
+      "expense",
+      "Employer payroll tax",
+      undefined,
+      { budgetType: "business" },
+    );
+    assert.equal(payrollTaxEn.status, "matched");
+    if (payrollTaxEn.status === "matched") {
+      assert.equal(payrollTaxEn.match.group, "Lønn og personal");
+      assert.equal(payrollTaxEn.match.label, "Arbeidsgiveravgift");
+    }
+
+    // Business insurance matched under expense Forsikringer group
+    const insInExpense = matchCategoryInput(
+      "expense",
+      "Yrkesskadeforsikring",
+      undefined,
+      { budgetType: "business" },
+    );
+    assert.equal(insInExpense.status, "matched");
+    if (insInExpense.status === "matched") {
+      assert.equal(insInExpense.match.group, "Forsikringer");
+      assert.equal(insInExpense.match.label, "Yrkesskadeforsikring");
+    }
+
+    // Business custom categories deduplicate against business built-ins (not personal built-ins)
+    const cleanedBusiness = normalizeCustomCategories(
+      {
+        income: ["Varesalg", "Barnebidrag"],
+        expense: ["Arbeidsgiveravgift", "Egen bedriftskostnad"],
+        insurance: ["Yrkesskadeforsikring", "Transportforsikring"],
+        subscription: ["Fiken", "Eget fagsystem"],
+      },
+      "business",
+    );
+    assert.deepEqual(cleanedBusiness.income, ["Barnebidrag"]);
+    assert.deepEqual(cleanedBusiness.expense, ["Egen bedriftskostnad"]);
+    assert.deepEqual(cleanedBusiness.insurance, ["Transportforsikring"]);
+    assert.deepEqual(cleanedBusiness.subscription, ["Eget fagsystem"]);
+  });
 });
