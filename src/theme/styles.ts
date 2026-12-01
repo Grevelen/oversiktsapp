@@ -45,24 +45,15 @@ export const S = StyleSheet.create({
     minWidth: 58,
     paddingHorizontal: 10,
     borderRadius: 16,
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.cardHairline,
+    backgroundColor: C.icon,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
   },
-  headerPeriodToggleAnnual: {
-    backgroundColor: C.icon,
-    borderColor: "rgba(12, 98, 78, 0.18)",
-  },
   headerPeriodText: {
     fontSize: 12,
     fontWeight: "700",
-    color: C.sub,
-  },
-  headerPeriodTextAnnual: {
     color: C.green,
   },
   headerContextRow: {
