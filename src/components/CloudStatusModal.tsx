@@ -168,7 +168,7 @@ export function CloudStatusModal({
                         `BUDSJETT · ${activeWorkspace.name.toUpperCase()}`,
                         `BUDGET · ${activeWorkspace.name.toUpperCase()}`,
                       )
-                    : tr("MIN SKY · MITT BUDSJETT", "MY CLOUD · MY BUDGET")
+                    : tr("SKYLAGRING", "CLOUD STORAGE")
                   : tr("LAGRING", "STORAGE")}
               </Text>
               <View style={[S.personHeaderLeft, { flexShrink: 1 }]}>

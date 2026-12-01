@@ -180,7 +180,7 @@ describe("budgetEngine", () => {
     assert.equal(dec.left, 28000);
   });
 
-  it("shows all Felles items in every individual person budget alongside own & split items", () => {
+  it("filters exclusively by selected people/shared buckets and supports multi-select", () => {
     const data = migrateAppData({
       onboardingComplete: true,
       people: [
@@ -248,27 +248,41 @@ describe("budgetEngine", () => {
       ],
     });
 
-    // Ola: 50k own + 3.5k Felles income = 53.5k; 10k split + 8k Felles expense = 18k; 2k Felles saving
-    const ola = calculateBudget(data, "2026-11", "p-ola");
-    assert.equal(ola.income, 53500);
-    assert.equal(ola.expense, 18000);
-    assert.equal(ola.saving, 2000);
-    assert.equal(ola.left, 33500);
-    assert.equal(ola.rows.length, 2);
+    // Ola only: 50k own income, 10k split expense, 0 saving (Felles is NOT included unless selected)
+    const ola = calculateBudget(data, "2026-11", ["p-ola"]);
+    assert.equal(ola.income, 50000);
+    assert.equal(ola.expense, 10000);
+    assert.equal(ola.saving, 0);
+    assert.equal(ola.left, 40000);
+    assert.equal(ola.rows.length, 1);
     assert.equal(
-      getIncomesForMonthFiltered(data, "2026-11", "p-ola").length,
-      2,
+      getIncomesForMonthFiltered(data, "2026-11", ["p-ola"]).length,
+      1,
     );
 
-    // Emma: 3.5k Felles income; 1.5k own + 8k Felles expense = 9.5k; 2k Felles saving
-    const emma = calculateBudget(data, "2026-11", "p-emma");
-    assert.equal(emma.income, 3500);
-    assert.equal(emma.expense, 9500);
-    assert.equal(emma.saving, 2000);
-    assert.equal(emma.rows.length, 2);
+    // Emma only: 0 income, 1.5k own expense, 0 saving
+    const emma = calculateBudget(data, "2026-11", ["p-emma"]);
+    assert.equal(emma.income, 0);
+    assert.equal(emma.expense, 1500);
+    assert.equal(emma.saving, 0);
+    assert.equal(emma.rows.length, 1);
+
+    // Multi-select Ola + Sara: 50k + 40k = 90k income, 50% + 50% = 20k mortgage expense
+    const olaAndSara = calculateBudget(data, "2026-11", ["p-ola", "p-sara"]);
+    assert.equal(olaAndSara.income, 90000);
+    assert.equal(olaAndSara.expense, 20000);
+    assert.equal(olaAndSara.saving, 0);
+    assert.equal(olaAndSara.rows.length, 1);
+
+    // Multi-select Ola + Shared: 50k + 3.5k income, 10k + 8k expense, 2k saving
+    const olaAndShared = calculateBudget(data, "2026-11", ["shared", "p-ola"]);
+    assert.equal(olaAndShared.income, 53500);
+    assert.equal(olaAndShared.expense, 18000);
+    assert.equal(olaAndShared.saving, 2000);
+    assert.equal(olaAndShared.rows.length, 2);
 
     // Shared only: 3.5k Felles income, 8k Felles expense, 2k Felles saving
-    const shared = calculateBudget(data, "2026-11", "shared");
+    const shared = calculateBudget(data, "2026-11", ["shared"]);
     assert.equal(shared.income, 3500);
     assert.equal(shared.expense, 8000);
     assert.equal(shared.saving, 2000);

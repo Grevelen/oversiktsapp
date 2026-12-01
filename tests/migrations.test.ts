@@ -157,4 +157,20 @@ describe("migrations", () => {
     assert.equal(migrated.people[1].kind, "department");
     assert.equal(migrated.people[2].kind, undefined);
   });
+
+  it("preserves optional budgetName and migratedToHouseholdId fields during migration", () => {
+    const migrated = migrateAppData({
+      budgetName: "  Hytta  ",
+      migratedToHouseholdId: "hh-42",
+    });
+    assert.equal(migrated.budgetName, "Hytta");
+    assert.equal(migrated.migratedToHouseholdId, "hh-42");
+
+    const empty = migrateAppData({
+      budgetName: "   ",
+      migratedToHouseholdId: "",
+    });
+    assert.equal(empty.budgetName, undefined);
+    assert.equal(empty.migratedToHouseholdId, undefined);
+  });
 });

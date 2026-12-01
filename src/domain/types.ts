@@ -61,7 +61,9 @@ export type CustomSortOrders = Partial<Record<ItemGroupScope, string[]>>;
 
 export type PreferredSortModes = Partial<Record<ItemGroupScope, SortMode>>;
 
-export type PersonFilter = "all" | "shared" | string;
+export type PersonFilterBucket = "shared" | string;
+
+export type PersonFilter = "all" | PersonFilterBucket[];
 
 export type ActiveWorkspace =
   | { kind: "personal" }
@@ -168,6 +170,10 @@ export type AppData = {
   dataVersion: number;
   currency?: CurrencyCode;
   locale?: AppLocale;
+  /** Optional custom name for the local budget when signed out. */
+  budgetName?: string;
+  /** Set on legacy personal user_data once migrated to a regular budget. */
+  migratedToHouseholdId?: string;
   people: Person[];
   insurance: Insurance[];
   subscriptions: Subscription[];

@@ -45,7 +45,11 @@ import {
   normalizeSplits,
   removePersonFromData,
 } from "../src/domain/peopleEngine";
-import { getBudgetShareForPerson } from "../src/domain/statisticsEngine";
+import {
+  getBudgetShareForPerson,
+  isAllPersonFilter,
+  sanitizePersonFilter,
+} from "../src/domain/statisticsEngine";
 import { addCustomCategory } from "../src/domain/categoryMatcher";
 import { applyImportedItems } from "../src/domain/import/importApplier";
 import type { ImportDraftItem } from "../src/domain/import/importTypes";
@@ -120,6 +124,7 @@ export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [menuInitialSection, setMenuInitialSection] =
     useState<MoreMenuSection>("menu");
+  const [menuOpenPeople, setMenuOpenPeople] = useState(false);
   const [joinCodeIntent, setJoinCodeIntent] = useState<
     "join-now" | "after-login" | null
   >(null);
@@ -213,20 +218,13 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [form, data]);
 
-  // Reset activePersonFilter if no people exist or the selected person is deleted / missing after workspace switch.
+  // Reset/sanitize activePersonFilter if people are removed or workspace changes.
   useEffect(() => {
-    if (data.people.length === 0 && activePersonFilter !== "all") {
-      setActivePersonFilter("all");
-      return;
+    const sanitized = sanitizePersonFilter(activePersonFilter, validPersonIds);
+    if (JSON.stringify(sanitized) !== JSON.stringify(activePersonFilter)) {
+      setActivePersonFilter(sanitized);
     }
-    if (
-      activePersonFilter !== "all" &&
-      activePersonFilter !== "shared" &&
-      !data.people.some((p) => p.id === activePersonFilter)
-    ) {
-      setActivePersonFilter("all");
-    }
-  }, [data.people, activePersonFilter]);
+  }, [validPersonIds, activePersonFilter]);
 
   useEffect(() => {
     let mounted = true;
@@ -268,8 +266,8 @@ export default function App() {
       Alert.alert(
         tr("Tilgang fjernet", "Access removed"),
         tr(
-          `Du har ikke lenger tilgang til «${householdName}». Overs har byttet tilbake til ditt private budsjett.`,
-          `You no longer have access to “${householdName}”. Overs has switched back to your personal budget.`,
+          `Du har ikke lenger tilgang til «${householdName}». Overs har byttet til et annet budsjett.`,
+          `You no longer have access to “${householdName}”. Overs has switched to another budget.`,
         ),
       );
     },
@@ -285,6 +283,7 @@ export default function App() {
     households,
     refreshHouseholds,
     switchWorkspace,
+    loadBudgetPayload,
     mutateOtherWorkspace,
     createAndActivateHousehold,
     joinAndActivateHousehold,
@@ -315,15 +314,24 @@ export default function App() {
   });
 
   const availableWorkspaces = useMemo<ActiveWorkspace[]>(() => {
-    const list: ActiveWorkspace[] = [{ kind: "personal" }];
-    if (session && households.length > 0) {
-      for (const h of households) {
-        list.push({ kind: "household", householdId: h.id, name: h.name });
+    if (session) {
+      const list: ActiveWorkspace[] = households.map((h) => ({
+        kind: "household",
+        householdId: h.id,
+        name: h.name,
+      }));
+      if (
+        workspace.kind === "household" &&
+        !list.some(
+          (w) =>
+            w.kind === "household" && w.householdId === workspace.householdId,
+        )
+      ) {
+        list.push(workspace);
       }
-    } else if (workspace.kind === "household") {
-      list.push(workspace);
+      return list;
     }
-    return list;
+    return [{ kind: "personal" }];
   }, [session, households, workspace]);
 
   useEffect(() => {
@@ -681,7 +689,7 @@ export default function App() {
 
   const notifyIfHiddenByFilter = (splits: BudgetItem["splits"]) => {
     savedInFormRef.current = true;
-    if (activePersonFilter === "all") return;
+    if (isAllPersonFilter(activePersonFilter)) return;
     const share = getBudgetShareForPerson(
       splits,
       activePersonFilter,
@@ -689,8 +697,8 @@ export default function App() {
     );
     if (share === 0) {
       setNotice({
-        label: tr("Lagret — vises under Felles", "Saved — visible under All"),
-        actionLabel: tr("Vis felles", "Show all"),
+        label: tr("Lagret — vises under Alle", "Saved — visible under All"),
+        actionLabel: tr("Vis alle", "Show all"),
         onAction: () => {
           setActivePersonFilter("all");
           setNotice(null);
@@ -739,7 +747,7 @@ export default function App() {
     const wsName =
       targetWs.kind === "household"
         ? targetWs.name
-        : tr("Mitt budsjett", "My budget");
+        : data.budgetName?.trim() || tr("Privat", "Personal");
     if (keepOpen) {
       setEditId(null);
       setDuplicateDraft(null);
@@ -1335,6 +1343,12 @@ export default function App() {
     setData((d) => ({ ...d, currency: nextCurrency }));
   };
 
+  const renameLocalBudget = (nextName: string) => {
+    const trimmed = nextName.trim();
+    if (!trimmed) return;
+    setData((d) => ({ ...d, budgetName: trimmed }));
+  };
+
   const togglePeriod = () => setAnnualView((v) => !v);
 
   return (
@@ -1352,14 +1366,17 @@ export default function App() {
             onChangePersonFilter={setActivePersonFilter}
             onReorderPeople={reorderPeopleList}
             activeWorkspace={workspace}
+            localBudgetName={data.budgetName}
             households={households}
             switchingWorkspace={switchingWorkspace}
             onSelectWorkspace={switchWorkspace}
             onManageFamily={() => {
+              setMenuOpenPeople(false);
               setMenuInitialSection("family");
               setAboutOpen(true);
             }}
             onOpenAbout={() => {
+              setMenuOpenPeople(false);
               setMenuInitialSection("menu");
               setAboutOpen(true);
             }}
@@ -1522,6 +1539,7 @@ export default function App() {
             }}
             openFamily={() => {
               setCloudStatusOpen(false);
+              setMenuOpenPeople(false);
               setMenuInitialSection("family");
               setAboutOpen(true);
             }}
@@ -1532,9 +1550,11 @@ export default function App() {
             close={() => {
               setAboutOpen(false);
               setMenuInitialSection("menu");
+              setMenuOpenPeople(false);
               setJoinCodeIntent(null);
             }}
             initialSection={menuInitialSection}
+            initialOpenPeople={menuOpenPeople}
             selfName={selfName}
             joinCodeIntent={joinCodeIntent}
             onClearJoinCodeIntent={clearJoinCodeIntent}
@@ -1551,6 +1571,14 @@ export default function App() {
             switchingWorkspace={switchingWorkspace}
             onRefreshHouseholds={refreshHouseholds}
             onSwitchWorkspace={switchWorkspace}
+            onLoadBudgetData={loadBudgetPayload}
+            onMutateBudgetData={(householdId, mutator) =>
+              mutateOtherWorkspace(
+                { kind: "household", householdId, name: "" },
+                mutator,
+              )
+            }
+            onRenameLocalBudget={renameLocalBudget}
             onCreateFamily={createAndActivateHousehold}
             onJoinFamily={joinAndActivateHousehold}
             onRenameFamily={renameFamily}
@@ -1584,6 +1612,7 @@ export default function App() {
             togglePeriod={togglePeriod}
             initialPersonFilter={activePersonFilter}
             onOpenPeople={() => {
+              setMenuOpenPeople(true);
               setMenuInitialSection("family");
               setAboutOpen(true);
             }}
@@ -1613,6 +1642,7 @@ export default function App() {
             people={data.people}
             onAddPerson={addPerson}
             onOpenFamilySetup={() => {
+              setMenuOpenPeople(true);
               setMenuInitialSection("family");
               setAboutOpen(true);
             }}

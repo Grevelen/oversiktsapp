@@ -30,7 +30,8 @@ import type {
   Subscription,
 } from "../../domain/types";
 import { workspaceKey } from "../../domain/migrations";
-import { normalizeSplits } from "../../domain/peopleEngine";
+import { equalSplits, normalizeSplits } from "../../domain/peopleEngine";
+import { getSelectedFilterIds } from "../../domain/statisticsEngine";
 import { goalUsesTargetDate } from "../../domain/budgetEngine";
 import {
   getExpenseGroups,
@@ -442,14 +443,19 @@ export function ItemFormModal({
     setSavedNotice("");
     setPickerResetKey((k) => k + 1);
     setSelectedWorkspace(activeWorkspaceRef.current);
+    const selectedFilterIds = activePersonFilter
+      ? getSelectedFilterIds(activePersonFilter)
+      : [];
+    const filterIncludesShared = selectedFilterIds.includes("shared");
+    const filterPersonIds = selectedFilterIds.filter(
+      (id) => id !== "shared" && currentPeople.some((p) => p.id === id),
+    );
     const preselectedPerson =
       !editing &&
       !Array.isArray(i.splits) &&
-      activePersonFilter &&
-      activePersonFilter !== "all" &&
-      activePersonFilter !== "shared" &&
-      currentPeople.some((p) => p.id === activePersonFilter)
-        ? [{ personId: activePersonFilter, share: 100 }]
+      !filterIncludesShared &&
+      filterPersonIds.length > 0
+        ? equalSplits(filterPersonIds)
         : [];
     setSplits(Array.isArray(i.splits) ? i.splits : preselectedPerson);
   }, [kind, formSessionId, activeMonthKey, editing, activePersonFilter]);
@@ -550,12 +556,16 @@ export function ItemFormModal({
     setShowIncomeDate(false);
     setShowExpenseDate(false);
     setPickerResetKey((k) => k + 1);
+    const selectedFilterIds = activePersonFilter
+      ? getSelectedFilterIds(activePersonFilter)
+      : [];
+    const filterIncludesShared = selectedFilterIds.includes("shared");
+    const filterPersonIds = selectedFilterIds.filter(
+      (id) => id !== "shared" && people.some((p) => p.id === id),
+    );
     const defaultSplits =
-      activePersonFilter &&
-      activePersonFilter !== "all" &&
-      activePersonFilter !== "shared" &&
-      people.some((p) => p.id === activePersonFilter)
-        ? [{ personId: activePersonFilter, share: 100 }]
+      !filterIncludesShared && filterPersonIds.length > 0
+        ? equalSplits(filterPersonIds)
         : [];
     setSplits(defaultSplits);
     scrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -912,7 +922,7 @@ export function ItemFormModal({
               const wsLabel = (ws: ActiveWorkspace) =>
                 ws.kind === "household"
                   ? ws.name
-                  : tr("Mitt budsjett", "My budget");
+                  : tr("Privat", "Personal");
 
               const personPickerNode = onboardingComplete ? (
                 <>
@@ -945,11 +955,7 @@ export function ItemFormModal({
                               ]}
                             >
                               <Ionicons
-                                name={
-                                  ws.kind === "household"
-                                    ? "layers-outline"
-                                    : "person-outline"
-                                }
+                                name="layers-outline"
                                 size={14}
                                 color={active ? C.white : C.green}
                               />

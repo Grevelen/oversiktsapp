@@ -23,6 +23,11 @@ import {
   resolveHorizontalDragIndex,
   type HorizontalRect,
 } from "../domain/peopleEngine";
+import {
+  isAllPersonFilter,
+  isFilterBucketSelected,
+  togglePersonFilterBucket,
+} from "../domain/statisticsEngine";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
@@ -237,6 +242,9 @@ export function DraggablePeopleChips({
   const dotStyle = variant === "header" ? S.headerScopeDot : S.personDot;
   const iconSize = variant === "header" ? 11 : 12;
 
+  const allSelected = isAllPersonFilter(value);
+  const sharedSelected = isFilterBucketSelected(value, "shared");
+
   return (
     <ScrollView
       ref={scrollRef}
@@ -255,21 +263,44 @@ export function DraggablePeopleChips({
           onChange("all");
         }}
         accessibilityRole="button"
-        accessibilityState={{ selected: value === "all" }}
+        accessibilityState={{ selected: allSelected }}
         style={({ pressed }) => [
           chipStyle,
-          value === "all" && chipOnStyle,
+          allSelected && chipOnStyle,
           pressed && S.pressedSubtle,
         ]}
       >
-        <Text style={[textStyle, value === "all" && textOnStyle]}>
-          {tr("Felles", "All")}
+        <Text style={[textStyle, allSelected && textOnStyle]}>
+          {tr("Alle", "All")}
+        </Text>
+      </Pressable>
+
+      <Pressable
+        onPress={() => {
+          if (Date.now() < suppressPressUntilRef.current) return;
+          onChange(togglePersonFilterBucket(value, "shared"));
+        }}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: sharedSelected }}
+        style={({ pressed }) => [
+          chipStyle,
+          sharedSelected && chipOnStyle,
+          pressed && S.pressedSubtle,
+        ]}
+      >
+        <Ionicons
+          name="layers-outline"
+          size={iconSize}
+          color={sharedSelected ? C.white : C.sub}
+        />
+        <Text style={[textStyle, sharedSelected && textOnStyle]}>
+          {tr("Felles", "Shared")}
         </Text>
       </Pressable>
 
       <View style={[styles.peopleRow, { gap }]}>
         {people.map((person) => {
-          const active = value === person.id;
+          const active = isFilterBucketSelected(value, person.id);
           const isDragging = draggingId === person.id;
           const shiftAnim = getShiftAnim(person.id);
 
@@ -299,7 +330,7 @@ export function DraggablePeopleChips({
                 ) {
                   return;
                 }
-                onChange(person.id);
+                onChange(togglePersonFilterBucket(value, person.id));
               }}
               onTouchBegin={(pageX, pageY) => {
                 if (!canReorder) return;
@@ -341,26 +372,6 @@ export function DraggablePeopleChips({
           );
         })}
       </View>
-
-      {value === "shared" ? (
-        <Pressable
-          onPress={() => {
-            if (Date.now() < suppressPressUntilRef.current) return;
-            onChange("all");
-          }}
-          accessibilityRole="button"
-          accessibilityState={{ selected: true }}
-          style={({ pressed }) => [
-            chipStyle,
-            chipOnStyle,
-            pressed && S.pressedSubtle,
-          ]}
-        >
-          <Text style={[textStyle, textOnStyle]}>
-            {tr("Kun fellesposter", "Shared only")}
-          </Text>
-        </Pressable>
-      ) : null}
     </ScrollView>
   );
 }

@@ -115,13 +115,13 @@ describe("insightsEngine", () => {
       ],
     });
 
-    const kariBudget = calculateBudget(data, "2026-11", "p2");
+    const kariBudget = calculateBudget(data, "2026-11", ["p2"]);
     const kariInsights = buildInsights(
       data,
       kariBudget,
       "2026-11",
       "nb",
-      "p2",
+      ["p2"],
       true,
     );
     const neg = kariInsights.find((x) => x.id === "negative-budget");

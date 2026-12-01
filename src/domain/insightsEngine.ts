@@ -10,6 +10,7 @@ import { translateCategory } from "../i18n/translations";
 import {
   findDuplicateSubscriptions,
   getBudgetShareForPerson,
+  isAllPersonFilter,
 } from "./statisticsEngine";
 
 function isActiveForPeriod(
@@ -66,7 +67,7 @@ export function buildInsights(
   const activeGoals = data.goals.filter((x) => shareRatio(x.splits) > 0);
 
   // Foundation completeness insights (only shown on full household view)
-  if (personFilter === "all") {
+  if (isAllPersonFilter(personFilter)) {
     if (data.incomes.length === 0) {
       recs.push({
         id: "income-missing",

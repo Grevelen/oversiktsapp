@@ -235,10 +235,22 @@ export function migrateAppData(input: unknown): AppData {
   }
   const sortPreferences = normalizeSortPreferences(old.sortPreferences);
 
+  const budgetName =
+    typeof old.budgetName === "string" && old.budgetName.trim()
+      ? old.budgetName.trim()
+      : undefined;
+  const migratedToHouseholdId =
+    typeof old.migratedToHouseholdId === "string" &&
+    old.migratedToHouseholdId.trim()
+      ? old.migratedToHouseholdId.trim()
+      : undefined;
+
   return {
     dataVersion: DATA_VERSION,
     currency,
     locale,
+    ...(budgetName ? { budgetName } : {}),
+    ...(migratedToHouseholdId ? { migratedToHouseholdId } : {}),
     people,
     incomes,
     expenses,

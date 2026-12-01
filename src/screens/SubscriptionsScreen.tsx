@@ -27,6 +27,7 @@ import {
   formatFilteredShareHint,
   getBudgetShareForPerson,
   getPersonSortKey,
+  getSelectedFilterIds,
   isSharedItem,
 } from "../domain/statisticsEngine";
 import { useI18n } from "../i18n";
@@ -283,17 +284,21 @@ export function SubscriptionsScreen({
         />
       ) : null}
 
-      {filteredItems.length === 0 ? (
+      {filteredItems.length === 0 ? (() => {
+        const selectedIds = getSelectedFilterIds(personFilter);
+        const isSharedOnly =
+          selectedIds.length === 1 && selectedIds[0] === "shared";
+        return (
         <EmptyState
           icon="repeat-outline"
           title={
             items.length === 0
               ? tr("Ingen abonnement ennå", "No subscriptions yet")
-              : personFilter === "shared"
+              : isSharedOnly
                 ? tr("Ingen felles abonnement", "No shared subscriptions")
                 : tr(
-                    "Ingen abonnement for valgt person",
-                    "No subscriptions for this person",
+                    "Ingen abonnement for dette valget",
+                    "No subscriptions for this selection",
                   )
           }
           subtitle={
@@ -302,25 +307,26 @@ export function SubscriptionsScreen({
                   "Legg inn strømmetjenester, mobil, trening og medlemskap for oversikt over løpende kostnader.",
                   "Add streaming, mobile, gym, and memberships to keep track of recurring costs.",
                 )
-              : personFilter === "shared"
+              : isSharedOnly
                 ? tr(
-                    "Velg «Felles» i toppteksten eller merk et abonnement som Felles.",
+                    "Velg «Alle» i toppteksten eller merk et abonnement som Felles.",
                     "Select “All” in the header or mark a subscription as Shared.",
                   )
                 : tr(
-                    "Velg «Felles» i toppteksten eller knytt et abonnement til denne personen.",
-                    "Select “All” in the header or assign a subscription to this person.",
+                    "Velg «Alle» i toppteksten eller knytt et abonnement til valgt person eller avdeling.",
+                    "Select “All” in the header or assign a subscription to the selected person or department.",
                   )
           }
           actionLabel={
             items.length === 0
               ? tr("Legg til abonnement", "Add subscription")
-              : tr("Vis felles", "Show all")
+              : tr("Vis alle", "Show all")
           }
           actionIcon={items.length === 0 ? "add" : "people-outline"}
           onAction={items.length === 0 ? add : onResetPersonFilter}
         />
-      ) : (
+        );
+      })() : (
         <View>
           {displayEntries.map((entry, idx) => {
             if (entry.kind === "group") {

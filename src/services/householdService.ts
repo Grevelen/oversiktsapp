@@ -51,6 +51,16 @@ export async function loadPersonalCloud(): Promise<CloudDataRecord> {
   return { ...data, payload: migrateAppData(data.payload) } as CloudDataRecord;
 }
 
+export async function loadPersonalCloudMaybe(): Promise<CloudDataRecord | null> {
+  const { data, error } = await supabase
+    .from("user_data")
+    .select("*")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return { ...data, payload: migrateAppData(data.payload) } as CloudDataRecord;
+}
+
 export async function savePersonalCloud(
   payload: AppData,
   revision: number,

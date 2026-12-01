@@ -21,13 +21,12 @@ import {
   getMyHouseholds,
   leaveHousehold,
   loadHouseholdData,
-  loadPersonalCloud,
+  loadPersonalCloudMaybe,
   removeRealtimeChannel,
   renameGroup,
   saveHouseholdData,
   savePersonalCloud,
   subscribeToHousehold,
-  subscribeToPersonalCloud,
   type CloudDataRecord,
   type HouseholdMembership,
 } from "../services/householdService";
@@ -74,6 +73,30 @@ function isAccessRevokedError(error: unknown): boolean {
     msg.includes("Access denied") ||
     msg.includes("Not a member")
   );
+}
+
+function hasMeaningfulBudgetContent(payload: AppData): boolean {
+  return countAppDataItems(payload) > 0 || payload.people.length > 0;
+}
+
+function pickUniqueBudgetName(
+  desired: string,
+  existing: FamilyWorkspaceSummary[],
+): string {
+  const base = desired.trim() || trSync("Privat", "Personal");
+  const existingLower = new Set(existing.map((h) => h.name.trim().toLowerCase()));
+  if (!existingLower.has(base.toLowerCase())) return base;
+  let counter = 2;
+  while (existingLower.has(`${base} ${counter}`.toLowerCase())) {
+    counter += 1;
+  }
+  return `${base} ${counter}`;
+}
+
+function stripLegacyMigrationFields(payload: AppData): AppData {
+  const migrated = migrateAppData(payload);
+  const { budgetName: _bn, migratedToHouseholdId: _mig, ...clean } = migrated;
+  return clean;
 }
 
 type UseCloudSyncParams = {
@@ -126,6 +149,9 @@ export function useCloudSync({
   const [refreshing, setRefreshing] = useState(false);
   const [switchingWorkspace, setSwitchingWorkspace] = useState(false);
   const [households, setHouseholds] = useState<FamilyWorkspaceSummary[]>([]);
+  const [unifiedReadyUserId, setUnifiedReadyUserId] = useState<string | null>(
+    null,
+  );
 
   const activeWorkspaceKey = workspaceKey(workspace);
 
@@ -143,6 +169,7 @@ export function useCloudSync({
     householdId: string;
     record: CloudDataRecord;
   } | null>(null);
+  const unifyingPromiseRef = useRef<Promise<void> | null>(null);
   const conflictCbRef = useRef(onConflictOverwrite);
   const revokedCbRef = useRef(onAccessRevoked);
 
@@ -184,16 +211,223 @@ export function useCloudSync({
     }
   }, [session, updateWorkspaceName]);
 
-  useEffect(() => {
-    if (!ready || !authReady || !session) {
-      if (authReady && !session) setHouseholds([]);
+  const markLegacyPersonalMigrated = useCallback(
+    async (
+      personalRecord: CloudDataRecord | null,
+      targetHouseholdId: string,
+    ) => {
+      try {
+        if (personalRecord) {
+          await savePersonalCloud(
+            {
+              ...personalRecord.payload,
+              migratedToHouseholdId: targetHouseholdId,
+            },
+            personalRecord.revision,
+          );
+        } else {
+          const created = await bootstrapPersonalCloud({
+            ...seed,
+            onboardingComplete: true,
+            migratedToHouseholdId: targetHouseholdId,
+          });
+          if (!created.payload.migratedToHouseholdId) {
+            await savePersonalCloud(
+              {
+                ...created.payload,
+                migratedToHouseholdId: targetHouseholdId,
+              },
+              created.revision,
+            );
+          }
+        }
+      } catch {
+        // Best-effort migration marker; never block activating the budget.
+      }
+    },
+    [],
+  );
+
+  const ensureUnifiedBudgets = useCallback(async (): Promise<void> => {
+    if (!session) return;
+    if (unifyingPromiseRef.current) {
+      await unifyingPromiseRef.current;
       return;
     }
-    void refreshHouseholds();
-  }, [ready, authReady, session?.user.id, refreshHouseholds]);
+
+    const userId = session.user.id;
+    const run = (async () => {
+      const localOwner = await getLocalStorageOwner();
+      const isDifferentUser = localOwner !== null && localOwner !== userId;
+      if (isDifferentUser) {
+        await purgeAllHouseholdCaches();
+      }
+
+      const [rows, personalRecord] = await Promise.all([
+        getMyHouseholds(),
+        loadPersonalCloudMaybe().catch(() => null),
+      ]);
+
+      let parsed = extractHouseholds(rows);
+      const alreadyMigrated = Boolean(
+        personalRecord?.payload?.migratedToHouseholdId,
+      );
+
+      let localPersonalData: AppData = seed;
+      if (!isDifferentUser && !alreadyMigrated) {
+        localPersonalData = await readWorkspaceCacheLocal({ kind: "personal" });
+      }
+
+      const sourceData: AppData = (() => {
+        if (personalRecord && !alreadyMigrated) {
+          if (hasMeaningfulBudgetContent(personalRecord.payload)) {
+            return personalRecord.payload;
+          }
+          if (hasMeaningfulBudgetContent(localPersonalData)) {
+            return localPersonalData;
+          }
+          return personalRecord.payload;
+        }
+        return !isDifferentUser && !alreadyMigrated ? localPersonalData : seed;
+      })();
+
+      const hasPersonalContent =
+        !alreadyMigrated && hasMeaningfulBudgetContent(sourceData);
+      const currentWs = workspaceRef.current;
+
+      let targetWorkspace: ActiveWorkspace | null = null;
+      let targetPrefetched: {
+        householdId: string;
+        record: CloudDataRecord;
+      } | null = null;
+
+      if (parsed.length === 0) {
+        // No regular budgets yet: create the user's first unified budget (preserving any local/legacy personal data).
+        const desiredName =
+          sourceData.budgetName?.trim() || trSync("Privat", "Personal");
+        const initialPayload = stripLegacyMigrationFields(sourceData);
+        const newId = await createHousehold(desiredName, initialPayload);
+        await markLegacyPersonalMigrated(personalRecord, newId);
+        const record = await loadHouseholdData(newId);
+        parsed = [{ id: newId, name: desiredName, role: "owner" }];
+        targetWorkspace = {
+          kind: "household",
+          householdId: newId,
+          name: desiredName,
+        };
+        targetPrefetched = { householdId: newId, record };
+      } else if (hasPersonalContent) {
+        // User has existing budgets AND non-empty legacy personal data:
+        // convert legacy personal data once into a normal budget (renameable, shareable, deletable).
+        const desiredName = pickUniqueBudgetName(
+          sourceData.budgetName?.trim() || trSync("Privat", "Personal"),
+          parsed,
+        );
+        const cleanPayload = {
+          ...stripLegacyMigrationFields(sourceData),
+          onboardingComplete: true,
+        };
+        const newId = await createHousehold(desiredName, cleanPayload);
+        await markLegacyPersonalMigrated(personalRecord, newId);
+        parsed = extractHouseholds(await getMyHouseholds());
+        if (currentWs.kind === "personal") {
+          const record = await loadHouseholdData(newId);
+          targetWorkspace = {
+            kind: "household",
+            householdId: newId,
+            name: desiredName,
+          };
+          targetPrefetched = { householdId: newId, record };
+        }
+      } else {
+        // Existing budgets exist and legacy personal budget is empty or already migrated:
+        // silently retire legacy personal budget and open an existing budget if currently on personal.
+        if (!alreadyMigrated && personalRecord) {
+          await markLegacyPersonalMigrated(personalRecord, parsed[0].id);
+        }
+        const currentStillValid =
+          currentWs.kind === "household" &&
+          parsed.some((h) => h.id === currentWs.householdId);
+        if (!currentStillValid) {
+          const fallback = parsed[0];
+          const record = await loadHouseholdData(fallback.id);
+          targetWorkspace = {
+            kind: "household",
+            householdId: fallback.id,
+            name: fallback.name,
+          };
+          targetPrefetched = { householdId: fallback.id, record };
+        }
+      }
+
+      await setLocalStorageOwner(userId);
+      setHouseholds(parsed);
+
+      if (targetWorkspace && targetPrefetched) {
+        prefetchedRecordRef.current = targetPrefetched;
+        workspaceEpochRef.current += 1;
+        clearPendingSyncState();
+        await switchWorkspaceLocal(
+          targetWorkspace,
+          targetPrefetched.record.payload,
+        );
+      } else if (currentWs.kind === "household") {
+        const match = parsed.find((h) => h.id === currentWs.householdId);
+        if (match && match.name !== currentWs.name) {
+          void updateWorkspaceName(currentWs.householdId, match.name);
+        }
+      }
+
+      setUnifiedReadyUserId(userId);
+    })();
+
+    unifyingPromiseRef.current = run;
+    try {
+      await run;
+    } finally {
+      if (unifyingPromiseRef.current === run) {
+        unifyingPromiseRef.current = null;
+      }
+    }
+  }, [
+    session,
+    getLocalStorageOwner,
+    purgeAllHouseholdCaches,
+    readWorkspaceCacheLocal,
+    markLegacyPersonalMigrated,
+    setLocalStorageOwner,
+    clearPendingSyncState,
+    switchWorkspaceLocal,
+    updateWorkspaceName,
+  ]);
+
+  // Run one-time unified budget bootstrap/migration whenever a signed-in user starts up.
+  useEffect(() => {
+    if (!ready || !authReady) return;
+    if (!session) {
+      setUnifiedReadyUserId(null);
+      setHouseholds([]);
+      return;
+    }
+    if (unifiedReadyUserId === session.user.id) return;
+
+    let active = true;
+    setCloudEnabled(false);
+    setCloudSyncStatus("loading");
+
+    ensureUnifiedBudgets().catch(() => {
+      if (!active) return;
+      setCloudEnabled(false);
+      setCloudSyncStatus("error");
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [ready, authReady, session?.user.id, unifiedReadyUserId, ensureUnifiedBudgets]);
 
   // Safety invariant: when auth is confirmed signed-out (never during cold boot),
-  // return to personal workspace and purge all shared household caches from device.
+  // return to local workspace and purge all shared household caches from device.
   useEffect(() => {
     if (!ready || !authReady || session) return;
     if (workspace.kind === "household") {
@@ -234,20 +468,65 @@ export function useCloudSync({
     [setDataForWorkspace],
   );
 
+  const activateFallbackBudgetAfterRemoval = useCallback(
+    async (removedHouseholdId: string) => {
+      const updatedList = await refreshHouseholds();
+      const remaining = updatedList.filter((h) => h.id !== removedHouseholdId);
+
+      if (remaining.length > 0) {
+        const next = remaining[0];
+        const record = await loadHouseholdData(next.id);
+        prefetchedRecordRef.current = { householdId: next.id, record };
+        workspaceEpochRef.current += 1;
+        clearPendingSyncState();
+        await switchWorkspaceLocal(
+          { kind: "household", householdId: next.id, name: next.name },
+          record.payload,
+        );
+        return;
+      }
+
+      // If the user removed their very last budget, create a fresh empty unified budget automatically.
+      const current = latestDataRef.current;
+      const defaultName = trSync("Privat", "Personal");
+      const freshPayload: AppData = {
+        ...seed,
+        onboardingComplete: true,
+        locale: current.locale ?? "nb",
+        currency: current.currency ?? "NOK",
+      };
+      const newId = await createHousehold(defaultName, freshPayload);
+      const record = await loadHouseholdData(newId);
+      prefetchedRecordRef.current = { householdId: newId, record };
+      workspaceEpochRef.current += 1;
+      clearPendingSyncState();
+      await switchWorkspaceLocal(
+        { kind: "household", householdId: newId, name: defaultName },
+        record.payload,
+      );
+      await refreshHouseholds();
+    },
+    [refreshHouseholds, clearPendingSyncState, switchWorkspaceLocal],
+  );
+
   const handleRevokedHousehold = useCallback(
     async (householdId: string, householdName: string) => {
       workspaceEpochRef.current += 1;
       clearPendingSyncState();
-      // Switch locally to personal FIRST so outgoing household isn't re-persisted after deletion.
-      await switchWorkspaceLocal({ kind: "personal" });
       await removeHouseholdLocalCache(householdId);
-      void refreshHouseholds();
+      try {
+        await activateFallbackBudgetAfterRemoval(householdId);
+      } catch {
+        await switchWorkspaceLocal({ kind: "personal" });
+        void refreshHouseholds();
+      }
       revokedCbRef.current?.(householdName);
     },
     [
       clearPendingSyncState,
-      switchWorkspaceLocal,
       removeHouseholdLocalCache,
+      activateFallbackBudgetAfterRemoval,
+      switchWorkspaceLocal,
       refreshHouseholds,
     ],
   );
@@ -260,6 +539,8 @@ export function useCloudSync({
     if (revisionRef.current === null) return;
 
     const targetWs = workspaceRef.current;
+    if (targetWs.kind !== "household") return;
+
     const targetKey = workspaceKeyRef.current;
     const targetEpoch = workspaceEpochRef.current;
     const nextPayload = queuedPayloadRef.current;
@@ -283,14 +564,11 @@ export function useCloudSync({
 
     const runSave = (async () => {
       try {
-        const saved =
-          targetWs.kind === "personal"
-            ? await savePersonalCloud(nextPayload, revisionRef.current!)
-            : await saveHouseholdData(
-                targetWs.householdId,
-                nextPayload,
-                revisionRef.current!,
-              );
+        const saved = await saveHouseholdData(
+          targetWs.householdId,
+          nextPayload,
+          revisionRef.current!,
+        );
 
         if (
           workspaceKeyRef.current !== targetKey ||
@@ -314,7 +592,7 @@ export function useCloudSync({
           return;
         }
 
-        if (targetWs.kind === "household" && isAccessRevokedError(error)) {
+        if (isAccessRevokedError(error)) {
           queuedPayloadRef.current = null;
           await handleRevokedHousehold(targetWs.householdId, targetWs.name);
           return;
@@ -323,10 +601,7 @@ export function useCloudSync({
         const message = error instanceof Error ? error.message : String(error);
         if (message.includes("Revision conflict")) {
           try {
-            const latest =
-              targetWs.kind === "personal"
-                ? await loadPersonalCloud()
-                : await loadHouseholdData(targetWs.householdId);
+            const latest = await loadHouseholdData(targetWs.householdId);
             if (
               workspaceKeyRef.current !== targetKey ||
               workspaceEpochRef.current !== targetEpoch
@@ -366,7 +641,7 @@ export function useCloudSync({
     }
   }, [applyRemoteRecord, handleRevokedHousehold]);
 
-  // Bootstrap / load whenever user or active workspace changes.
+  // Load active cloud budget once unified budgets are ready for this signed-in user.
   useEffect(() => {
     if (!ready || !authReady || !session) {
       setCloudEnabled(false);
@@ -375,32 +650,30 @@ export function useCloudSync({
       return;
     }
 
+    if (unifiedReadyUserId !== session.user.id) {
+      return;
+    }
+
+    if (workspace.kind !== "household") {
+      return;
+    }
+
     let active = true;
     const expectedKey = activeWorkspaceKey;
     const expectedEpoch = (workspaceEpochRef.current += 1);
+    const targetHouseholdId = workspace.householdId;
+    const targetHouseholdName = workspace.name;
     clearPendingSyncState();
     setCloudEnabled(false);
     setCloudSyncStatus("loading");
 
     const loadInitial = async (): Promise<CloudDataRecord> => {
-      if (workspace.kind === "personal") {
-        const localOwner = await getLocalStorageOwner();
-        const isDifferentUser =
-          localOwner !== null && localOwner !== session.user.id;
-        if (isDifferentUser) {
-          await purgeAllHouseholdCaches();
-        }
-        const initialPayload = isDifferentUser ? seed : latestDataRef.current;
-        const record = await bootstrapPersonalCloud(initialPayload);
-        await setLocalStorageOwner(session.user.id);
-        return record;
-      }
       const prefetched = prefetchedRecordRef.current;
-      if (prefetched && prefetched.householdId === workspace.householdId) {
+      if (prefetched && prefetched.householdId === targetHouseholdId) {
         prefetchedRecordRef.current = null;
         return prefetched.record;
       }
-      return loadHouseholdData(workspace.householdId);
+      return loadHouseholdData(targetHouseholdId);
     };
 
     loadInitial()
@@ -422,8 +695,8 @@ export function useCloudSync({
         ) {
           return;
         }
-        if (workspace.kind === "household" && isAccessRevokedError(error)) {
-          void handleRevokedHousehold(workspace.householdId, workspace.name);
+        if (isAccessRevokedError(error)) {
+          void handleRevokedHousehold(targetHouseholdId, targetHouseholdName);
           return;
         }
         setCloudEnabled(false);
@@ -441,23 +714,23 @@ export function useCloudSync({
     ready,
     authReady,
     session?.user.id,
+    unifiedReadyUserId,
     activeWorkspaceKey,
+    workspace.kind,
     applyRemoteRecord,
     clearPendingSyncState,
     handleRevokedHousehold,
-    getLocalStorageOwner,
-    purgeAllHouseholdCaches,
-    setLocalStorageOwner,
   ]);
 
   // Attach Realtime subscription whenever cloud sync is enabled (including after offline recovery).
   useEffect(() => {
     if (!ready || !authReady || !session || !cloudEnabled) return;
+    const targetWs = workspaceRef.current;
+    if (targetWs.kind !== "household") return;
 
     let active = true;
     const expectedKey = activeWorkspaceKey;
     const expectedEpoch = workspaceEpochRef.current;
-    const targetWs = workspaceRef.current;
 
     const handleRealtime = (next: CloudDataRecord) => {
       if (
@@ -479,10 +752,7 @@ export function useCloudSync({
       applyRemoteRecord(next, expectedKey, expectedEpoch);
     };
 
-    const channel =
-      targetWs.kind === "personal"
-        ? subscribeToPersonalCloud(session.user.id, handleRealtime)
-        : subscribeToHousehold(targetWs.householdId, handleRealtime);
+    const channel = subscribeToHousehold(targetWs.householdId, handleRealtime);
 
     return () => {
       active = false;
@@ -502,6 +772,7 @@ export function useCloudSync({
     if (!ready || !authReady || !session || !cloudEnabled || switchingWorkspace) {
       return;
     }
+    if (workspaceRef.current.kind !== "household") return;
     if (revisionRef.current === null) return;
 
     const currentJson = serializePayload(data);
@@ -540,13 +811,10 @@ export function useCloudSync({
       if (nextState !== "active") return;
       if (inFlightRef.current || queuedPayloadRef.current) return;
       const targetWs = workspaceRef.current;
+      if (targetWs.kind !== "household") return;
       const targetKey = workspaceKeyRef.current;
       const targetEpoch = workspaceEpochRef.current;
-      const fetchLatest =
-        targetWs.kind === "personal"
-          ? loadPersonalCloud()
-          : loadHouseholdData(targetWs.householdId);
-      fetchLatest
+      loadHouseholdData(targetWs.householdId)
         .then((latest) => {
           if (
             workspaceKeyRef.current !== targetKey ||
@@ -565,7 +833,7 @@ export function useCloudSync({
           ) {
             return;
           }
-          if (targetWs.kind === "household" && isAccessRevokedError(error)) {
+          if (isAccessRevokedError(error)) {
             void handleRevokedHousehold(targetWs.householdId, targetWs.name);
           }
         });
@@ -592,6 +860,7 @@ export function useCloudSync({
     if (
       session &&
       cloudEnabled &&
+      workspaceRef.current.kind === "household" &&
       revisionRef.current !== null &&
       serializePayload(latestDataRef.current) !== lastSyncedJsonRef.current
     ) {
@@ -649,7 +918,7 @@ export function useCloudSync({
         const current = latestDataRef.current;
         const initialPayload: AppData =
           seedMode === "current"
-            ? { ...migrateAppData(current), onboardingComplete: true }
+            ? { ...stripLegacyMigrationFields(current), onboardingComplete: true }
             : {
                 ...seed,
                 onboardingComplete: true,
@@ -727,21 +996,19 @@ export function useCloudSync({
           await inFlightPromiseRef.current;
         }
         await leaveHousehold(householdId);
-        if (isCurrent) {
-          workspaceEpochRef.current += 1;
-          clearPendingSyncState();
-          await switchWorkspaceLocal({ kind: "personal" });
-        }
         await removeHouseholdLocalCache(householdId);
-        await refreshHouseholds();
+        if (isCurrent) {
+          await activateFallbackBudgetAfterRemoval(householdId);
+        } else {
+          await refreshHouseholds();
+        }
       } finally {
         setSwitchingWorkspace(false);
       }
     },
     [
-      clearPendingSyncState,
-      switchWorkspaceLocal,
       removeHouseholdLocalCache,
+      activateFallbackBudgetAfterRemoval,
       refreshHouseholds,
     ],
   );
@@ -757,21 +1024,19 @@ export function useCloudSync({
           await inFlightPromiseRef.current;
         }
         await deleteGroup(householdId);
-        if (isCurrent) {
-          workspaceEpochRef.current += 1;
-          clearPendingSyncState();
-          await switchWorkspaceLocal({ kind: "personal" });
-        }
         await removeHouseholdLocalCache(householdId);
-        await refreshHouseholds();
+        if (isCurrent) {
+          await activateFallbackBudgetAfterRemoval(householdId);
+        } else {
+          await refreshHouseholds();
+        }
       } finally {
         setSwitchingWorkspace(false);
       }
     },
     [
-      clearPendingSyncState,
-      switchWorkspaceLocal,
       removeHouseholdLocalCache,
+      activateFallbackBudgetAfterRemoval,
       refreshHouseholds,
     ],
   );
@@ -790,15 +1055,13 @@ export function useCloudSync({
   const refreshPersonalCloud = useCallback(async () => {
     if (!session || !cloudEnabled) return null;
     const targetWs = workspaceRef.current;
+    if (targetWs.kind !== "household") return null;
     const targetKey = workspaceKeyRef.current;
     const targetEpoch = workspaceEpochRef.current;
     setCloudSyncStatus("loading");
     try {
       await flushPendingBeforeSwitch();
-      const latest =
-        targetWs.kind === "personal"
-          ? await loadPersonalCloud()
-          : await loadHouseholdData(targetWs.householdId);
+      const latest = await loadHouseholdData(targetWs.householdId);
       const localJson = serializePayload(latestDataRef.current);
       if (
         lastSyncedJsonRef.current !== null &&
@@ -816,7 +1079,6 @@ export function useCloudSync({
       if (
         workspaceKeyRef.current === targetKey &&
         workspaceEpochRef.current === targetEpoch &&
-        targetWs.kind === "household" &&
         isAccessRevokedError(error)
       ) {
         await handleRevokedHousehold(targetWs.householdId, targetWs.name);
@@ -833,33 +1095,26 @@ export function useCloudSync({
   ]);
 
   const activatePersonalCloud = useCallback(async () => {
-    if (!session) throw new Error("Du må være innlogget.");
+    if (!session) throw new Error(trSync("Du må være innlogget.", "You must be signed in."));
+    if (unifiedReadyUserId !== session.user.id) {
+      await ensureUnifiedBudgets();
+      return;
+    }
     const targetWs = workspaceRef.current;
+    if (targetWs.kind !== "household") {
+      await ensureUnifiedBudgets();
+      return;
+    }
     const targetKey = workspaceKeyRef.current;
     const targetEpoch = workspaceEpochRef.current;
     setCloudSyncStatus("loading");
     try {
-      let record: CloudDataRecord;
-      if (targetWs.kind === "personal") {
-        const localOwner = await getLocalStorageOwner();
-        const isDifferentUser =
-          localOwner !== null && localOwner !== session.user.id;
-        if (isDifferentUser) {
-          await purgeAllHouseholdCaches();
-        }
-        record = await bootstrapPersonalCloud(
-          isDifferentUser ? seed : latestDataRef.current,
-        );
-        await setLocalStorageOwner(session.user.id);
-      } else {
-        record = await loadHouseholdData(targetWs.householdId);
-      }
+      const record = await loadHouseholdData(targetWs.householdId);
       applyRemoteRecord(record, targetKey, targetEpoch);
     } catch (error: unknown) {
       if (
         workspaceKeyRef.current === targetKey &&
         workspaceEpochRef.current === targetEpoch &&
-        targetWs.kind === "household" &&
         isAccessRevokedError(error)
       ) {
         await handleRevokedHousehold(targetWs.householdId, targetWs.name);
@@ -869,11 +1124,10 @@ export function useCloudSync({
     }
   }, [
     session,
+    unifiedReadyUserId,
+    ensureUnifiedBudgets,
     applyRemoteRecord,
     handleRevokedHousehold,
-    getLocalStorageOwner,
-    purgeAllHouseholdCaches,
-    setLocalStorageOwner,
   ]);
 
   const pullToRefresh = useCallback(async () => {
@@ -902,26 +1156,47 @@ export function useCloudSync({
     refreshHouseholds,
   ]);
 
+  const loadBudgetPayload = useCallback(
+    async (householdId: string): Promise<AppData> => {
+      if (
+        workspaceRef.current.kind === "household" &&
+        workspaceRef.current.householdId === householdId
+      ) {
+        return latestDataRef.current;
+      }
+      if (session) {
+        const record = await loadHouseholdData(householdId);
+        await writeWorkspaceCacheLocal(
+          { kind: "household", householdId, name: "" },
+          record.payload,
+        );
+        return record.payload;
+      }
+      return readWorkspaceCacheLocal({
+        kind: "household",
+        householdId,
+        name: "",
+      });
+    },
+    [session, writeWorkspaceCacheLocal, readWorkspaceCacheLocal],
+  );
+
   const mutateOtherWorkspace = useCallback(
     async (
       target: ActiveWorkspace,
       mutator: (prev: AppData) => AppData,
-    ): Promise<void> => {
-      if (session) {
-        const loadTarget = () =>
-          target.kind === "personal"
-            ? loadPersonalCloud()
-            : loadHouseholdData(target.householdId);
-        const saveTarget = (payload: AppData, revision: number) =>
-          target.kind === "personal"
-            ? savePersonalCloud(payload, revision)
-            : saveHouseholdData(target.householdId, payload, revision);
-
-        let record = await loadTarget();
+    ): Promise<AppData> => {
+      if (session && target.kind === "household") {
+        let record = await loadHouseholdData(target.householdId);
         let nextPayload = migrateAppData(mutator(migrateAppData(record.payload)));
         try {
-          const saved = await saveTarget(nextPayload, record.revision);
+          const saved = await saveHouseholdData(
+            target.householdId,
+            nextPayload,
+            record.revision,
+          );
           await writeWorkspaceCacheLocal(target, saved.payload);
+          return saved.payload;
         } catch (error: unknown) {
           // Retry once against latest revision on optimistic-lock conflict.
           const msg =
@@ -929,22 +1204,26 @@ export function useCloudSync({
               ? String((error as { message?: unknown }).message || "")
               : "";
           if (msg.toLowerCase().includes("conflict")) {
-            record = await loadTarget();
+            record = await loadHouseholdData(target.householdId);
             nextPayload = migrateAppData(
               mutator(migrateAppData(record.payload)),
             );
-            const saved = await saveTarget(nextPayload, record.revision);
+            const saved = await saveHouseholdData(
+              target.householdId,
+              nextPayload,
+              record.revision,
+            );
             await writeWorkspaceCacheLocal(target, saved.payload);
-          } else {
-            throw error;
+            return saved.payload;
           }
+          throw error;
         }
-        return;
       }
 
       const localPrev = await readWorkspaceCacheLocal(target);
       const localNext = migrateAppData(mutator(localPrev));
       await writeWorkspaceCacheLocal(target, localNext);
+      return localNext;
     },
     [session, readWorkspaceCacheLocal, writeWorkspaceCacheLocal],
   );
@@ -956,6 +1235,7 @@ export function useCloudSync({
     setCloudSyncStatus("off");
     setLastCloudSyncAt(null);
     setHouseholds([]);
+    setUnifiedReadyUserId(null);
   }, [clearPendingSyncState]);
 
   return {
@@ -967,6 +1247,7 @@ export function useCloudSync({
     households,
     refreshHouseholds,
     switchWorkspace,
+    loadBudgetPayload,
     mutateOtherWorkspace,
     createAndActivateHousehold,
     joinAndActivateHousehold,

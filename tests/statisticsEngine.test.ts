@@ -9,6 +9,8 @@ import {
   getShareForFilter,
   isSharedItem,
   resolveItemShares,
+  sanitizePersonFilter,
+  togglePersonFilterBucket,
 } from "../src/domain/statisticsEngine";
 import type { AppData, Person, Subscription } from "../src/domain/types";
 
@@ -73,17 +75,41 @@ describe("resolveItemShares & getShareForFilter", () => {
     );
   });
 
-  it("computes exact share for all, shared, and specific person filters", () => {
+  it("computes exact share for all, shared, single, and multi-select person filters", () => {
     const split = [
       { personId: "p-ola", share: 50 },
       { personId: "p-sara", share: 50 },
     ];
     assert.equal(getShareForFilter(split, "all", VALID_IDS), 100);
-    assert.equal(getShareForFilter(split, "shared", VALID_IDS), 0);
-    assert.equal(getShareForFilter(split, "p-ola", VALID_IDS), 50);
-    assert.equal(getShareForFilter(split, "p-emma", VALID_IDS), 0);
-    assert.equal(getShareForFilter(undefined, "shared", VALID_IDS), 100);
-    assert.equal(getShareForFilter(undefined, "p-ola", VALID_IDS), 0);
+    assert.equal(getShareForFilter(split, ["shared"], VALID_IDS), 0);
+    assert.equal(getShareForFilter(split, ["p-ola"], VALID_IDS), 50);
+    assert.equal(getShareForFilter(split, ["p-ola", "p-sara"], VALID_IDS), 100);
+    assert.equal(getShareForFilter(split, ["p-emma"], VALID_IDS), 0);
+    assert.equal(getShareForFilter(undefined, ["shared"], VALID_IDS), 100);
+    assert.equal(getShareForFilter(undefined, ["p-ola"], VALID_IDS), 0);
+    assert.equal(getShareForFilter(undefined, ["shared", "p-ola"], VALID_IDS), 100);
+  });
+
+  it("toggles and sanitizes multi-select PersonFilter cleanly", () => {
+    let f = togglePersonFilterBucket("all", "p-ola");
+    assert.deepEqual(f, ["p-ola"]);
+    f = togglePersonFilterBucket(f, "p-sara");
+    assert.deepEqual(f, ["p-ola", "p-sara"]);
+    f = togglePersonFilterBucket(f, "shared");
+    assert.deepEqual(f, ["p-ola", "p-sara", "shared"]);
+    f = togglePersonFilterBucket(f, "p-ola");
+    assert.deepEqual(f, ["p-sara", "shared"]);
+    f = togglePersonFilterBucket(f, "p-sara");
+    assert.deepEqual(f, ["shared"]);
+    f = togglePersonFilterBucket(f, "shared");
+    assert.equal(f, "all");
+
+    assert.deepEqual(
+      sanitizePersonFilter(["p-ola", "removed-id", "shared"], VALID_IDS),
+      ["p-ola", "shared"],
+    );
+    assert.equal(sanitizePersonFilter(["removed-id"], VALID_IDS), "all");
+    assert.equal(sanitizePersonFilter(["shared"], new Set()), "all");
   });
 
   it("formats filtered share hints only for partial shares", () => {
@@ -344,15 +370,15 @@ describe("computeStatistics", () => {
       ],
     });
 
-    const novOla = computeStatistics(data, "2026-11", false, "p-ola");
+    const novOla = computeStatistics(data, "2026-11", false, ["p-ola"]);
     assert.equal(novOla.expense, 1000 + 1500);
 
-    const yearOla = computeStatistics(data, "2026-11", true, "p-ola");
+    const yearOla = computeStatistics(data, "2026-11", true, ["p-ola"]);
     // 1000 * 12 (half of recurring Strøm) + 1500 (Nov once) + 3000 (Dec once)
     assert.equal(yearOla.expense, 12000 + 1500 + 3000);
   });
 
-  it("includes Felles items at 100% when filtering Statistics by a person while keeping peopleBreakdown conservation", () => {
+  it("filters Statistics exclusively to selected people/shared buckets while keeping peopleBreakdown conservation", () => {
     const data = makeData({
       expenses: [
         {
@@ -384,9 +410,21 @@ describe("computeStatistics", () => {
       ],
     });
 
-    const olaStats = computeStatistics(data, "2026-11", false, "p-ola");
-    // Ola sees own (2000) + 100% of Felles (6000) = 8000, matching Overview/Budget
-    assert.equal(olaStats.expense, 8000);
+    const olaStats = computeStatistics(data, "2026-11", false, ["p-ola"]);
+    // Ola alone sees ONLY own assigned items (2000) — Felles is excluded unless selected
+    assert.equal(olaStats.expense, 2000);
+
+    const olaAndSaraStats = computeStatistics(data, "2026-11", false, [
+      "p-ola",
+      "p-sara",
+    ]);
+    assert.equal(olaAndSaraStats.expense, 2900);
+
+    const olaAndSharedStats = computeStatistics(data, "2026-11", false, [
+      "shared",
+      "p-ola",
+    ]);
+    assert.equal(olaAndSharedStats.expense, 8000);
 
     const allStats = computeStatistics(data, "2026-11", false, "all");
     // Card 3 peopleBreakdown keeps strict zero-double-counting conservation
@@ -400,7 +438,7 @@ describe("computeStatistics", () => {
 });
 
 describe("getBudgetShareForPerson & isSharedItem", () => {
-  it("includes Felles items at 100% in every individual person budget", () => {
+  it("routes Felles items only to All or filters that explicitly include shared", () => {
     assert.equal(isSharedItem(undefined, VALID_IDS), true);
     assert.equal(
       isSharedItem([{ personId: "removed-id", share: 100 }], VALID_IDS),
@@ -412,27 +450,39 @@ describe("getBudgetShareForPerson & isSharedItem", () => {
     );
 
     assert.equal(getBudgetShareForPerson(undefined, "all", VALID_IDS), 100);
-    assert.equal(getBudgetShareForPerson(undefined, "shared", VALID_IDS), 100);
-    assert.equal(getBudgetShareForPerson(undefined, "p-ola", VALID_IDS), 100);
-    assert.equal(getBudgetShareForPerson(undefined, "p-sara", VALID_IDS), 100);
-    assert.equal(getBudgetShareForPerson(undefined, "p-emma", VALID_IDS), 100);
-    assert.equal(getBudgetShareForPerson(undefined, "p-liam", VALID_IDS), 100);
+    assert.equal(getBudgetShareForPerson(undefined, ["shared"], VALID_IDS), 100);
+    assert.equal(
+      getBudgetShareForPerson(undefined, ["shared", "p-ola"], VALID_IDS),
+      100,
+    );
+    assert.equal(getBudgetShareForPerson(undefined, ["p-ola"], VALID_IDS), 0);
+    assert.equal(getBudgetShareForPerson(undefined, ["p-sara"], VALID_IDS), 0);
+    assert.equal(getBudgetShareForPerson(undefined, ["p-emma"], VALID_IDS), 0);
+    assert.equal(getBudgetShareForPerson(undefined, ["p-liam"], VALID_IDS), 0);
   });
 
-  it("allocates split and solo items only to their assigned people", () => {
+  it("allocates split and solo items only to their assigned people and combines multi-select shares", () => {
     const split = [
       { personId: "p-ola", share: 60 },
       { personId: "p-sara", share: 40 },
     ];
     assert.equal(getBudgetShareForPerson(split, "all", VALID_IDS), 100);
-    assert.equal(getBudgetShareForPerson(split, "shared", VALID_IDS), 0);
-    assert.equal(getBudgetShareForPerson(split, "p-ola", VALID_IDS), 60);
-    assert.equal(getBudgetShareForPerson(split, "p-sara", VALID_IDS), 40);
-    assert.equal(getBudgetShareForPerson(split, "p-emma", VALID_IDS), 0);
+    assert.equal(getBudgetShareForPerson(split, ["shared"], VALID_IDS), 0);
+    assert.equal(getBudgetShareForPerson(split, ["p-ola"], VALID_IDS), 60);
+    assert.equal(getBudgetShareForPerson(split, ["p-sara"], VALID_IDS), 40);
+    assert.equal(
+      getBudgetShareForPerson(split, ["p-ola", "p-sara"], VALID_IDS),
+      100,
+    );
+    assert.equal(getBudgetShareForPerson(split, ["p-emma"], VALID_IDS), 0);
 
     const soloEmma = [{ personId: "p-emma", share: 100 }];
-    assert.equal(getBudgetShareForPerson(soloEmma, "p-emma", VALID_IDS), 100);
-    assert.equal(getBudgetShareForPerson(soloEmma, "p-ola", VALID_IDS), 0);
-    assert.equal(getBudgetShareForPerson(soloEmma, "shared", VALID_IDS), 0);
+    assert.equal(getBudgetShareForPerson(soloEmma, ["p-emma"], VALID_IDS), 100);
+    assert.equal(
+      getBudgetShareForPerson(soloEmma, ["p-ola", "p-emma"], VALID_IDS),
+      100,
+    );
+    assert.equal(getBudgetShareForPerson(soloEmma, ["p-ola"], VALID_IDS), 0);
+    assert.equal(getBudgetShareForPerson(soloEmma, ["shared"], VALID_IDS), 0);
   });
 });

@@ -1,5 +1,6 @@
 import type {
   AppData,
+  AppLocale,
   BudgetItem,
   Insurance,
   Person,
@@ -146,18 +147,104 @@ export function resolveItemShares(
 }
 
 /**
- * Returns the percentage (0..100) of an item that applies to a given PersonFilter
- * (exclusive buckets — used in Statistics so Σ people + Felles === 100%).
+ * Returns true when no person/shared filter is active (whole budget view).
+ */
+export function isAllPersonFilter(filter: PersonFilter): boolean {
+  return filter === "all" || (Array.isArray(filter) && filter.length === 0);
+}
+
+/**
+ * Returns the active multi-select bucket IDs ("shared" and/or person IDs),
+ * or an empty array when viewing the whole budget ("all").
+ */
+export function getSelectedFilterIds(filter: PersonFilter): OwnerBucketId[] {
+  if (isAllPersonFilter(filter)) return [];
+  const list = Array.isArray(filter) ? filter : [filter];
+  return [...new Set(list.filter(Boolean))];
+}
+
+/**
+ * Returns true when a specific bucket ("shared" or a person ID) is selected.
+ */
+export function isFilterBucketSelected(
+  filter: PersonFilter,
+  bucketId: OwnerBucketId,
+): boolean {
+  return getSelectedFilterIds(filter).includes(bucketId);
+}
+
+/**
+ * Toggles a bucket ("shared" or a person ID) in a multi-select PersonFilter.
+ * Unselecting the last active bucket returns "all" (entire budget).
+ */
+export function togglePersonFilterBucket(
+  current: PersonFilter,
+  bucketId: OwnerBucketId,
+): PersonFilter {
+  const selected = getSelectedFilterIds(current);
+  const next = selected.includes(bucketId)
+    ? selected.filter((id) => id !== bucketId)
+    : [...selected, bucketId];
+  return next.length === 0 ? "all" : next;
+}
+
+/**
+ * Removes deleted/invalid person IDs from a filter, falling back to "all"
+ * when no people exist or nothing valid remains.
+ */
+export function sanitizePersonFilter(
+  filter: PersonFilter,
+  validPersonIds: Set<string>,
+): PersonFilter {
+  if (validPersonIds.size === 0 || isAllPersonFilter(filter)) return "all";
+  const cleaned = getSelectedFilterIds(filter).filter(
+    (id) => id === "shared" || validPersonIds.has(id),
+  );
+  return cleaned.length === 0 ? "all" : cleaned;
+}
+
+/**
+ * Human-readable summary of the active person/department filter.
+ */
+export function formatPersonFilterLabel(
+  filter: PersonFilter,
+  people: Person[],
+  locale: AppLocale = getFormattingPreferences().locale,
+): string {
+  const isEn = locale === "en";
+  const selected = getSelectedFilterIds(filter);
+  if (selected.length === 0) return isEn ? "All" : "Alle";
+  const byId = new Map(people.map((p) => [p.id, p.name]));
+  const names = selected
+    .map((id) => (id === "shared" ? (isEn ? "Shared" : "Felles") : byId.get(id)))
+    .filter((n): n is string => Boolean(n));
+  if (names.length === 0) return isEn ? "All" : "Alle";
+  return names.join(", ");
+}
+
+/**
+ * Returns the percentage (0..100) of an item that applies to a given PersonFilter.
+ * - "all" -> 100 for all items
+ * - ["shared"] -> 100 for Felles items only, 0 for person-assigned items
+ * - [p1, ...] -> sum of assigned split shares for selected buckets (exclusive;
+ *   Felles items are only included if "shared" is also selected).
  */
 export function getShareForFilter(
   splits: PersonSplit[] | undefined,
   filter: PersonFilter,
   validPersonIds: Set<string>,
 ): number {
-  if (filter === "all") return 100;
+  if (isAllPersonFilter(filter)) return 100;
+  const selected = new Set(getSelectedFilterIds(filter));
+  if (selected.size === 0) return 100;
   const shares = resolveItemShares(splits, validPersonIds);
-  const match = shares.find((s) => s.bucketId === filter);
-  return match ? match.share : 0;
+  let total = 0;
+  for (const s of shares) {
+    if (selected.has(s.bucketId)) {
+      total += s.share;
+    }
+  }
+  return Math.min(100, total);
 }
 
 /**
@@ -172,23 +259,18 @@ export function isSharedItem(
 }
 
 /**
- * Budget-view share (0..100) where all Felles items appear at 100% in EVERY
- * person's budget:
- * - "all"      -> 100 for all items
- * - "shared"   -> 100 for Felles items only, 0 otherwise
- * - <personId> -> 100 for Felles items, person's split share (1..100) if included, else 0
+ * Budget-view share (0..100) for the active multi-select PersonFilter:
+ * - "all" -> 100 for all items
+ * - ["shared"] -> 100 for Felles items only, 0 otherwise
+ * - [personId, ...] -> sum of split shares belonging to the selected people/departments
+ *   (and 100 for Felles items if "shared" is also selected).
  */
 export function getBudgetShareForPerson(
   splits: PersonSplit[] | undefined,
   personFilter: PersonFilter,
   validPersonIds: Set<string>,
 ): number {
-  if (personFilter === "all") return 100;
-  const normalized = normalizeSplits(splits, validPersonIds);
-  if (!normalized || normalized.length === 0) return 100;
-  if (personFilter === "shared") return 0;
-  const match = normalized.find((s) => s.personId === personFilter);
-  return match ? match.share : 0;
+  return getShareForFilter(splits, personFilter, validPersonIds);
 }
 
 export function isItemInPersonBudget(

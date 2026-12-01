@@ -10,7 +10,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type { AppData, Person, PersonFilter } from "../domain/types";
-import { computeStatistics } from "../domain/statisticsEngine";
+import {
+  computeStatistics,
+  isAllPersonFilter,
+  sanitizePersonFilter,
+} from "../domain/statisticsEngine";
 import { countText, fmtPct, kr } from "../domain/formatters";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
@@ -65,16 +69,10 @@ export function StatisticsModal({
   }, [visible, initialPersonFilter, data.people.length]);
 
   useEffect(() => {
-    if (data.people.length === 0 && personFilter !== "all") {
-      setPersonFilter("all");
-      return;
-    }
-    if (
-      personFilter !== "all" &&
-      personFilter !== "shared" &&
-      !data.people.some((p) => p.id === personFilter)
-    ) {
-      setPersonFilter("all");
+    const validIds = new Set(data.people.map((p) => p.id));
+    const sanitized = sanitizePersonFilter(personFilter, validIds);
+    if (JSON.stringify(sanitized) !== JSON.stringify(personFilter)) {
+      setPersonFilter(sanitized);
     }
   }, [data.people, personFilter]);
 
@@ -356,7 +354,7 @@ export function StatisticsModal({
             </View>
 
             {/* Kort 3: Fordeling per person / avdeling (kun når personer/avdelinger er lagt til og filter === "all") */}
-            {data.people.length > 0 && personFilter === "all" ? (() => {
+            {data.people.length > 0 && isAllPersonFilter(personFilter) ? (() => {
               const hasDepts = data.people.some((p) => p.kind === "department");
               const hasPersons = data.people.some((p) => p.kind !== "department");
               const breakdownTitle =

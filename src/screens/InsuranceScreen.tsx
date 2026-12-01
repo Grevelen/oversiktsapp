@@ -33,6 +33,7 @@ import {
   formatFilteredShareHint,
   getBudgetShareForPerson,
   getPersonSortKey,
+  getSelectedFilterIds,
   isSharedItem,
 } from "../domain/statisticsEngine";
 import { useI18n } from "../i18n";
@@ -295,17 +296,21 @@ export function InsuranceScreen({
         />
       ) : null}
 
-      {filteredItems.length === 0 ? (
+      {filteredItems.length === 0 ? (() => {
+        const selectedIds = getSelectedFilterIds(personFilter);
+        const isSharedOnly =
+          selectedIds.length === 1 && selectedIds[0] === "shared";
+        return (
         <EmptyState
           icon="shield-checkmark-outline"
           title={
             items.length === 0
               ? tr("Ingen forsikringer ennå", "No insurance policies yet")
-              : personFilter === "shared"
+              : isSharedOnly
                 ? tr("Ingen felles forsikringer", "No shared insurance policies")
                 : tr(
-                    "Ingen forsikringer for valgt person",
-                    "No policies for this person",
+                    "Ingen forsikringer for dette valget",
+                    "No policies for this selection",
                   )
           }
           subtitle={
@@ -314,25 +319,26 @@ export function InsuranceScreen({
                   "Samle bil-, innbo-, reise- og personforsikringer for oversikt over årskostnaden.",
                   "Gather your car, home, travel, and personal policies to track annual costs.",
                 )
-              : personFilter === "shared"
+              : isSharedOnly
                 ? tr(
-                    "Velg «Felles» i toppteksten eller merk en forsikring som Felles.",
+                    "Velg «Alle» i toppteksten eller merk en forsikring som Felles.",
                     "Select “All” in the header or mark a policy as Shared.",
                   )
                 : tr(
-                    "Velg «Felles» i toppteksten eller knytt en forsikring til denne personen.",
-                    "Select “All” in the header or assign a policy to this person.",
+                    "Velg «Alle» i toppteksten eller knytt en forsikring til valgt person eller avdeling.",
+                    "Select “All” in the header or assign a policy to the selected person or department.",
                   )
           }
           actionLabel={
             items.length === 0
               ? tr("Legg til forsikring", "Add insurance")
-              : tr("Vis felles", "Show all")
+              : tr("Vis alle", "Show all")
           }
           actionIcon={items.length === 0 ? "add" : "people-outline"}
           onAction={items.length === 0 ? add : onResetPersonFilter}
         />
-      ) : (
+        );
+      })() : (
         <View>
           {displayEntries.map((entry, idx) => {
             if (entry.kind === "group") {

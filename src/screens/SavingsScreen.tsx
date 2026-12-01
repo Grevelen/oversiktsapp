@@ -28,6 +28,7 @@ import {
   formatFilteredShareHint,
   getBudgetShareForPerson,
   getPersonSortKey,
+  getSelectedFilterIds,
   isSharedItem,
 } from "../domain/statisticsEngine";
 import { useI18n } from "../i18n";
@@ -340,17 +341,21 @@ export function SavingsScreen({
         />
       ) : null}
 
-      {filteredGoals.length === 0 ? (
+      {filteredGoals.length === 0 ? (() => {
+        const selectedIds = getSelectedFilterIds(personFilter);
+        const isSharedOnly =
+          selectedIds.length === 1 && selectedIds[0] === "shared";
+        return (
         <EmptyState
           icon="flag-outline"
           title={
             goals.length === 0
               ? tr("Ingen sparemål ennå", "No savings goals yet")
-              : personFilter === "shared"
+              : isSharedOnly
                 ? tr("Ingen felles sparemål", "No shared savings goals")
                 : tr(
-                    "Ingen sparemål for valgt person",
-                    "No goals for this person",
+                    "Ingen sparemål for dette valget",
+                    "No goals for this selection",
                   )
           }
           subtitle={
@@ -359,25 +364,26 @@ export function SavingsScreen({
                   "Opprett en buffer, et sparemål eller fast fondssparing for å følge utviklingen.",
                   "Create an emergency fund, savings goal, or recurring investment to track your progress.",
                 )
-              : personFilter === "shared"
+              : isSharedOnly
                 ? tr(
-                    "Velg «Felles» i toppteksten eller merk et sparemål som Felles.",
+                    "Velg «Alle» i toppteksten eller merk et sparemål som Felles.",
                     "Select “All” in the header or mark a savings goal as Shared.",
                   )
                 : tr(
-                    "Velg «Felles» i toppteksten eller knytt et sparemål til denne personen.",
-                    "Select “All” in the header or assign a savings goal to this person.",
+                    "Velg «Alle» i toppteksten eller knytt et sparemål til valgt person eller avdeling.",
+                    "Select “All” in the header or assign a savings goal to the selected person or department.",
                   )
           }
           actionLabel={
             goals.length === 0
               ? tr("Opprett sparemål", "Create savings goal")
-              : tr("Vis felles", "Show all")
+              : tr("Vis alle", "Show all")
           }
           actionIcon={goals.length === 0 ? "add" : "people-outline"}
           onAction={goals.length === 0 ? add : onResetPersonFilter}
         />
-      ) : groupByCategory ? (
+        );
+      })() : groupByCategory ? (
         <View>
           {categorizedSections.map(({ category, items: list }) => {
             const sectionId = `goal-cat-${category}`;

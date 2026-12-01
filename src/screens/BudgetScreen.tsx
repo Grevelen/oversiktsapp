@@ -31,6 +31,8 @@ import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
   formatFilteredShareHint,
   getPersonSortKey,
+  getSelectedFilterIds,
+  isAllPersonFilter,
   isSharedItem,
 } from "../domain/statisticsEngine";
 import { useI18n } from "../i18n";
@@ -461,23 +463,28 @@ export function BudgetScreen({
       />
       {openSections.income ? (
         <>
-          {activeIncomes.length === 0 ? (
+          {activeIncomes.length === 0 ? (() => {
+            const isFiltered = !isAllPersonFilter(personFilter);
+            const selectedIds = getSelectedFilterIds(personFilter);
+            const isSharedOnly =
+              selectedIds.length === 1 && selectedIds[0] === "shared";
+            return (
             <EmptyState
               icon="cash-outline"
               title={
-                personFilter !== "all" && hasAnyIncomesInPeriod
-                  ? personFilter === "shared"
+                isFiltered && hasAnyIncomesInPeriod
+                  ? isSharedOnly
                     ? tr("Ingen felles inntekter", "No shared income")
                     : tr(
-                        "Ingen inntekter for valgt person",
-                        "No income for this person",
+                        "Ingen inntekter for dette valget",
+                        "No income for this selection",
                       )
                   : tr("Ingen inntekter registrert", "No income recorded")
               }
               subtitle={
-                personFilter !== "all" && hasAnyIncomesInPeriod
+                isFiltered && hasAnyIncomesInPeriod
                   ? tr(
-                      "Velg «Felles» i toppteksten eller legg til en inntekt.",
+                      "Velg «Alle» i toppteksten eller legg til en inntekt.",
                       "Select “All” in the header or add an income.",
                     )
                   : tr(
@@ -486,22 +493,23 @@ export function BudgetScreen({
                     )
               }
               actionLabel={
-                personFilter !== "all" && hasAnyIncomesInPeriod
-                  ? tr("Vis felles", "Show all")
+                isFiltered && hasAnyIncomesInPeriod
+                  ? tr("Vis alle", "Show all")
                   : tr("Legg til inntekt", "Add income")
               }
               actionIcon={
-                personFilter !== "all" && hasAnyIncomesInPeriod
+                isFiltered && hasAnyIncomesInPeriod
                   ? "people-outline"
                   : "add"
               }
               onAction={
-                personFilter !== "all" && hasAnyIncomesInPeriod
+                isFiltered && hasAnyIncomesInPeriod
                   ? onResetPersonFilter
                   : addIncome
               }
             />
-          ) : (
+            );
+          })() : (
             <BudgetGroups
               scope="income"
               organization={organization}
@@ -580,23 +588,28 @@ export function BudgetScreen({
       />
       {openSections.expense ? (
         <>
-          {filteredExpenseRows.length === 0 ? (
+          {filteredExpenseRows.length === 0 ? (() => {
+            const isFiltered = !isAllPersonFilter(personFilter);
+            const selectedIds = getSelectedFilterIds(personFilter);
+            const isSharedOnly =
+              selectedIds.length === 1 && selectedIds[0] === "shared";
+            return (
             <EmptyState
               icon="card-outline"
               title={
-                personFilter !== "all" && hasAnyExpensesInPeriod
-                  ? personFilter === "shared"
+                isFiltered && hasAnyExpensesInPeriod
+                  ? isSharedOnly
                     ? tr("Ingen felles utgifter", "No shared expenses")
                     : tr(
-                        "Ingen utgifter for valgt person",
-                        "No expenses for this person",
+                        "Ingen utgifter for dette valget",
+                        "No expenses for this selection",
                       )
                   : tr("Ingen utgifter registrert", "No expenses recorded")
               }
               subtitle={
-                personFilter !== "all" && hasAnyExpensesInPeriod
+                isFiltered && hasAnyExpensesInPeriod
                   ? tr(
-                      "Velg «Felles» i toppteksten eller legg til en utgift.",
+                      "Velg «Alle» i toppteksten eller legg til en utgift.",
                       "Select “All” in the header or add an expense.",
                     )
                   : tr(
@@ -605,22 +618,23 @@ export function BudgetScreen({
                     )
               }
               actionLabel={
-                personFilter !== "all" && hasAnyExpensesInPeriod
-                  ? tr("Vis felles", "Show all")
+                isFiltered && hasAnyExpensesInPeriod
+                  ? tr("Vis alle", "Show all")
                   : tr("Legg til utgift", "Add expense")
               }
               actionIcon={
-                personFilter !== "all" && hasAnyExpensesInPeriod
+                isFiltered && hasAnyExpensesInPeriod
                   ? "people-outline"
                   : "add"
               }
               onAction={
-                personFilter !== "all" && hasAnyExpensesInPeriod
+                isFiltered && hasAnyExpensesInPeriod
                   ? onResetPersonFilter
                   : addExpense
               }
             />
-          ) : (
+            );
+          })() : (
             <BudgetGroups
               scope="expense"
               organization={organization}
@@ -707,23 +721,28 @@ export function BudgetScreen({
       />
       {openSections.saving ? (
         <>
-          {filteredSavingRows.length === 0 ? (
+          {filteredSavingRows.length === 0 ? (() => {
+            const isFiltered = !isAllPersonFilter(personFilter);
+            const selectedIds = getSelectedFilterIds(personFilter);
+            const isSharedOnly =
+              selectedIds.length === 1 && selectedIds[0] === "shared";
+            return (
             <EmptyState
               icon="flag-outline"
               title={
-                personFilter !== "all" && data.goals.some((g) => g.monthly > 0)
-                  ? personFilter === "shared"
+                isFiltered && data.goals.some((g) => g.monthly > 0)
+                  ? isSharedOnly
                     ? tr("Ingen felles sparing", "No shared savings")
                     : tr(
-                        "Ingen sparing for valgt person",
-                        "No savings for this person",
+                        "Ingen sparing for dette valget",
+                        "No savings for this selection",
                       )
                   : tr("Ingen fast sparing ennå", "No fixed savings yet")
               }
               subtitle={
-                personFilter !== "all" && data.goals.some((g) => g.monthly > 0)
+                isFiltered && data.goals.some((g) => g.monthly > 0)
                   ? tr(
-                      "Velg «Felles» i toppteksten eller legg til et sparemål.",
+                      "Velg «Alle» i toppteksten eller legg til et sparemål.",
                       "Select “All” in the header or add a savings goal.",
                     )
                   : tr(
@@ -732,22 +751,23 @@ export function BudgetScreen({
                     )
               }
               actionLabel={
-                personFilter !== "all" && data.goals.some((g) => g.monthly > 0)
-                  ? tr("Vis felles", "Show all")
+                isFiltered && data.goals.some((g) => g.monthly > 0)
+                  ? tr("Vis alle", "Show all")
                   : tr("Legg til sparing", "Add savings")
               }
               actionIcon={
-                personFilter !== "all" && data.goals.some((g) => g.monthly > 0)
+                isFiltered && data.goals.some((g) => g.monthly > 0)
                   ? "people-outline"
                   : "add"
               }
               onAction={
-                personFilter !== "all" && data.goals.some((g) => g.monthly > 0)
+                isFiltered && data.goals.some((g) => g.monthly > 0)
                   ? onResetPersonFilter
                   : addGoal
               }
             />
-          ) : (
+            );
+          })() : (
             <BudgetGroups
               scope="goal"
               organization={organization}
