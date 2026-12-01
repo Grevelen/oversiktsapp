@@ -516,6 +516,10 @@ export function buildDisplayEntries<T>(params: {
         (sum, m) => sum + getValue(m),
         0,
       );
+      const localeCodeForGroup = locale === "en" ? "en" : "nb";
+      const sortPerson = visibleMembers
+        .map((m) => getPerson(m))
+        .sort((a, b) => a.localeCompare(b, localeCodeForGroup))[0];
       entries.push({
         kind: "group",
         key: group.id,
@@ -523,7 +527,7 @@ export function buildDisplayEntries<T>(params: {
         items: visibleMembers,
         sortValue,
         sortCategory: group.name,
-        sortPerson: getPerson(visibleMembers[0]),
+        sortPerson,
       });
     }
   }
@@ -582,6 +586,119 @@ export function buildDisplayEntries<T>(params: {
     }
     return b.sortValue - a.sortValue;
   });
+}
+
+export type CategorizedSection<T> = {
+  id: string;
+  title: string;
+  total: number;
+  sortPerson: string;
+  entries: DisplayEntry<T>[];
+};
+
+/**
+ * Groups DisplayEntry items (both single items and linked groups) into category sections
+ * and applies the active sort mode consistently to BOTH sections and entries within them.
+ * - Linked groups whose members share a single category live inside that category section.
+ * - Cross-category linked groups form their own section titled with the group name and
+ *   participate in the exact same sorting rules as every other section.
+ */
+export function buildCategorizedSections<T>(params: {
+  entries: DisplayEntry<T>[];
+  sort: SortMode;
+  getCategory: (item: T) => string;
+  translateCategory: (category: string) => string;
+  locale: AppLocale;
+}): CategorizedSection<T>[] {
+  const { entries, sort, getCategory, translateCategory, locale } = params;
+  const localeCode = locale === "en" ? "en" : "nb";
+
+  const sectionMap = new Map<string, CategorizedSection<T>>();
+
+  const addToSection = (id: string, title: string, entry: DisplayEntry<T>) => {
+    let section = sectionMap.get(id);
+    if (!section) {
+      section = {
+        id,
+        title,
+        total: 0,
+        sortPerson: entry.sortPerson,
+        entries: [],
+      };
+      sectionMap.set(id, section);
+    }
+    section.entries.push(entry);
+    section.total += entry.sortValue;
+    if (entry.sortPerson.localeCompare(section.sortPerson, localeCode) < 0) {
+      section.sortPerson = entry.sortPerson;
+    }
+  };
+
+  for (const entry of entries) {
+    if (entry.kind === "single") {
+      const cat = getCategory(entry.item);
+      addToSection(`cat-${cat}`, translateCategory(cat), entry);
+    } else {
+      const distinctCats = new Set(entry.items.map(getCategory));
+      if (distinctCats.size === 1) {
+        const onlyCat = getCategory(entry.items[0]);
+        addToSection(`cat-${onlyCat}`, translateCategory(onlyCat), entry);
+      } else {
+        addToSection(`grp-${entry.group.id}`, entry.group.name, entry);
+      }
+    }
+  }
+
+  const sections = [...sectionMap.values()];
+
+  for (const section of sections) {
+    section.entries.sort((a, b) => {
+      if (sort === "person-asc") {
+        return (
+          a.sortPerson.localeCompare(b.sortPerson, localeCode) ||
+          b.sortValue - a.sortValue
+        );
+      }
+      if (sort === "category-asc") {
+        return (
+          a.sortCategory.localeCompare(b.sortCategory, localeCode) ||
+          b.sortValue - a.sortValue
+        );
+      }
+      if (sort === "category-desc") {
+        return (
+          b.sortCategory.localeCompare(a.sortCategory, localeCode) ||
+          b.sortValue - a.sortValue
+        );
+      }
+      if (sort === "cost-asc") {
+        return a.sortValue - b.sortValue;
+      }
+      return b.sortValue - a.sortValue;
+    });
+  }
+
+  sections.sort((a, b) => {
+    if (sort === "category-asc") {
+      return a.title.localeCompare(b.title, localeCode) || b.total - a.total;
+    }
+    if (sort === "category-desc") {
+      return b.title.localeCompare(a.title, localeCode) || b.total - a.total;
+    }
+    if (sort === "person-asc") {
+      return (
+        a.sortPerson.localeCompare(b.sortPerson, localeCode) ||
+        b.total - a.total ||
+        a.title.localeCompare(b.title, localeCode)
+      );
+    }
+    if (sort === "cost-asc") {
+      return a.total - b.total || a.title.localeCompare(b.title, localeCode);
+    }
+    return b.total - a.total || a.title.localeCompare(b.title, localeCode);
+  });
+
+  return sections;
 }
 
 export function suggestGroupName(names: string[]): string {

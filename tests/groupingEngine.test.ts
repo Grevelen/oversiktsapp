@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildCategorizedSections,
   buildDisplayEntries,
   buildMergedGroupDraft,
   createOrUpdateItemGroup,
@@ -248,5 +249,73 @@ describe("groupingEngine", () => {
     assert.equal(intoGroup?.id, "grp-1");
     assert.equal(intoGroup?.name, "Barnetrygd");
     assert.deepEqual(intoGroup?.itemIds, ["in-1", "in-2", "in-3"]);
+  });
+
+  it("sorts linked groups alongside category sections under all sort modes", () => {
+    type Row = { id: string; name: string; category: string; value: number; person: string };
+    const rows: Row[] = [
+      { id: "in-1", name: "Bedrift A", category: "Lønn", value: 40000, person: "zzz" },
+      { id: "in-2", name: "Bedrift B", category: "Lønn", value: 37000, person: "zzz" },
+      { id: "in-3", name: "Studielån", category: "Studielån", value: 8000, person: "zzz" },
+      { id: "in-4", name: "Barnetrygd", category: "Barnetrygd", value: 2012, person: "Kari" },
+      { id: "in-5", name: "Barnetrygd", category: "Barnetrygd", value: 2012, person: "Ola" },
+    ];
+    const groups: ItemGroup[] = [
+      { id: "grp-b", scope: "income", name: "Barnetrygd", itemIds: ["in-4", "in-5"] },
+    ];
+
+    const run = (sort: "cost-desc" | "cost-asc" | "category-asc" | "category-desc" | "person-asc") => {
+      const entries = buildDisplayEntries({
+        items: rows,
+        groups,
+        scope: "income",
+        sort,
+        getId: (r) => r.id,
+        getValue: (r) => r.value,
+        getCategory: (r) => r.category,
+        getPerson: (r) => r.person,
+        locale: "nb",
+      });
+      return buildCategorizedSections({
+        entries,
+        sort,
+        getCategory: (r) => r.category,
+        translateCategory: (c) => c,
+        locale: "nb",
+      }).map((s) => s.title);
+    };
+
+    assert.deepEqual(run("cost-desc"), ["Lønn", "Studielån", "Barnetrygd"]);
+    assert.deepEqual(run("cost-asc"), ["Barnetrygd", "Studielån", "Lønn"]);
+    assert.deepEqual(run("category-asc"), ["Barnetrygd", "Lønn", "Studielån"]);
+    assert.deepEqual(run("category-desc"), ["Studielån", "Lønn", "Barnetrygd"]);
+    assert.deepEqual(run("person-asc"), ["Barnetrygd", "Lønn", "Studielån"]);
+
+    // Cross-category linked group also follows sort rules rather than being pinned at top
+    const crossGroups: ItemGroup[] = [
+      { id: "grp-mix", scope: "income", name: "Annen støtte", itemIds: ["in-3", "in-4"] },
+    ];
+    const entriesDesc = buildDisplayEntries({
+      items: rows,
+      groups: crossGroups,
+      scope: "income",
+      sort: "cost-desc",
+      getId: (r) => r.id,
+      getValue: (r) => r.value,
+      getCategory: (r) => r.category,
+      getPerson: (r) => r.person,
+      locale: "nb",
+    });
+    const sectionsDesc = buildCategorizedSections({
+      entries: entriesDesc,
+      sort: "cost-desc",
+      getCategory: (r) => r.category,
+      translateCategory: (c) => c,
+      locale: "nb",
+    });
+    assert.deepEqual(
+      sectionsDesc.map((s) => s.title),
+      ["Lønn", "Annen støtte", "Barnetrygd"],
+    );
   });
 });

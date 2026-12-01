@@ -21,6 +21,7 @@ import {
   subIcon,
 } from "../domain/catalogs";
 import {
+  buildCategorizedSections,
   buildDisplayEntries,
   buildMergedGroupDraft,
   type DragEntryMeta,
@@ -1196,111 +1197,45 @@ function BudgetGroups({
   );
 
   const flatMode = sort === "custom";
-  const linkedGroupEntries = useMemo(
+
+  const categorizedSections = useMemo(
     () =>
-      displayEntries.filter(
-        (e): e is Extract<typeof e, { kind: "group" }> => e.kind === "group",
-      ),
-    [displayEntries],
-  );
-  const ungroupedRows = useMemo(
-    () =>
-      displayEntries
-        .filter(
-          (e): e is Extract<typeof e, { kind: "single" }> =>
-            e.kind === "single",
-        )
-        .map((e) => e.item),
-    [displayEntries],
+      buildCategorizedSections({
+        entries: displayEntries,
+        sort,
+        getCategory: (r) => r.category,
+        translateCategory: trCat,
+        locale,
+      }),
+    [displayEntries, sort, trCat, locale],
   );
 
-  const localeCode = locale === "en" ? "en" : "nb";
-
-  const categorizedSections = useMemo(() => {
-    const totals = new Map<string, number>();
-    ungroupedRows.forEach((x) =>
-      totals.set(x.category, (totals.get(x.category) || 0) + rowValue(x)),
-    );
-    const categoryGroups = [...totals.keys()].sort((a, b) => {
-      if (sort === "category-asc") {
-        return trCat(a).localeCompare(trCat(b), localeCode);
-      }
-      if (sort === "category-desc") {
-        return trCat(b).localeCompare(trCat(a), localeCode);
-      }
-      if (sort === "cost-asc") {
-        return (
-          (totals.get(a) || 0) - (totals.get(b) || 0) ||
-          trCat(a).localeCompare(trCat(b), localeCode)
-        );
-      }
-      return (
-        (totals.get(b) || 0) - (totals.get(a) || 0) ||
-        trCat(a).localeCompare(trCat(b), localeCode)
-      );
-    });
-
-    return categoryGroups.map((category) => {
-      const items = ungroupedRows
-        .filter((x) => x.category === category)
-        .sort((a, b) => {
-          if (sort === "person-asc") {
-            return (
-              (a.personKey || "zzz").localeCompare(
-                b.personKey || "zzz",
-                localeCode,
-              ) || rowValue(b) - rowValue(a)
-            );
-          }
-          return sort === "cost-asc"
-            ? rowValue(a) - rowValue(b)
-            : rowValue(b) - rowValue(a);
-        });
-      return {
-        category,
-        total: totals.get(category) || 0,
-        items,
-      };
-    });
-  }, [ungroupedRows, sort, trCat, localeCode, annual]);
+  const entryToDragMeta = (
+    entry: (typeof displayEntries)[number],
+  ): DragEntryMeta =>
+    entry.kind === "group"
+      ? {
+          kind: "group",
+          key: entry.key,
+          group: entry.group,
+          title: entry.group.name,
+        }
+      : {
+          kind: "single",
+          key: entry.key,
+          id: rowLinkId(entry.item),
+          title: entry.item.name,
+          category: entry.item.category,
+        };
 
   const dragMetaList = useMemo<DragEntryMeta[]>(() => {
     if (flatMode) {
-      return displayEntries.map((entry) =>
-        entry.kind === "group"
-          ? {
-              kind: "group" as const,
-              key: entry.key,
-              group: entry.group,
-              title: entry.group.name,
-            }
-          : {
-              kind: "single" as const,
-              key: entry.key,
-              id: rowLinkId(entry.item),
-              title: entry.item.name,
-              category: entry.item.category,
-            },
-      );
+      return displayEntries.map(entryToDragMeta);
     }
-    return [
-      ...linkedGroupEntries.map((entry) => ({
-        kind: "group" as const,
-        key: entry.key,
-        group: entry.group,
-        title: entry.group.name,
-      })),
-      ...categorizedSections.flatMap((sec) =>
-        sec.items.map((item) => ({
-          kind: "single" as const,
-          key: rowLinkId(item),
-          id: rowLinkId(item),
-          title: item.name,
-          category: item.category,
-        })),
-      ),
-    ];
-  }, [flatMode, displayEntries, linkedGroupEntries, categorizedSections]);
+    return categorizedSections.flatMap((sec) =>
+      sec.entries.map(entryToDragMeta),
+    );
+  }, [flatMode, displayEntries, categorizedSections]);
 
   const visualIndexByKey = useMemo(() => {
     const map = new Map<string, number>();
@@ -1322,6 +1257,62 @@ function BudgetGroups({
       if (draft) organization.onSaveGroup(draft);
     },
   });
+
+  const renderDraggableEntry = (
+    entry: (typeof displayEntries)[number],
+    visualIndex: number,
+    sectionId?: string,
+  ) => {
+    if (entry.kind === "group") {
+      const expanded = Boolean(expandedGroups[entry.group.id]);
+      return (
+        <DraggableEntryItem
+          key={entry.group.id}
+          entryKey={entry.key}
+          visualIndex={visualIndex}
+          sectionId={sectionId}
+          controller={dragController}
+          mergeHintLabel={tr(
+            `Legg til i «${entry.group.name}»`,
+            `Add to “${entry.group.name}”`,
+          )}
+        >
+          <LinkedGroupCard
+            name={entry.group.name}
+            memberNames={entry.items.map((m) => m.name)}
+            totalAmount={entry.sortValue}
+            period={annual ? tr("år", "yr") : tr("mnd", "mo")}
+            expanded={expanded}
+            onToggleExpand={() =>
+              setExpandedGroups((prev) => ({
+                ...prev,
+                [entry.group.id]: !prev[entry.group.id],
+              }))
+            }
+            onEditGroup={() => {
+              setEditingGroup(entry.group);
+              setLinkModalOpen(true);
+            }}
+            onDissolveGroup={() => organization.onDissolveGroup(entry.group.id)}
+          >
+            {entry.items.map(renderLine)}
+          </LinkedGroupCard>
+        </DraggableEntryItem>
+      );
+    }
+
+    return (
+      <DraggableEntryItem
+        key={entry.key}
+        entryKey={entry.key}
+        visualIndex={visualIndex}
+        sectionId={sectionId}
+        controller={dragController}
+      >
+        {renderLine(entry.item)}
+      </DraggableEntryItem>
+    );
+  };
 
   return (
     <View style={S.accordion}>
@@ -1347,141 +1338,22 @@ function BudgetGroups({
 
       {flatMode ? (
         <View>
-          {displayEntries.map((entry, idx) => {
-            if (entry.kind === "group") {
-              const expanded = Boolean(expandedGroups[entry.group.id]);
-              return (
-                <DraggableEntryItem
-                  key={entry.group.id}
-                  entryKey={entry.key}
-                  visualIndex={idx}
-                  controller={dragController}
-                  mergeHintLabel={tr(
-                    `Legg til i «${entry.group.name}»`,
-                    `Add to “${entry.group.name}”`,
-                  )}
-                >
-                  <LinkedGroupCard
-                    name={entry.group.name}
-                    memberNames={entry.items.map((m) => m.name)}
-                    totalAmount={entry.sortValue}
-                    period={annual ? tr("år", "yr") : tr("mnd", "mo")}
-                    expanded={expanded}
-                    onToggleExpand={() =>
-                      setExpandedGroups((prev) => ({
-                        ...prev,
-                        [entry.group.id]: !prev[entry.group.id],
-                      }))
-                    }
-                    onEditGroup={() => {
-                      setEditingGroup(entry.group);
-                      setLinkModalOpen(true);
-                    }}
-                    onDissolveGroup={() =>
-                      organization.onDissolveGroup(entry.group.id)
-                    }
-                  >
-                    {entry.items.map(renderLine)}
-                  </LinkedGroupCard>
-                </DraggableEntryItem>
-              );
-            }
-
-            return (
-              <DraggableEntryItem
-                key={entry.key}
-                entryKey={entry.key}
-                visualIndex={idx}
-                controller={dragController}
-              >
-                {renderLine(entry.item)}
-              </DraggableEntryItem>
-            );
-          })}
+          {displayEntries.map((entry, idx) =>
+            renderDraggableEntry(entry, idx),
+          )}
         </View>
       ) : (
         <View>
-          {linkedGroupEntries.length > 0 ? (
-            <View
-              onLayout={(e) =>
-                dragController.registerSectionOffset(
-                  "linked",
-                  e.nativeEvent.layout.y,
-                )
-              }
-              style={[
-                S.budgetGroup,
-                dragController.isSectionDragging(
-                  linkedGroupEntries.map((e) => e.key),
-                ) && { zIndex: 100, elevation: 12 },
-              ]}
-            >
-              <View style={S.budgetGroupHead}>
-                <Text style={S.budgetGroupTitle}>
-                  {tr("Knyttede poster", "Linked groups")}
-                </Text>
-                <Text style={S.budgetGroupTotal}>
-                  {kr(
-                    Math.round(
-                      linkedGroupEntries.reduce((s, e) => s + e.sortValue, 0),
-                    ),
-                  )}
-                  /{annual ? tr("år", "yr") : tr("mnd", "mo")}
-                </Text>
-              </View>
-              {linkedGroupEntries.map((entry) => {
-                const expanded = Boolean(expandedGroups[entry.group.id]);
-                return (
-                  <DraggableEntryItem
-                    key={entry.group.id}
-                    entryKey={entry.key}
-                    visualIndex={visualIndexByKey.get(entry.key) ?? 0}
-                    sectionId="linked"
-                    controller={dragController}
-                    mergeHintLabel={tr(
-                      `Legg til i «${entry.group.name}»`,
-                      `Add to “${entry.group.name}”`,
-                    )}
-                  >
-                    <LinkedGroupCard
-                      name={entry.group.name}
-                      memberNames={entry.items.map((m) => m.name)}
-                      totalAmount={entry.sortValue}
-                      period={annual ? tr("år", "yr") : tr("mnd", "mo")}
-                      expanded={expanded}
-                      onToggleExpand={() =>
-                        setExpandedGroups((prev) => ({
-                          ...prev,
-                          [entry.group.id]: !prev[entry.group.id],
-                        }))
-                      }
-                      onEditGroup={() => {
-                        setEditingGroup(entry.group);
-                        setLinkModalOpen(true);
-                      }}
-                      onDissolveGroup={() =>
-                        organization.onDissolveGroup(entry.group.id)
-                      }
-                    >
-                      {entry.items.map(renderLine)}
-                    </LinkedGroupCard>
-                  </DraggableEntryItem>
-                );
-              })}
-            </View>
-          ) : null}
-
-          {categorizedSections.map(({ category, total, items }) => {
-            const sectionId = `cat-${category}`;
+          {categorizedSections.map((section) => {
             const secDragging = dragController.isSectionDragging(
-              items.map(rowLinkId),
+              section.entries.map((e) => e.key),
             );
             return (
               <View
-                key={category}
+                key={section.id}
                 onLayout={(e) =>
                   dragController.registerSectionOffset(
-                    sectionId,
+                    section.id,
                     e.nativeEvent.layout.y,
                   )
                 }
@@ -1491,26 +1363,19 @@ function BudgetGroups({
                 ]}
               >
                 <View style={S.budgetGroupHead}>
-                  <Text style={S.budgetGroupTitle}>{trCat(category)}</Text>
+                  <Text style={S.budgetGroupTitle}>{section.title}</Text>
                   <Text style={S.budgetGroupTotal}>
-                    {kr(Math.round(total))}/
+                    {kr(Math.round(section.total))}/
                     {annual ? tr("år", "yr") : tr("mnd", "mo")}
                   </Text>
                 </View>
-                {items.map((item) => {
-                  const key = rowLinkId(item);
-                  return (
-                    <DraggableEntryItem
-                      key={item.id}
-                      entryKey={key}
-                      visualIndex={visualIndexByKey.get(key) ?? 0}
-                      sectionId={sectionId}
-                      controller={dragController}
-                    >
-                      {renderLine(item)}
-                    </DraggableEntryItem>
-                  );
-                })}
+                {section.entries.map((entry) =>
+                  renderDraggableEntry(
+                    entry,
+                    visualIndexByKey.get(entry.key) ?? 0,
+                    section.id,
+                  ),
+                )}
               </View>
             );
           })}
