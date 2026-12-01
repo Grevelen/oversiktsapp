@@ -1272,7 +1272,7 @@ export function MoreMenuModal({
                   >
                     <View style={S.menuRowIcon}>
                       <Ionicons
-                        name="cloud-upload-outline"
+                        name="download-outline"
                         size={21}
                         color={C.green}
                       />
@@ -2852,7 +2852,7 @@ export function MoreMenuModal({
                     ]}
                   >
                     <Ionicons
-                      name="cloud-upload-outline"
+                      name="download-outline"
                       size={19}
                       color={C.green}
                     />

@@ -581,6 +581,8 @@ export function ImportModal({
                       {
                         marginTop: 14,
                         flexDirection: "row",
+                        justifyContent: "center",
+                        paddingHorizontal: 16,
                         gap: 8,
                         opacity: busy ? 0.7 : 1,
                       },
@@ -591,7 +593,7 @@ export function ImportModal({
                       <ActivityIndicator size="small" color={C.white} />
                     ) : (
                       <Ionicons
-                        name="cloud-upload-outline"
+                        name="download-outline"
                         size={18}
                         color={C.white}
                       />

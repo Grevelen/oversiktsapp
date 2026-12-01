@@ -251,7 +251,7 @@ export function OverviewScreen({
             <View style={S.onboardingSplitTop}>
               <View style={S.onboardingNumber}>
                 <Ionicons
-                  name="cloud-upload-outline"
+                  name="download-outline"
                   size={18}
                   color={C.green}
                 />
