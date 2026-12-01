@@ -937,7 +937,7 @@ export function useCloudSync({
             : {
                 ...seed,
                 budgetType,
-                onboardingComplete: true,
+                onboardingComplete: budgetType === "business" ? false : true,
                 locale: current.locale ?? "nb",
                 currency: current.currency ?? "NOK",
               };

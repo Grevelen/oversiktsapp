@@ -43,12 +43,14 @@ export function PersonSplitPicker({
   onOpenFamilySetup?: () => void;
   onOpenStatistics?: () => void;
 }) {
-  const { tr } = useI18n();
+  const { tr, isBusiness } = useI18n();
   const [customOpen, setCustomOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [addingPerson, setAddingPerson] = useState(false);
   const [newPersonName, setNewPersonName] = useState("");
-  const [newPersonKind, setNewPersonKind] = useState<PersonKind>("person");
+  const [newPersonKind, setNewPersonKind] = useState<PersonKind>(() =>
+    isBusiness ? "department" : "person",
+  );
   const [newPersonColor, setNewPersonColor] = useState(PERSON_COLORS[0]);
   const [newPersonError, setNewPersonError] = useState("");
 
@@ -60,7 +62,9 @@ export function PersonSplitPicker({
   const effectiveSelfName = selfName?.trim() || tr("Meg", "Me");
 
   const statusSummary = !hasPeople
-    ? tr("Kun meg", "Just me")
+    ? isBusiness
+      ? tr("Hele bedriften", "Whole business")
+      : tr("Kun meg", "Just me")
     : isSharedFelles
       ? tr("Felles", "Shared")
       : formatSplitsSummary(splits, people) || tr("Felles", "Shared");
@@ -77,7 +81,7 @@ export function PersonSplitPicker({
   const openInlineAddPerson = () => {
     setInfoOpen(false);
     setNewPersonName("");
-    setNewPersonKind("person");
+    setNewPersonKind(isBusiness ? "department" : "person");
     setNewPersonColor(nextPersonColor(people));
     setNewPersonError("");
     setAddingPerson(true);
@@ -181,9 +185,15 @@ export function PersonSplitPicker({
       {!hasPeople ? (
         <View style={S.chips}>
           <View style={S.personSoloPill}>
-            <Ionicons name="person-outline" size={14} color={C.dark} />
+            <Ionicons
+              name={isBusiness ? "briefcase-outline" : "person-outline"}
+              size={14}
+              color={C.dark}
+            />
             <Text style={S.personSoloPillText}>
-              {tr("Kun meg", "Just me")}
+              {isBusiness
+                ? tr("Hele bedriften", "Whole business")
+                : tr("Kun meg", "Just me")}
             </Text>
           </View>
           {onAddPerson ? (
@@ -203,7 +213,9 @@ export function PersonSplitPicker({
                 color={C.green}
               />
               <Text style={S.personAddChipText}>
-                {tr("Legg til person / avdeling", "Add person / dept")}
+                {isBusiness
+                  ? tr("Legg til avdeling / person", "Add dept / person")
+                  : tr("Legg til person / avdeling", "Add person / dept")}
               </Text>
             </Pressable>
           ) : null}
@@ -299,19 +311,31 @@ export function PersonSplitPicker({
             {tr("Legg til i budsjettet", "Add to budget")}
           </Text>
           <View style={S.chips}>
-            {(
-              [
-                {
-                  kind: "person" as const,
-                  icon: "person-outline" as const,
-                  label: tr("Person", "Person"),
-                },
-                {
-                  kind: "department" as const,
-                  icon: "briefcase-outline" as const,
-                  label: tr("Avdeling", "Department"),
-                },
-              ] as const
+            {(isBusiness
+              ? ([
+                  {
+                    kind: "department" as const,
+                    icon: "briefcase-outline" as const,
+                    label: tr("Avdeling", "Department"),
+                  },
+                  {
+                    kind: "person" as const,
+                    icon: "person-outline" as const,
+                    label: tr("Person", "Person"),
+                  },
+                ] as const)
+              : ([
+                  {
+                    kind: "person" as const,
+                    icon: "person-outline" as const,
+                    label: tr("Person", "Person"),
+                  },
+                  {
+                    kind: "department" as const,
+                    icon: "briefcase-outline" as const,
+                    label: tr("Avdeling", "Department"),
+                  },
+                ] as const)
             ).map((opt) => {
               const active = newPersonKind === opt.kind;
               return (

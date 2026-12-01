@@ -179,32 +179,54 @@ export function ImportModal({
   }, [visible]);
 
   const kindLabel = (kind: ImportTargetKind): string => {
+    const isBiz = budgetType === "business";
     switch (kind) {
       case "income":
-        return tr("Inntekt", "Income");
+        return isBiz
+          ? tr("Driftsinntekt", "Revenue")
+          : tr("Inntekt", "Income");
       case "expense":
-        return tr("Utgift", "Expense");
+        return isBiz
+          ? tr("Driftskostnad", "Operating cost")
+          : tr("Utgift", "Expense");
       case "insurance":
-        return tr("Forsikring", "Insurance");
+        return isBiz
+          ? tr("Bedriftsforsikring", "Business insurance")
+          : tr("Forsikring", "Insurance");
       case "subscription":
-        return tr("Abonnement", "Subscription");
+        return isBiz
+          ? tr("Programvare / avtale", "Software / service")
+          : tr("Abonnement", "Subscription");
       case "goal":
-        return tr("Sparing", "Savings");
+        return isBiz
+          ? tr("Konto / avsetning", "Reserve / account")
+          : tr("Sparing", "Savings");
     }
   };
 
   const kindPluralLabel = (kind: ImportTargetKind): string => {
+    const isBiz = budgetType === "business";
     switch (kind) {
       case "income":
-        return tr("Inntekter", "Income");
+        return isBiz
+          ? tr("Driftsinntekter", "Operating revenue")
+          : tr("Inntekter", "Income");
       case "expense":
-        return tr("Utgifter", "Expenses");
+        return isBiz
+          ? tr("Driftskostnader", "Operating costs")
+          : tr("Utgifter", "Expenses");
       case "insurance":
-        return tr("Forsikringer", "Insurance");
+        return isBiz
+          ? tr("Bedriftsforsikringer", "Business insurance")
+          : tr("Forsikringer", "Insurance");
       case "subscription":
-        return tr("Abonnement", "Subscriptions");
+        return isBiz
+          ? tr("Programvare og avtaler", "Software & agreements")
+          : tr("Abonnement", "Subscriptions");
       case "goal":
-        return tr("Sparing", "Savings");
+        return isBiz
+          ? tr("Kontoer og avsetninger", "Reserves & accounts")
+          : tr("Sparing", "Savings");
     }
   };
 
@@ -605,10 +627,15 @@ export function ImportModal({
                         {tr("Last opp Excel eller CSV", "Upload Excel or CSV")}
                       </Text>
                       <Text style={styles.cardSub}>
-                        {tr(
-                          "Henter automatisk inntekter, utgifter, forsikringer, abonnement og sparing. Du godkjenner alt før det lagres.",
-                          "Automatically extracts income, expenses, insurance, subscriptions, and savings. You review everything before saving.",
-                        )}
+                        {budgetType === "business"
+                          ? tr(
+                              "Henter automatisk driftsinntekter, kostnader, faste avtaler, forsikringer og konto-/bufferposter. Du godkjenner alt før det lagres.",
+                              "Automatically extracts revenue, operating costs, software agreements, insurance, and reserves. You review everything before saving.",
+                            )
+                          : tr(
+                              "Henter automatisk inntekter, utgifter, forsikringer, abonnement og sparing. Du godkjenner alt før det lagres.",
+                              "Automatically extracts income, expenses, insurance, subscriptions, and savings. You review everything before saving.",
+                            )}
                       </Text>
                     </View>
                   </View>
@@ -687,19 +714,29 @@ export function ImportModal({
                         {tr("TIPS MED EGEN KI", "TIP: USE YOUR OWN AI")}
                       </Text>
                       <Text style={styles.cardTitle}>
-                        {tr(
-                          "Hent tall fra mobilbanken via KI",
-                          "Turn bank screenshots into Excel with AI",
-                        )}
+                        {budgetType === "business"
+                          ? tr(
+                              "Hent tall fra regnskap eller nettbank via KI",
+                              "Turn accounting or bank exports into Excel with AI",
+                            )
+                          : tr(
+                              "Hent tall fra mobilbanken via KI",
+                              "Turn bank screenshots into Excel with AI",
+                            )}
                       </Text>
                     </View>
                   </View>
 
                   <Text style={[styles.cardSub, { marginTop: 8 }]}>
-                    {tr(
-                      "Ta skjermbilder av mobilbanken eller kontoutskriften, lim inn prompten under i din valgte KI-modell (f.eks. ChatGPT, Claude eller Gemini), og last opp Excel-filen eller lim inn tabellen tilbake her.",
-                      "Take screenshots of your mobile bank or statement, paste the prompt below into your preferred AI tool (e.g. ChatGPT, Claude, or Gemini), and upload the Excel file or paste the table back here.",
-                    )}
+                    {budgetType === "business"
+                      ? tr(
+                          "Ta skjermbilder av resultatrapport, saldobalanse eller bedriftsbank, lim inn prompten under i din valgte KI-modell (f.eks. ChatGPT, Claude eller Gemini), og last opp regnearket eller lim inn tabellen tilbake her.",
+                          "Take screenshots of your P&L report, trial balance, or business bank, paste the prompt below into your preferred AI tool, and upload or paste the table back here.",
+                        )
+                      : tr(
+                          "Ta skjermbilder av mobilbanken eller kontoutskriften, lim inn prompten under i din valgte KI-modell (f.eks. ChatGPT, Claude eller Gemini), og last opp Excel-filen eller lim inn tabellen tilbake her.",
+                          "Take screenshots of your mobile bank or statement, paste the prompt below into your preferred AI tool (e.g. ChatGPT, Claude, or Gemini), and upload the Excel file or paste the table back here.",
+                        )}
                   </Text>
 
                   <Text style={styles.aiPrivacyHint}>

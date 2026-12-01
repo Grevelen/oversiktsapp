@@ -7,11 +7,16 @@ import {
   periodLabel,
   setFormattingPreferences,
 } from "../src/domain/formatters";
+import {
+  getCatalogTabs,
+  normalizeTabForBudgetType,
+} from "../src/domain/catalogs";
 import { migrateAppData } from "../src/domain/migrations";
 import { buildInsights } from "../src/domain/insightsEngine";
 import {
   translateCategory,
   translateGoalCategory,
+  translateSortOption,
   translateTab,
 } from "../src/i18n/translations";
 import type { AppData } from "../src/domain/types";
@@ -40,6 +45,51 @@ describe("i18n & multi-currency formatters", () => {
     assert.equal(translateCategory("Mat og husholdning", "en"), "Food & household");
     assert.equal(translateCategory("Custom Label", "en"), "Custom Label");
     assert.equal(translateCategory("Bolig", "nb"), "Bolig");
+  });
+
+  it("provides dedicated 5-tab navigation, tab normalization, and goal/sort labels for business budgets", () => {
+    assert.deepEqual(
+      getCatalogTabs("personal").map((t) => t.name),
+      ["Oversikt", "Budsjett", "Forsikringer", "Abonnement", "Sparing"],
+    );
+    assert.deepEqual(
+      getCatalogTabs("business").map((t) => t.name),
+      ["Oversikt", "Resultat", "Inntekter", "Avtaler", "Likviditet"],
+    );
+
+    assert.equal(normalizeTabForBudgetType("Budsjett", "business"), "Resultat");
+    assert.equal(normalizeTabForBudgetType("Forsikringer", "business"), "Avtaler");
+    assert.equal(normalizeTabForBudgetType("Abonnement", "business"), "Avtaler");
+    assert.equal(normalizeTabForBudgetType("Sparing", "business"), "Likviditet");
+
+    assert.equal(normalizeTabForBudgetType("Resultat", "personal"), "Budsjett");
+    assert.equal(normalizeTabForBudgetType("Inntekter", "personal"), "Budsjett");
+    assert.equal(normalizeTabForBudgetType("Avtaler", "personal"), "Abonnement");
+    assert.equal(normalizeTabForBudgetType("Likviditet", "personal"), "Sparing");
+
+    assert.equal(translateTab("Resultat", "en"), "Result");
+    assert.equal(translateTab("Inntekter", "en"), "Revenue");
+    assert.equal(translateTab("Avtaler", "en"), "Agreements");
+    assert.equal(translateTab("Likviditet", "en"), "Liquidity");
+
+    assert.equal(translateGoalCategory("Buffer", "nb", "business"), "Driftsbuffer");
+    assert.equal(translateGoalCategory("Buffer", "en", "business"), "Operating reserve");
+    assert.equal(translateGoalCategory("Sparekonto", "nb", "business"), "Skatt og MVA");
+    assert.equal(
+      translateGoalCategory("Sparekonto", "en", "business"),
+      "Tax & VAT account",
+    );
+    assert.equal(translateGoalCategory("Sparemål", "nb", "business"), "Investering");
+    assert.equal(translateGoalCategory("Pensjon", "en", "business"), "Pension (OTP)");
+
+    assert.equal(
+      translateSortOption("person-asc", "nb", "cost", "business"),
+      "Avdeling / person: A–Å",
+    );
+    assert.equal(
+      translateSortOption("person-asc", "en", "cost", "business"),
+      "Dept / person: A–Z",
+    );
   });
 
   it("migrates v8 currency and locale safely with NOK/nb defaults", () => {

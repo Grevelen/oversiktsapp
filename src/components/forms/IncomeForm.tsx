@@ -76,9 +76,11 @@ export function IncomeForm({
   );
   const exactMatch =
     inputState.status === "matched" ? inputState.match : undefined;
+  const isBusiness = resolvedBudgetType === "business";
   const isSalary =
-    exactMatch?.label === "Lønn" ||
-    normalizeCategoryText(fields.category || "") === "lonn";
+    !isBusiness &&
+    (exactMatch?.label === "Lønn" ||
+      normalizeCategoryText(fields.category || "") === "lonn");
 
   const periodChoices = isSalary
     ? ([
@@ -90,7 +92,7 @@ export function IncomeForm({
         ["month", tr("Måned", "Month")],
         ["quarter", tr("Kvartal", "Quarter")],
         ["year", tr("År", "Year")],
-        ["once", tr("Enkeltpost", "One-time")],
+        ["once", isBusiness ? tr("Enkeltfaktura", "One-time") : tr("Enkeltpost", "One-time")],
       ] as const);
 
   const handleCategoryChange = (v: string) => {
@@ -104,7 +106,11 @@ export function IncomeForm({
         autoOpenedRef.current = true;
         setIncomeGroup(nextState.match.group);
       }
-      if (nextState.match.label === "Lønn" && incomePeriod === "quarter") {
+      if (
+        !isBusiness &&
+        nextState.match.label === "Lønn" &&
+        incomePeriod === "quarter"
+      ) {
         setIncomePeriod("month");
       }
     } else if (autoOpenedRef.current) {
@@ -117,9 +123,11 @@ export function IncomeForm({
     <>
       <AmountHeroField
         label={
-          isSalary
-            ? tr("Utbetalt beløp", "Net amount")
-            : tr("Beløp", "Amount")
+          isBusiness
+            ? tr("Beløp (eks. mva)", "Amount (excl. VAT)")
+            : isSalary
+              ? tr("Utbetalt beløp", "Net amount")
+              : tr("Beløp", "Amount")
         }
         value={fields.monthly || ""}
         onChangeText={(v) => setField("monthly", v)}
@@ -129,13 +137,28 @@ export function IncomeForm({
         inputRef={amountInputRef}
         onFocus={onInputFocus}
       />
+      {isBusiness ? (
+        <Text style={[S.cardSub, { marginTop: -4, marginBottom: 8 }]}>
+          {tr(
+            "Før inntekter eks. mva. MVA-avsetning følges under Likviditet.",
+            "Record revenue excl. VAT. Track VAT reserves under Liquidity.",
+          )}
+        </Text>
+      ) : null}
 
       {incomePeriod === "once" ? (
         <FormDateField
-          label={tr(
-            "Dato (gjelder for den måneden)",
-            "Date (applies to that month)",
-          )}
+          label={
+            isBusiness
+              ? tr(
+                  "Fakturadato (gjelder for den måneden)",
+                  "Invoice date (applies to that month)",
+                )
+              : tr(
+                  "Dato (gjelder for den måneden)",
+                  "Date (applies to that month)",
+                )
+          }
           value={fields.date}
           placeholder={dateText(new Date())}
           accessibilityLabel={tr(
@@ -149,7 +172,11 @@ export function IncomeForm({
         />
       ) : null}
 
-      <Text style={S.formLabel}>{tr("Inntektstype", "Income type")}</Text>
+      <Text style={S.formLabel}>
+        {isBusiness
+          ? tr("Type driftsinntekt", "Revenue type")
+          : tr("Inntektstype", "Income type")}
+      </Text>
       <View>
         {!incomeGroup ? (
           <View style={S.categoryGrid}>
@@ -340,6 +367,25 @@ export function IncomeForm({
         </Pressable>
       ) : null}
 
+      {isBusiness ? (
+        <>
+          <Text style={S.formLabel}>
+            {tr("Kunde eller kilde (valgfritt)", "Client or source (optional)")}
+          </Text>
+          <TextInput
+            value={fields.origin || ""}
+            onChangeText={(v) => setField("origin", v)}
+            onFocus={onInputFocus}
+            returnKeyType="done"
+            placeholder={tr(
+              "F.eks. kundenavn, prosjekt eller oppdragsgiver",
+              "E.g. client name, project, or payer",
+            )}
+            style={S.input}
+          />
+        </>
+      ) : null}
+
       {personPicker}
 
       <Pressable
@@ -364,24 +410,19 @@ export function IncomeForm({
 
       {moreOpen ? (
         <>
-          <TextInput
-            value={fields.origin || ""}
-            onChangeText={(v) => setField("origin", v)}
-            onFocus={onInputFocus}
-            returnKeyType="done"
-            placeholder={
-              resolvedBudgetType === "business"
-                ? tr(
-                    "Kunde eller kilde (valgfritt)",
-                    "Customer or source (optional)",
-                  )
-                : tr(
-                    "Utbetaler eller kilde (valgfritt)",
-                    "Payer or source (optional)",
-                  )
-            }
-            style={S.input}
-          />
+          {!isBusiness ? (
+            <TextInput
+              value={fields.origin || ""}
+              onChangeText={(v) => setField("origin", v)}
+              onFocus={onInputFocus}
+              returnKeyType="done"
+              placeholder={tr(
+                "Utbetaler eller kilde (valgfritt)",
+                "Payer or source (optional)",
+              )}
+              style={S.input}
+            />
+          ) : null}
           <TextInput
             value={fields.note || ""}
             onChangeText={(v) => setField("note", v)}

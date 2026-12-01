@@ -53,6 +53,7 @@ import {
 } from "../components/LinkedGroupCard";
 
 const QUICK_DEPOSIT_PRESETS = [500, 1000, 2500, 5000];
+const BUSINESS_DEPOSIT_PRESETS = [5000, 10000, 25000, 50000];
 
 export function SavingsScreen({
   annual,
@@ -60,6 +61,7 @@ export function SavingsScreen({
   onResetPersonFilter,
   goals,
   people,
+  monthlyOperatingExpense = 0,
   organization,
   add,
   del,
@@ -71,13 +73,14 @@ export function SavingsScreen({
   onResetPersonFilter: () => void;
   goals: Goal[];
   people: Person[];
+  monthlyOperatingExpense?: number;
   organization: OrganizationProps;
   add: () => void;
   del: (id: string, title: string) => void;
   edit: (id: string) => void;
   update: (id: string, amount: number) => void;
 }) {
-  const { tr, trCat, trGoalCat, locale } = useI18n();
+  const { tr, trCat, trGoalCat, locale, isBusiness } = useI18n();
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {},
   );
@@ -293,6 +296,35 @@ export function SavingsScreen({
     (a, b) => a + b.goal.saved * (b.share / 100),
     0,
   );
+  const stateTaxSaved = useMemo(
+    () =>
+      isBusiness
+        ? filteredGoals
+            .filter(
+              ({ goal }) =>
+                goal.category === "Sparekonto" ||
+                /(skatt|mva|merverdiavgift|feriepenger|tax|vat)/i.test(
+                  goal.name,
+                ),
+            )
+            .reduce((acc, x) => acc + x.goal.saved * (x.share / 100), 0)
+        : 0,
+    [isBusiness, filteredGoals],
+  );
+  const freeReserveSaved = Math.max(0, savedTotal - stateTaxSaved);
+  const bufferOnlySaved = useMemo(
+    () =>
+      isBusiness
+        ? filteredGoals
+            .filter(({ goal }) => goal.category === "Buffer")
+            .reduce((acc, x) => acc + x.goal.saved * (x.share / 100), 0)
+        : 0,
+    [isBusiness, filteredGoals],
+  );
+  const runwayMonths =
+    isBusiness && bufferOnlySaved > 0 && monthlyOperatingExpense > 0
+      ? Math.round((bufferOnlySaved / monthlyOperatingExpense) * 10) / 10
+      : null;
 
   const renderGoalCard = ({ goal: g, share }: { goal: Goal; share: number }) => (
     <GoalCard
@@ -312,19 +344,128 @@ export function SavingsScreen({
     />
   );
 
+  const businessSummaryDetail = (() => {
+    const parts: string[] = [];
+    if (monthlyTotal > 0 && savedTotal > 0) {
+      parts.push(
+        tr(
+          `${kr(Math.round(savedTotal))} står på konto`,
+          `${kr(Math.round(savedTotal))} held in accounts`,
+        ),
+      );
+    } else if (monthlyTotal > 0) {
+      parts.push(
+        annual
+          ? `${kr(Math.round(monthlyTotal))}/${tr("mnd", "mo")}`
+          : `${kr(Math.round(monthlyTotal * 12))}/${tr("år", "yr")}`,
+      );
+    } else {
+      parts.push(
+        tr(
+          "Ingen fast månedlig avsetning registrert",
+          "No recurring monthly transfer recorded",
+        ),
+      );
+    }
+    if (runwayMonths !== null) {
+      const rwText = Number.isInteger(runwayMonths)
+        ? String(runwayMonths)
+        : locale === "en"
+          ? runwayMonths.toFixed(1)
+          : runwayMonths.toFixed(1).replace(".", ",");
+      parts.push(
+        tr(
+          `Driftsbuffer dekker ca. ${rwText} mnd`,
+          `Buffer covers ~${rwText} mo`,
+        ),
+      );
+    }
+    return parts.join(" • ");
+  })();
+
   return (
     <>
-      <Summary
-        annual={annual}
-        kicker={tr("FAST SPARING", "FIXED SAVINGS")}
-        monthlyAmount={monthlyTotal}
-        detail={tr(
-          `${kr(Math.round(savedTotal))} satt inn totalt`,
-          `${kr(Math.round(savedTotal))} saved in total`,
-        )}
-      />
+      {isBusiness && monthlyTotal === 0 && savedTotal > 0 ? (
+        <View style={S.summary}>
+          <Text style={S.kicker}>
+            {tr("SALDO PÅ KONTOER OG BUFFER", "ACCOUNT & RESERVE BALANCES")}
+          </Text>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.72}
+            style={S.summaryAmount}
+          >
+            {kr(Math.round(savedTotal))}
+          </Text>
+          <Text style={S.summaryText}>{businessSummaryDetail}</Text>
+        </View>
+      ) : (
+        <Summary
+          annual={annual}
+          kicker={
+            isBusiness
+              ? tr(
+                  "AVSETNINGER OG LIKVIDITET",
+                  "RESERVES & LIQUIDITY",
+                )
+              : tr("FAST SPARING", "FIXED SAVINGS")
+          }
+          monthlyAmount={monthlyTotal}
+          detail={
+            isBusiness
+              ? businessSummaryDetail
+              : tr(
+                  `${kr(Math.round(savedTotal))} satt inn totalt`,
+                  `${kr(Math.round(savedTotal))} saved in total`,
+                )
+          }
+        />
+      )}
+
+      {isBusiness && savedTotal > 0 ? (
+        <View
+          style={{
+            flexDirection: "row",
+            gap: 8,
+            marginTop: 10,
+          }}
+        >
+          <View style={[S.monthMetric, { flex: 1 }]}>
+            <Text numberOfLines={1} style={S.monthMetricLabel}>
+              {tr("Skatt, MVA og bundet", "Tax, VAT & restricted")}
+            </Text>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              style={S.monthMetricValue}
+            >
+              {kr(Math.round(stateTaxSaved))}
+            </Text>
+          </View>
+          <View style={[S.monthMetric, { flex: 1 }]}>
+            <Text numberOfLines={1} style={S.monthMetricLabel}>
+              {tr("Driftsbuffer og kapital", "Buffer & free reserves")}
+            </Text>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              style={S.monthMetricValue}
+            >
+              {kr(Math.round(freeReserveSaved))}
+            </Text>
+          </View>
+        </View>
+      ) : null}
+
       <Section
-        title={tr("Sparing og investering", "Savings & investments")}
+        title={
+          isBusiness
+            ? tr("Kontoer, buffer og avsetninger", "Accounts, reserves & goals")
+            : tr("Sparing og investering", "Savings & investments")
+        }
         action={tr("Legg til", "Add")}
         onPress={add}
       />
@@ -347,36 +488,55 @@ export function SavingsScreen({
           selectedIds.length === 1 && selectedIds[0] === "shared";
         return (
         <EmptyState
-          icon="flag-outline"
+          icon={isBusiness ? "wallet-outline" : "flag-outline"}
           title={
             goals.length === 0
-              ? tr("Ingen sparemål ennå", "No savings goals yet")
-              : isSharedOnly
-                ? tr("Ingen felles sparemål", "No shared savings goals")
-                : tr(
-                    "Ingen sparemål for dette valget",
-                    "No goals for this selection",
+              ? isBusiness
+                ? tr(
+                    "Ingen kontoer eller avsetninger ennå",
+                    "No reserve accounts yet",
                   )
+                : tr("Ingen sparemål ennå", "No savings goals yet")
+              : isSharedOnly
+                ? isBusiness
+                  ? tr("Ingen felles avsetninger", "No shared reserves")
+                  : tr("Ingen felles sparemål", "No shared savings goals")
+                : isBusiness
+                  ? tr(
+                      "Ingen avsetninger for dette valget",
+                      "No reserves for this selection",
+                    )
+                  : tr(
+                      "Ingen sparemål for dette valget",
+                      "No goals for this selection",
+                    )
           }
           subtitle={
             goals.length === 0
-              ? tr(
-                  "Opprett en buffer, et sparemål eller fast fondssparing for å følge utviklingen.",
-                  "Create an emergency fund, savings goal, or recurring investment to track your progress.",
-                )
-              : isSharedOnly
+              ? isBusiness
                 ? tr(
-                    "Velg «Alle» i toppteksten eller merk et sparemål som Felles.",
-                    "Select “All” in the header or mark a savings goal as Shared.",
+                    "Opprett skattetrekkskonto, MVA-konto, driftsbuffer eller avsetning til utstyr og utbytte.",
+                    "Track your tax withholding account, VAT reserve, operating buffer, or planned investments.",
                   )
                 : tr(
-                    "Velg «Alle» i toppteksten eller knytt et sparemål til valgt person eller avdeling.",
-                    "Select “All” in the header or assign a savings goal to the selected person or department.",
+                    "Opprett en buffer, et sparemål eller fast fondssparing for å følge utviklingen.",
+                    "Create an emergency fund, savings goal, or recurring investment to track your progress.",
+                  )
+              : isSharedOnly
+                ? tr(
+                    "Velg «Alle» i toppteksten eller merk posten som Felles.",
+                    "Select “All” in the header or mark an item as Shared.",
+                  )
+                : tr(
+                    "Velg «Alle» i toppteksten eller knytt posten til valgt person eller avdeling.",
+                    "Select “All” in the header or assign an item to the selected person or department.",
                   )
           }
           actionLabel={
             goals.length === 0
-              ? tr("Opprett sparemål", "Create savings goal")
+              ? isBusiness
+                ? tr("Opprett konto / avsetning", "Add reserve / account")
+                : tr("Opprett sparemål", "Create savings goal")
               : tr("Vis alle", "Show all")
           }
           actionIcon={goals.length === 0 ? "add" : "people-outline"}
@@ -508,9 +668,13 @@ function GoalCard({
   edit: () => void;
   update: (n: number) => void;
 }) {
-  const { tr, trCat, trGoalCat } = useI18n();
+  const { tr, trCat, trGoalCat, isBusiness } = useI18n();
+  const presets = isBusiness ? BUSINESS_DEPOSIT_PRESETS : QUICK_DEPOSIT_PRESETS;
+  const defaultPreset = isBusiness ? 5000 : 500;
   const [depositInput, setDepositInput] = useState(
-    groupDigits(String(Math.max(500, Math.round(goal.monthly || 1000)))),
+    groupDigits(
+      String(Math.max(defaultPreset, Math.round(goal.monthly || defaultPreset * 2))),
+    ),
   );
   const [showExtra, setShowExtra] = useState(false);
 
@@ -597,11 +761,17 @@ function GoalCard({
       </View>
       <View style={S.goalBody}>
         <Text style={S.goalMonthly}>
-          {tr("Fast", "Fixed")} {kr(Math.round(scaledMonthly * (annual ? 12 : 1)))}/
+          {isBusiness
+            ? tr("Fast avsetning", "Recurring transfer")
+            : tr("Fast", "Fixed")}{" "}
+          {kr(Math.round(scaledMonthly * (annual ? 12 : 1)))}/
           {annual ? tr("år", "yr") : tr("mnd", "mo")}
         </Text>
         <Text style={S.goalSaved}>
-          {tr("Totalt satt inn", "Total saved")}: {kr(scaledSaved)}
+          {isBusiness
+            ? tr("Saldo avsatt", "Balance held")
+            : tr("Totalt satt inn", "Total saved")}
+          : {kr(scaledSaved)}
           {usesTarget && hasTarget ? (
             <Text style={S.goalTarget}>
               {" "}
@@ -615,13 +785,19 @@ function GoalCard({
             <Text style={S.cardSub}>
               {fmtPct(pct)}
               {goal.monthly > 0
-                ? ` • ${tr("lagt til i budsjettet", "included in budget")}`
+                ? ` • ${
+                    isBusiness
+                      ? tr("inngår i Resultat", "included in Result")
+                      : tr("lagt til i budsjettet", "included in budget")
+                  }`
                 : ""}
             </Text>
           </>
         ) : goal.monthly > 0 ? (
           <Text style={S.cardSub}>
-            {tr("Lagt til i budsjettet", "Included in budget")}
+            {isBusiness
+              ? tr("Inngår i Resultat", "Included in Result")
+              : tr("Lagt til i budsjettet", "Included in budget")}
           </Text>
         ) : null}
         <View style={S.goalForecast}>
@@ -657,7 +833,12 @@ function GoalCard({
               if (next) {
                 setDepositInput(
                   groupDigits(
-                    String(Math.max(500, Math.round(goal.monthly || 1000))),
+                    String(
+                      Math.max(
+                        defaultPreset,
+                        Math.round(goal.monthly || defaultPreset * 2),
+                      ),
+                    ),
                   ),
                 );
               }
@@ -670,8 +851,12 @@ function GoalCard({
         >
           <Text style={S.extraToggleText}>
             {showExtra
-              ? tr("Skjul ekstra innbetaling", "Hide extra deposit")
-              : tr("Legg til ekstra innbetaling", "Add extra deposit")}
+              ? isBusiness
+                ? tr("Skjul overføring", "Hide transfer")
+                : tr("Skjul ekstra innbetaling", "Hide extra deposit")
+              : isBusiness
+                ? tr("Registrer overføring / innskudd", "Record transfer / deposit")
+                : tr("Legg til ekstra innbetaling", "Add extra deposit")}
           </Text>
           <Ionicons
             name={showExtra ? "chevron-up" : "chevron-down"}
@@ -683,14 +868,19 @@ function GoalCard({
           <View style={S.sliderBox}>
             {share < 100 ? (
               <Text style={S.cardSub}>
-                {tr(
-                  "Innbetalingen legges til hele sparemålet.",
-                  "Deposits apply to the full savings goal.",
-                )}
+                {isBusiness
+                  ? tr(
+                      "Overføringen legges til hele kontoen.",
+                      "Transfers apply to the full account balance.",
+                    )
+                  : tr(
+                      "Innbetalingen legges til hele sparemålet.",
+                      "Deposits apply to the full savings goal.",
+                    )}
               </Text>
             ) : null}
             <View style={S.extraChipsRow}>
-              {QUICK_DEPOSIT_PRESETS.map((preset) => (
+              {presets.map((preset) => (
                 <Pressable
                   key={preset}
                   onPress={() => {
@@ -721,10 +911,11 @@ function GoalCard({
               onPress={submitCustomDeposit}
               disabled={parsedDeposit <= 0}
               accessibilityRole="button"
-              accessibilityLabel={tr(
-                "Registrer ekstra innbetaling",
-                "Record extra deposit",
-              )}
+              accessibilityLabel={
+                isBusiness
+                  ? tr("Registrer overføring", "Record transfer")
+                  : tr("Registrer ekstra innbetaling", "Record extra deposit")
+              }
               style={({ pressed }) => [
                 S.primarySmall,
                 parsedDeposit <= 0 && { opacity: 0.5 },
@@ -732,10 +923,15 @@ function GoalCard({
               ]}
             >
               <Text style={S.primaryText}>
-                {tr(
-                  `Registrer ${parsedDeposit > 0 ? kr(parsedDeposit) : "innbetaling"}`,
-                  `Add ${parsedDeposit > 0 ? kr(parsedDeposit) : "deposit"}`,
-                )}
+                {isBusiness
+                  ? tr(
+                      `Registrer ${parsedDeposit > 0 ? kr(parsedDeposit) : "overføring"}`,
+                      `Add ${parsedDeposit > 0 ? kr(parsedDeposit) : "transfer"}`,
+                    )
+                  : tr(
+                      `Registrer ${parsedDeposit > 0 ? kr(parsedDeposit) : "innbetaling"}`,
+                      `Add ${parsedDeposit > 0 ? kr(parsedDeposit) : "deposit"}`,
+                    )}
               </Text>
             </Pressable>
           </View>

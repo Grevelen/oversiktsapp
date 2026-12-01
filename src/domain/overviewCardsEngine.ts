@@ -1322,7 +1322,7 @@ export function buildOverviewDashboard({
             ),
           },
           action: { type: "budget" },
-          actionLabel: tr("Åpne budsjett", "Open budget"),
+          actionLabel: tr("Åpne resultat", "Open result"),
         };
       }
 
@@ -1361,8 +1361,8 @@ export function buildOverviewDashboard({
               icon: "receipt-outline",
               tone: "neutral",
               text: tr(
-                "Ingen skatt, MVA eller skattetrekkskonto registrert ennå. Legg til utgifter under Skatt og avgifter eller opprett en Skattetrekkskonto / MVA-konto under Sparing.",
-                "No taxes, VAT, or tax reserve accounts recorded yet. Add items under Taxes & duties or create a tax/VAT reserve under Savings.",
+                "Ingen skatt, MVA eller skattetrekkskonto registrert ennå. Legg til poster under Skatt og avgifter eller opprett en Skattetrekkskonto / MVA-konto under Likviditet.",
+                "No taxes, VAT, or tax reserve accounts recorded yet. Add items under Taxes & duties or create a tax/VAT reserve under Liquidity.",
               ),
             },
             action: { type: "add", kind: "expense" },
@@ -1425,6 +1425,10 @@ export function buildOverviewDashboard({
           facts,
           action: { type: "budgetSection", section: "expense" },
           actionLabel: tr("Se skatt og avgifter", "View taxes & duties"),
+          secondaryAction: {
+            label: tr("Likviditet", "Liquidity"),
+            action: { type: "tab", tab: "Likviditet" },
+          },
         };
       }
 
@@ -1489,13 +1493,23 @@ export function buildOverviewDashboard({
             callout: {
               icon: "calendar-outline",
               tone: "neutral",
-              text: tr(
-                "Legg inn fornyelsesdato på forsikringer eller abonnement for å få oversikt over hva som forfaller snart.",
-                "Add a renewal date on insurance policies or subscriptions to see what renews next.",
-              ),
+              text: isBusiness
+                ? tr(
+                    "Legg inn fornyelsesdato på programvare eller bedriftsforsikringer for å se hva som forfaller snart.",
+                    "Add renewal dates on software licenses or business insurance to see what renews next.",
+                  )
+                : tr(
+                    "Legg inn fornyelsesdato på forsikringer eller abonnement for å få oversikt over hva som forfaller snart.",
+                    "Add a renewal date on insurance policies or subscriptions to see what renews next.",
+                  ),
             },
-            action: { type: "tab", tab: "Forsikringer" },
-            actionLabel: tr("Åpne forsikringer", "Open insurance"),
+            action: {
+              type: "tab",
+              tab: isBusiness ? "Avtaler" : "Forsikringer",
+            },
+            actionLabel: isBusiness
+              ? tr("Åpne avtaler", "Open agreements")
+              : tr("Åpne forsikringer", "Open insurance"),
           };
         }
 
@@ -1534,13 +1548,15 @@ export function buildOverviewDashboard({
           })),
           action: {
             type: "tab",
-            tab:
-              topUpcoming[0].kind === "insurance"
+            tab: isBusiness
+              ? "Avtaler"
+              : topUpcoming[0].kind === "insurance"
                 ? "Forsikringer"
                 : "Abonnement",
           },
-          actionLabel:
-            topUpcoming[0].kind === "insurance"
+          actionLabel: isBusiness
+            ? tr("Åpne avtaler", "Open agreements")
+            : topUpcoming[0].kind === "insurance"
               ? tr("Åpne forsikringer", "Open insurance")
               : tr("Åpne abonnement", "Open subscriptions"),
         };
@@ -1878,12 +1894,8 @@ export function buildOverviewDashboard({
                 ),
               }
             : undefined,
-          action: { type: "tab", tab: "Abonnement" },
-          actionLabel: tr("Abonnement", "Subscriptions"),
-          secondaryAction: {
-            label: tr("Forsikringer", "Insurance"),
-            action: { type: "tab", tab: "Forsikringer" },
-          },
+          action: { type: "tab", tab: "Avtaler" },
+          actionLabel: tr("Åpne avtaler", "Open agreements"),
         };
       }
 

@@ -1157,10 +1157,15 @@ export function MoreMenuModal({
             setHouseholdError("");
             setSyncMessage("");
             try {
-              await onCreateFamily(name, "empty", newBudgetType);
+              const createdType = newBudgetType;
+              await onCreateFamily(name, "empty", createdType);
               setHouseholdName("");
               setNewBudgetType("personal");
               setShowCreateBudgetForm(false);
+              if (createdType === "business") {
+                handleClose();
+                return;
+              }
               setSyncMessage(
                 tr(
                   `«${name}» er opprettet og aktivt. Du kan også invitere andre med kode eller e-post.`,

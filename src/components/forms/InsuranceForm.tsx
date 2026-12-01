@@ -468,14 +468,19 @@ export function InsuranceForm({
             placeholder={tr("Notat (valgfritt)", "Note (optional)")}
             style={S.input}
           />
-          <TextInput
-            value={fields.bonus || ""}
-            onChangeText={(v) => setField("bonus", v)}
-            onFocus={onInputFocus}
-            returnKeyType="done"
-            placeholder={tr("Bonus", "No-claims bonus")}
-            style={S.input}
-          />
+          {resolvedBudgetType !== "business" ||
+          Boolean(fields.bonus?.trim()) ||
+          (fields.name || "").toLowerCase().includes("bil") ||
+          (fields.name || "").toLowerCase().includes("vehicle") ? (
+            <TextInput
+              value={fields.bonus || ""}
+              onChangeText={(v) => setField("bonus", v)}
+              onFocus={onInputFocus}
+              returnKeyType="done"
+              placeholder={tr("Bonus", "No-claims bonus")}
+              style={S.input}
+            />
+          ) : null}
           <TextInput
             value={fields.coverageType || ""}
             onChangeText={(v) => setField("coverageType", v)}

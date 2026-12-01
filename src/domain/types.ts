@@ -6,6 +6,10 @@ export type Icon = ComponentProps<typeof Ionicons>["name"];
 export type Tab =
   | "Oversikt"
   | "Budsjett"
+  | "Resultat"
+  | "Inntekter"
+  | "Avtaler"
+  | "Likviditet"
   | "Forsikringer"
   | "Abonnement"
   | "Sparing";

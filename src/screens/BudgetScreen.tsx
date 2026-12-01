@@ -98,7 +98,7 @@ export function BudgetScreen({
   duplicateIncome: (id: string) => void;
   duplicateExpense: (row: BudgetRow) => void;
 }) {
-  const { tr, trCat, locale } = useI18n();
+  const { tr, trCat, locale, isBusiness } = useI18n();
   const [showLeftInfo, setShowLeftInfo] = useState(false);
   const [openSections, setOpenSections] = useState({
     income: false,
@@ -196,6 +196,15 @@ export function BudgetScreen({
 
   const totals = annual ? budget.annual : budget;
   const annualTotals = budget.annual;
+  const operatingResult = totals.income - totals.expense;
+  const operatingMarginPct =
+    totals.income > 0 ? Math.round((operatingResult / totals.income) * 100) : null;
+  const operatingMarginLabel =
+    operatingMarginPct !== null
+      ? locale === "en"
+        ? `Operating margin ${operatingMarginPct}%`
+        : `Driftsmargin ${operatingMarginPct} %`
+      : tr("Før faste avsetninger", "Before reserves");
 
   const peopleBadgeFor = (splits: BudgetRow["splits"]): string => {
     const summary = formatSplitsSummary(splits, data.people);
@@ -217,7 +226,9 @@ export function BudgetScreen({
     );
     const displayName = hasOrigin ? x.origin! : trCat(x.category);
     return {
-      kicker: tr("INNTEKT", "INCOME"),
+      kicker: isBusiness
+        ? tr("DRIFTSINNTEKT (EKS. MVA)", "OPERATING REVENUE (EXCL. MVA)")
+        : tr("INNTEKT", "INCOME"),
       icon: incomeIcon(x.category),
       title: displayName,
       category: x.category,
@@ -233,6 +244,12 @@ export function BudgetScreen({
           : []),
         ...(x.note ? [{ label: tr("Notat", "Note"), value: x.note }] : []),
       ],
+      onOpenTab: isBusiness
+        ? {
+            label: tr("Åpne i Inntekter", "Open Revenue"),
+            onPress: () => go("Inntekter"),
+          }
+        : undefined,
       onEdit: () => editIncome(x.id),
       onDelete: () => deleteIncome(x.id),
       onDuplicate: isOneTime ? () => duplicateIncome(x.id) : undefined,
@@ -277,10 +294,16 @@ export function BudgetScreen({
     return {
       kicker:
         x.source === "insurance"
-          ? tr("FORSIKRING", "INSURANCE")
+          ? isBusiness
+            ? tr("BEDRIFTSFORSIKRING", "BUSINESS INSURANCE")
+            : tr("FORSIKRING", "INSURANCE")
           : x.source === "subscription"
-            ? tr("ABONNEMENT", "SUBSCRIPTION")
-            : tr("UTGIFT", "EXPENSE"),
+            ? isBusiness
+              ? tr("PROGRAMVARE / AVTALE", "SOFTWARE / SERVICE")
+              : tr("ABONNEMENT", "SUBSCRIPTION")
+            : isBusiness
+              ? tr("DRIFTSKOSTNAD (EKS. MVA)", "OPERATING EXPENSE (EXCL. VAT)")
+              : tr("UTGIFT", "EXPENSE"),
       icon: rowIcon,
       title: trCat(x.name),
       category: x.category,
@@ -324,7 +347,9 @@ export function BudgetScreen({
                     ? tr("Selskap", "Provider")
                     : x.category === "Abonnement"
                       ? tr("Underkategori", "Subcategory")
-                      : tr("Kilde", "Source"),
+                      : isBusiness
+                        ? tr("Leverandør", "Vendor")
+                        : tr("Kilde", "Source"),
                 value: trCat(manualItem!.origin!),
               },
             ]
@@ -355,13 +380,17 @@ export function BudgetScreen({
       onOpenTab:
         x.source === "insurance"
           ? {
-              label: tr("Åpne i Forsikringer", "Open Insurance"),
-              onPress: () => go("Forsikringer"),
+              label: isBusiness
+                ? tr("Åpne i Avtaler", "Open Agreements")
+                : tr("Åpne i Forsikringer", "Open Insurance"),
+              onPress: () => go(isBusiness ? "Avtaler" : "Forsikringer"),
             }
           : x.source === "subscription"
             ? {
-                label: tr("Åpne i Abonnement", "Open Subscriptions"),
-                onPress: () => go("Abonnement"),
+                label: isBusiness
+                  ? tr("Åpne i Avtaler", "Open Agreements")
+                  : tr("Åpne i Abonnement", "Open Subscriptions"),
+                onPress: () => go(isBusiness ? "Avtaler" : "Abonnement"),
               }
             : undefined,
       onEdit: () => editExpense(x),
@@ -377,7 +406,9 @@ export function BudgetScreen({
     const linkedGoal = data.goals.find((g) => g.id === x.sourceId);
     const peopleTag = peopleBadgeFor(x.splits);
     return {
-      kicker: tr("SPARING", "SAVINGS"),
+      kicker: isBusiness
+        ? tr("AVSETNING / KONTO", "RESERVE / ACCOUNT")
+        : tr("SPARING", "SAVINGS"),
       icon: linkedGoal ? goalIcon(linkedGoal) : "flag-outline",
       title: trCat(x.name),
       category: x.category,
@@ -390,7 +421,9 @@ export function BudgetScreen({
         ...(linkedGoal && linkedGoal.saved > 0
           ? [
               {
-                label: tr("Satt inn", "Saved"),
+                label: isBusiness
+                  ? tr("Saldo avsatt", "Balance held")
+                  : tr("Satt inn", "Saved"),
                 value: kr(Math.round(linkedGoal.saved)),
               },
             ]
@@ -408,8 +441,10 @@ export function BudgetScreen({
           : []),
       ],
       onOpenTab: {
-        label: tr("Åpne i Sparing", "Open Savings"),
-        onPress: () => go("Sparing"),
+        label: isBusiness
+          ? tr("Åpne i Likviditet", "Open Liquidity")
+          : tr("Åpne i Sparing", "Open Savings"),
+        onPress: () => go(isBusiness ? "Likviditet" : "Sparing"),
       },
       onEdit: () => editExpense(x),
       onDelete: () => deleteExpense(x),
@@ -439,6 +474,7 @@ export function BudgetScreen({
     filteredSavingRows,
     data,
     locale,
+    isBusiness,
   ]);
 
   return (
@@ -449,12 +485,20 @@ export function BudgetScreen({
         annual={annual}
       />
       <BudgetHero
-        label={tr("INNTEKTER", "INCOME")}
+        label={
+          isBusiness
+            ? tr("DRIFTSINNTEKTER (EKS. MVA)", "OPERATING REVENUE (EXCL. VAT)")
+            : tr("INNTEKTER", "INCOME")
+        }
         value={totals.income}
         detail={countText(
           activeIncomes.length,
-          tr("registrert inntekt", "recorded income"),
-          tr("registrerte inntekter", "recorded incomes"),
+          isBusiness
+            ? tr("registrert inntektskilde", "recorded revenue stream")
+            : tr("registrert inntekt", "recorded income"),
+          isBusiness
+            ? tr("registrerte inntektskilder", "recorded revenue streams")
+            : tr("registrerte inntekter", "recorded incomes"),
         )}
         color={C.dark}
         open={openSections.income}
@@ -479,7 +523,12 @@ export function BudgetScreen({
                         "Ingen inntekter for dette valget",
                         "No income for this selection",
                       )
-                  : tr("Ingen inntekter registrert", "No income recorded")
+                  : isBusiness
+                    ? tr(
+                        "Ingen driftsinntekter registrert",
+                        "No operating revenue recorded",
+                      )
+                    : tr("Ingen inntekter registrert", "No income recorded")
               }
               subtitle={
                 isFiltered && hasAnyIncomesInPeriod
@@ -487,15 +536,22 @@ export function BudgetScreen({
                       "Velg «Alle» i toppteksten eller legg til en inntekt.",
                       "Select “All” in the header or add an income.",
                     )
-                  : tr(
-                      "Legg til lønn, tillegg eller en enkeltinntekt for denne perioden.",
-                      "Add salary, bonus, or a one-time payout for this period.",
-                    )
+                  : isBusiness
+                    ? tr(
+                        "Legg til faste kundeavtaler, varesalg eller enkeltfakturaer (eks. mva).",
+                        "Add recurring client contracts, product sales, or one-time invoices (excl. VAT).",
+                      )
+                    : tr(
+                        "Legg til lønn, tillegg eller en enkeltinntekt for denne perioden.",
+                        "Add salary, bonus, or a one-time payout for this period.",
+                      )
               }
               actionLabel={
                 isFiltered && hasAnyIncomesInPeriod
                   ? tr("Vis alle", "Show all")
-                  : tr("Legg til inntekt", "Add income")
+                  : isBusiness
+                    ? tr("Legg til inntekt", "Add revenue")
+                    : tr("Legg til inntekt", "Add income")
               }
               actionIcon={
                 isFiltered && hasAnyIncomesInPeriod
@@ -534,6 +590,7 @@ export function BudgetScreen({
                 );
                 const displayName = hasOrigin ? x.origin! : trCat(x.category);
                 const subParts = [
+                  hasOrigin && isBusiness ? trCat(x.category) : null,
                   shareHint || peopleTag || null,
                   isOneTime
                     ? `${tr("Enkeltpost", "One-time")}${x.monthKey ? ` • ${formatShortMonth(x.monthKey, locale)}` : ""}`
@@ -574,12 +631,20 @@ export function BudgetScreen({
       ) : null}
 
       <BudgetHero
-        label={tr("UTGIFTER", "EXPENSES")}
+        label={
+          isBusiness
+            ? tr("DRIFTSKOSTNADER (EKS. MVA)", "OPERATING EXPENSES (EXCL. VAT)")
+            : tr("UTGIFTER", "EXPENSES")
+        }
         value={totals.expense}
         detail={countText(
           filteredExpenseRows.length,
-          tr("registrert utgift", "recorded expense"),
-          tr("registrerte utgifter", "recorded expenses"),
+          isBusiness
+            ? tr("registrert kostnad", "recorded cost")
+            : tr("registrert utgift", "recorded expense"),
+          isBusiness
+            ? tr("registrerte kostnader", "recorded costs")
+            : tr("registrerte utgifter", "recorded expenses"),
         )}
         color={C.red}
         open={openSections.expense}
@@ -599,28 +664,47 @@ export function BudgetScreen({
               title={
                 isFiltered && hasAnyExpensesInPeriod
                   ? isSharedOnly
-                    ? tr("Ingen felles utgifter", "No shared expenses")
-                    : tr(
-                        "Ingen utgifter for dette valget",
-                        "No expenses for this selection",
+                    ? isBusiness
+                      ? tr("Ingen felles kostnader", "No shared costs")
+                      : tr("Ingen felles utgifter", "No shared expenses")
+                    : isBusiness
+                      ? tr(
+                          "Ingen kostnader for dette valget",
+                          "No costs for this selection",
+                        )
+                      : tr(
+                          "Ingen utgifter for dette valget",
+                          "No expenses for this selection",
+                        )
+                  : isBusiness
+                    ? tr(
+                        "Ingen driftskostnader registrert",
+                        "No operating expenses recorded",
                       )
-                  : tr("Ingen utgifter registrert", "No expenses recorded")
+                    : tr("Ingen utgifter registrert", "No expenses recorded")
               }
               subtitle={
                 isFiltered && hasAnyExpensesInPeriod
                   ? tr(
-                      "Velg «Alle» i toppteksten eller legg til en utgift.",
-                      "Select “All” in the header or add an expense.",
+                      "Velg «Alle» i toppteksten eller legg til en post.",
+                      "Select “All” in the header or add an item.",
                     )
-                  : tr(
-                      "Legg til bolig, mat, transport eller en enkeltpost for denne perioden.",
-                      "Add housing, groceries, transport, or a one-time expense for this period.",
-                    )
+                  : isBusiness
+                    ? tr(
+                        "Legg til lønn, kontorleie, varekjøp eller markedsføring (eks. mva).",
+                        "Add payroll, office rent, inventory, or marketing costs (excl. VAT).",
+                      )
+                    : tr(
+                        "Legg til bolig, mat, transport eller en enkeltpost for denne perioden.",
+                        "Add housing, groceries, transport, or a one-time expense for this period.",
+                      )
               }
               actionLabel={
                 isFiltered && hasAnyExpensesInPeriod
                   ? tr("Vis alle", "Show all")
-                  : tr("Legg til utgift", "Add expense")
+                  : isBusiness
+                    ? tr("Legg til kostnad", "Add cost")
+                    : tr("Legg til utgift", "Add expense")
               }
               actionIcon={
                 isFiltered && hasAnyExpensesInPeriod
@@ -660,7 +744,15 @@ export function BudgetScreen({
                   share,
                   kr(Math.round(x.monthly * (!isOneTime && annual ? 12 : 1))),
                 );
+                const hasManualVendor = Boolean(
+                  isBusiness &&
+                    manualItem?.origin &&
+                    manualItem.origin !== "Ikke oppgitt" &&
+                    manualItem.origin !== "Ikke registrert" &&
+                    manualItem.origin !== "Not specified",
+                );
                 const subParts = [
+                  hasManualVendor ? manualItem!.origin! : null,
                   shareHint || peopleTag || null,
                   isOneTime
                     ? `${tr("Enkeltpost", "One-time")}${x.monthKey ? ` • ${formatShortMonth(x.monthKey, locale)}` : ""}`
@@ -700,19 +792,39 @@ export function BudgetScreen({
           >
             <Ionicons name="chevron-up" size={16} color={C.green} />
             <Text style={S.collapseButtonText}>
-              {tr("Lukk utgifter", "Collapse expenses")}
+              {isBusiness
+                ? tr("Lukk driftskostnader", "Collapse costs")
+                : tr("Lukk utgifter", "Collapse expenses")}
             </Text>
           </Pressable>
         </>
       ) : null}
 
+      {isBusiness ? (
+        <BudgetHero
+          label={tr("DRIFTSRESULTAT", "OPERATING RESULT")}
+          value={operatingResult}
+          detail={operatingMarginLabel}
+          color={operatingResult >= 0 ? C.green : C.red}
+          open={false}
+        />
+      ) : null}
+
       <BudgetHero
-        label={tr("SPARING", "SAVINGS")}
+        label={
+          isBusiness
+            ? tr("AVSETNINGER", "RESERVES")
+            : tr("SPARING", "SAVINGS")
+        }
         value={totals.saving}
         detail={countText(
           filteredSavingRows.length,
-          tr("fast sparepost", "fixed saving"),
-          tr("faste spareposter", "fixed savings"),
+          isBusiness
+            ? tr("fast avsetning", "recurring reserve")
+            : tr("fast sparepost", "fixed saving"),
+          isBusiness
+            ? tr("faste avsetninger", "recurring reserves")
+            : tr("faste spareposter", "fixed savings"),
         )}
         color={C.savingBlue}
         open={openSections.saving}
@@ -728,32 +840,51 @@ export function BudgetScreen({
               selectedIds.length === 1 && selectedIds[0] === "shared";
             return (
             <EmptyState
-              icon="flag-outline"
+              icon={isBusiness ? "wallet-outline" : "flag-outline"}
               title={
                 isFiltered && data.goals.some((g) => g.monthly > 0)
                   ? isSharedOnly
-                    ? tr("Ingen felles sparing", "No shared savings")
-                    : tr(
-                        "Ingen sparing for dette valget",
-                        "No savings for this selection",
+                    ? isBusiness
+                      ? tr("Ingen felles avsetninger", "No shared reserves")
+                      : tr("Ingen felles sparing", "No shared savings")
+                    : isBusiness
+                      ? tr(
+                          "Ingen avsetninger for dette valget",
+                          "No reserves for this selection",
+                        )
+                      : tr(
+                          "Ingen sparing for dette valget",
+                          "No savings for this selection",
+                        )
+                  : isBusiness
+                    ? tr(
+                        "Ingen faste avsetninger ennå",
+                        "No recurring reserves yet",
                       )
-                  : tr("Ingen fast sparing ennå", "No fixed savings yet")
+                    : tr("Ingen fast sparing ennå", "No fixed savings yet")
               }
               subtitle={
                 isFiltered && data.goals.some((g) => g.monthly > 0)
                   ? tr(
-                      "Velg «Alle» i toppteksten eller legg til et sparemål.",
-                      "Select “All” in the header or add a savings goal.",
+                      "Velg «Alle» i toppteksten eller legg til en post.",
+                      "Select “All” in the header or add an item.",
                     )
-                  : tr(
-                      "Opprett et sparemål eller månedlig fondstrekk for å se det i budsjettet.",
-                      "Create a savings goal or recurring deposit to include it in your budget.",
-                    )
+                  : isBusiness
+                    ? tr(
+                        "Sett av fast per måned til skatt, MVA, driftsbuffer eller planlagte investeringer.",
+                        "Set aside monthly amounts for taxes, VAT, operating reserves, or planned investments.",
+                      )
+                    : tr(
+                        "Opprett et sparemål eller månedlig fondstrekk for å se det i budsjettet.",
+                        "Create a savings goal or recurring deposit to include it in your budget.",
+                      )
               }
               actionLabel={
                 isFiltered && data.goals.some((g) => g.monthly > 0)
                   ? tr("Vis alle", "Show all")
-                  : tr("Legg til sparing", "Add savings")
+                  : isBusiness
+                    ? tr("Legg til avsetning", "Add reserve")
+                    : tr("Legg til sparing", "Add savings")
               }
               actionIcon={
                 isFiltered && data.goals.some((g) => g.monthly > 0)
@@ -812,7 +943,9 @@ export function BudgetScreen({
           >
             <Ionicons name="chevron-up" size={16} color={C.green} />
             <Text style={S.collapseButtonText}>
-              {tr("Lukk sparing", "Collapse savings")}
+              {isBusiness
+                ? tr("Lukk avsetninger", "Collapse reserves")
+                : tr("Lukk sparing", "Collapse savings")}
             </Text>
           </Pressable>
         </>
@@ -821,8 +954,12 @@ export function BudgetScreen({
       <BudgetHero
         label={
           totals.left < 0
-            ? tr("MINUS", "DEFICIT")
-            : tr("TIL OVERS", "LEFT OVER")
+            ? isBusiness
+              ? tr("UNDERSKUDD", "DEFICIT")
+              : tr("MINUS", "DEFICIT")
+            : isBusiness
+              ? tr("FRITT OVERSKUDD", "NET SURPLUS")
+              : tr("TIL OVERS", "LEFT OVER")
         }
         value={totals.left}
         detail=""
@@ -854,7 +991,9 @@ export function BudgetScreen({
               </View>
               <View style={S.flex}>
                 <Text style={S.moneyInfoKicker}>
-                  {tr("TIL OVERS", "LEFT OVER")}
+                  {isBusiness
+                    ? tr("RESULTAT OG LIKVIDITET", "RESULT & LIQUIDITY")
+                    : tr("TIL OVERS", "LEFT OVER")}
                 </Text>
                 <Text style={S.moneyInfoTitle}>
                   {tr("Slik regner Overs", "How Overs calculates")}
@@ -873,15 +1012,22 @@ export function BudgetScreen({
               </Pressable>
             </View>
             <Text style={S.moneyInfoText}>
-              {tr(
-                "Til overs viser hva som er igjen etter registrerte inntekter, utgifter og fast sparing. Enkeltposter telles kun i måneden de tilhører (og én gang i årsoversikten).",
-                "Left over shows what remains after recorded income, expenses, and fixed savings. One-time items count only in their month (and once in annual totals).",
-              )}
+              {isBusiness
+                ? tr(
+                    "Driftsresultat er driftsinntekter minus driftskostnader (inkl. faste avtaler og forsikringer). Fritt overskudd viser hva som gjenstår etter planlagte avsetninger til skatt, MVA og buffer.",
+                    "Operating result equals operating revenue minus operating costs (including software and insurance). Net surplus shows what remains after planned tax, VAT, and reserve transfers.",
+                  )
+                : tr(
+                    "Til overs viser hva som er igjen etter registrerte inntekter, utgifter og fast sparing. Enkeltposter telles kun i måneden de tilhører (og én gang i årsoversikten).",
+                    "Left over shows what remains after recorded income, expenses, and fixed savings. One-time items count only in their month (and once in annual totals).",
+                  )}
             </Text>
             <View style={S.moneyInfoFormula}>
               <View style={S.moneyInfoFormulaRow}>
                 <Text style={S.moneyInfoFormulaLabel}>
-                  {tr("Inntekter", "Income")}
+                  {isBusiness
+                    ? tr("Driftsinntekter", "Operating revenue")
+                    : tr("Inntekter", "Income")}
                 </Text>
                 <Text style={S.moneyInfoFormulaValue}>
                   {kr(Math.round(totals.income))}
@@ -889,15 +1035,31 @@ export function BudgetScreen({
               </View>
               <View style={S.moneyInfoFormulaRow}>
                 <Text style={S.moneyInfoFormulaLabel}>
-                  − {tr("Utgifter", "Expenses")}
+                  −{" "}
+                  {isBusiness
+                    ? tr("Driftskostnader", "Operating costs")
+                    : tr("Utgifter", "Expenses")}
                 </Text>
                 <Text style={S.moneyInfoFormulaValue}>
                   {kr(Math.round(totals.expense))}
                 </Text>
               </View>
+              {isBusiness ? (
+                <View style={S.moneyInfoFormulaRow}>
+                  <Text style={S.moneyInfoResultLabel}>
+                    = {tr("Driftsresultat", "Operating result")}
+                  </Text>
+                  <Text style={S.moneyInfoResultValue}>
+                    {kr(Math.round(operatingResult))}
+                  </Text>
+                </View>
+              ) : null}
               <View style={S.moneyInfoFormulaRow}>
                 <Text style={S.moneyInfoFormulaLabel}>
-                  − {tr("Fast sparing", "Fixed savings")}
+                  −{" "}
+                  {isBusiness
+                    ? tr("Faste avsetninger", "Recurring reserves")
+                    : tr("Fast sparing", "Fixed savings")}
                 </Text>
                 <Text style={S.moneyInfoFormulaValue}>
                   {kr(Math.round(totals.saving))}
@@ -906,7 +1068,9 @@ export function BudgetScreen({
               <View style={S.moneyInfoDivider} />
               <View style={S.moneyInfoFormulaRow}>
                 <Text style={S.moneyInfoResultLabel}>
-                  {tr("Til overs", "Left over")}
+                  {isBusiness
+                    ? tr("Fritt overskudd", "Net surplus")
+                    : tr("Til overs", "Left over")}
                 </Text>
                 <Text style={S.moneyInfoResultValue}>
                   {kr(Math.round(totals.left))}
@@ -937,26 +1101,41 @@ export function BudgetScreen({
       {!annual ? (
         <View style={S.yearRow}>
           <Text style={S.yearLabel}>
-            {tr(
-              `Årlig inntekt (${budget.year})`,
-              `Annual income (${budget.year})`,
-            )}
+            {isBusiness
+              ? tr(
+                  `Årlig omsetning (${budget.year})`,
+                  `Annual revenue (${budget.year})`,
+                )
+              : tr(
+                  `Årlig inntekt (${budget.year})`,
+                  `Annual income (${budget.year})`,
+                )}
           </Text>
           <Text style={S.yearValue}>{kr(Math.round(annualTotals.income))}</Text>
           <Text style={S.yearLabel}>
-            {tr(
-              `Årlige utgifter (${budget.year})`,
-              `Annual expenses (${budget.year})`,
-            )}
+            {isBusiness
+              ? tr(
+                  `Årlige kostnader (${budget.year})`,
+                  `Annual costs (${budget.year})`,
+                )
+              : tr(
+                  `Årlige utgifter (${budget.year})`,
+                  `Annual expenses (${budget.year})`,
+                )}
           </Text>
           <Text style={S.yearValue}>
             {kr(Math.round(annualTotals.expense))}
           </Text>
           <Text style={S.yearLabel}>
-            {tr(
-              `Årlig sparing (${budget.year})`,
-              `Annual savings (${budget.year})`,
-            )}
+            {isBusiness
+              ? tr(
+                  `Årlige avsetninger (${budget.year})`,
+                  `Annual reserves (${budget.year})`,
+                )
+              : tr(
+                  `Årlig sparing (${budget.year})`,
+                  `Annual savings (${budget.year})`,
+                )}
           </Text>
           <Text style={S.yearValue}>{kr(Math.round(annualTotals.saving))}</Text>
         </View>

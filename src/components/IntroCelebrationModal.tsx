@@ -11,7 +11,7 @@ export function IntroCelebrationModal({
   visible: boolean;
   onContinue: () => void;
 }) {
-  const { tr } = useI18n();
+  const { tr, isBusiness } = useI18n();
   return (
     <Modal
       visible={visible}
@@ -23,16 +23,27 @@ export function IntroCelebrationModal({
       <View style={S.celebrationRoot}>
         <View style={S.celebrationCard}>
           <View style={S.celebrationIcon}>
-            <Ionicons name="sparkles" size={28} color={C.green} />
+            <Ionicons
+              name={isBusiness ? "briefcase-outline" : "sparkles"}
+              size={28}
+              color={C.green}
+            />
           </View>
           <Text style={S.celebrationTitle}>
-            {tr("Oversikten er klar", "Your overview is ready")}
+            {isBusiness
+              ? tr("Bedriftsbudsjettet er klart", "Your business budget is ready")
+              : tr("Oversikten er klar", "Your overview is ready")}
           </Text>
           <Text style={S.celebrationText}>
-            {tr(
-              "De første postene er på plass. Du kan endre eller legge til mer når som helst.",
-              "Your first entries are in place. You can edit or add more at any time.",
-            )}
+            {isBusiness
+              ? tr(
+                  "Grunntallene for omsetning, drift, avtaler og likviditet er på plass. Du kan justere alt når som helst.",
+                  "Your baseline for revenue, costs, agreements, and liquidity is ready. You can adjust anything anytime.",
+                )
+              : tr(
+                  "De første postene er på plass. Du kan endre eller legge til mer når som helst.",
+                  "Your first entries are in place. You can edit or add more at any time.",
+                )}
           </Text>
           <Pressable
             onPress={onContinue}

@@ -237,7 +237,11 @@ export function useAppStorage() {
           ...seed,
           locale: prev.data.locale ?? "nb",
           currency: prev.data.currency ?? "NOK",
-          onboardingComplete: current.kind === "household",
+          ...(prev.data.budgetType ? { budgetType: prev.data.budgetType } : {}),
+          onboardingComplete:
+            prev.data.budgetType === "business"
+              ? false
+              : current.kind === "household",
         },
       }));
     },

@@ -665,18 +665,31 @@ export function computeStatistics(
     baseIncome > 0 ? Math.max(0, 100 - expensePct - savingPct) : 0;
 
   const { locale } = getFormattingPreferences();
+  const isBusiness = data.budgetType === "business";
   const incomeSentence =
     filteredIncome <= 0
-      ? locale === "en"
-        ? "Add income to see how your money is distributed."
-        : "Legg til inntekt for å se hvordan inntekten fordeles."
-      : left < 0
+      ? isBusiness
         ? locale === "en"
-          ? `Expenses and savings exceed income this period (${fmtPct(expensePct, locale)} to expenses and ${fmtPct(savingPct, locale)} to savings).`
-          : `Utgifter og sparing er høyere enn inntektene denne perioden (${fmtPct(expensePct, locale)} til utgifter og ${fmtPct(savingPct, locale)} til sparing).`
+          ? "Add operating revenue to see how revenue is distributed."
+          : "Legg til driftsinntekter for å se hvordan omsetningen fordeles."
         : locale === "en"
-          ? `${fmtPct(expensePct, locale)} goes to expenses, ${fmtPct(savingPct, locale)} to savings, and ${fmtPct(leftPct, locale)} is left over.`
-          : `${fmtPct(expensePct, locale)} går til utgifter, ${fmtPct(savingPct, locale)} til sparing og ${fmtPct(leftPct, locale)} er til overs.`;
+          ? "Add income to see how your money is distributed."
+          : "Legg til inntekt for å se hvordan inntekten fordeles."
+      : left < 0
+        ? isBusiness
+          ? locale === "en"
+            ? `Operating costs and reserves exceed revenue this period (${fmtPct(expensePct, locale)} to costs and ${fmtPct(savingPct, locale)} to reserves).`
+            : `Driftskostnader og avsetninger overstiger omsetningen denne perioden (${fmtPct(expensePct, locale)} til drift og ${fmtPct(savingPct, locale)} til avsetninger).`
+          : locale === "en"
+            ? `Expenses and savings exceed income this period (${fmtPct(expensePct, locale)} to expenses and ${fmtPct(savingPct, locale)} to savings).`
+            : `Utgifter og sparing er høyere enn inntektene denne perioden (${fmtPct(expensePct, locale)} til utgifter og ${fmtPct(savingPct, locale)} til sparing).`
+        : isBusiness
+          ? locale === "en"
+            ? `${fmtPct(expensePct, locale)} goes to operating costs, ${fmtPct(savingPct, locale)} to reserves, and ${fmtPct(leftPct, locale)} is net surplus.`
+            : `${fmtPct(expensePct, locale)} går til driftskostnader, ${fmtPct(savingPct, locale)} til avsetninger og ${fmtPct(leftPct, locale)} er fritt overskudd.`
+          : locale === "en"
+            ? `${fmtPct(expensePct, locale)} goes to expenses, ${fmtPct(savingPct, locale)} to savings, and ${fmtPct(leftPct, locale)} is left over.`
+            : `${fmtPct(expensePct, locale)} går til utgifter, ${fmtPct(savingPct, locale)} til sparing og ${fmtPct(leftPct, locale)} er til overs.`;
 
   // Categories sorted desc with stable category-identity colors
   const categories: CategoryStat[] = [...categoryTotals.entries()]

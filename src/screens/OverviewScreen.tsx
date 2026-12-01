@@ -89,62 +89,114 @@ export function OverviewScreen({
     [data, budget, monthKey, annual, personFilter, locale],
   );
 
+  const isBusiness = resolveBudgetType(data.budgetType) === "business";
   const first = insights.length ? insights[0] : null;
   const shown = all ? insights.slice(1) : [];
   const skipped = data.skippedSetup || [];
 
-  const setup = [
-    {
-      id: "income",
-      kind: "income" as const,
-      label: tr("Legg til en inntekt", "Add an income"),
-      detail: tr(
-        "Start med det som kommer inn hver måned.",
-        "Start with what comes in each month.",
-      ),
-      done: data.incomes.length > 0,
-    },
-    {
-      id: "expense",
-      kind: "expense" as const,
-      label: tr("Legg til en utgift", "Add an expense"),
-      detail: tr(
-        "Registrer en fast eller engangsutgift.",
-        "Record a fixed or one-time expense.",
-      ),
-      done: data.expenses.length > 0,
-    },
-    {
-      id: "insurance",
-      kind: "insurance" as const,
-      label: tr("Legg til en forsikring", "Add insurance"),
-      detail: tr(
-        "Registrer en forsikring. Resten kan legges til senere.",
-        "Add one policy now — the rest can wait.",
-      ),
-      done: data.insurance.length > 0,
-    },
-    {
-      id: "subscription",
-      kind: "subscription" as const,
-      label: tr("Legg til et abonnement", "Add a subscription"),
-      detail: tr(
-        "Registrer en løpende tjeneste eller et medlemskap.",
-        "Record a recurring service or membership.",
-      ),
-      done: data.subscriptions.length > 0,
-    },
-    {
-      id: "goal",
-      kind: "goal" as const,
-      label: tr("Opprett et sparemål", "Create a savings goal"),
-      detail: tr(
-        "Lag et sparemål eller en buffer.",
-        "Set up a savings goal or emergency fund.",
-      ),
-      done: data.goals.length > 0,
-    },
-  ].map((x) => ({ ...x, skipped: skipped.includes(x.id) }));
+  const setup = (
+    isBusiness
+      ? [
+          {
+            id: "income",
+            kind: "income" as const,
+            label: tr("Legg til en driftsinntekt", "Add operating revenue"),
+            detail: tr(
+              "Start med faste kundeavtaler, varesalg eller fakturering (eks. mva).",
+              "Start with client contracts, product sales, or invoicing (excl. VAT).",
+            ),
+            done: data.incomes.length > 0,
+          },
+          {
+            id: "expense",
+            kind: "expense" as const,
+            label: tr("Legg til en driftskostnad", "Add an operating cost"),
+            detail: tr(
+              "Registrer lønn, kontorleie, varekjøp eller regnskapsfører.",
+              "Record payroll, office rent, inventory, or accounting fees.",
+            ),
+            done: data.expenses.length > 0,
+          },
+          {
+            id: "subscription",
+            kind: "subscription" as const,
+            label: tr(
+              "Legg til programvare eller fast avtale",
+              "Add software or recurring agreement",
+            ),
+            detail: tr(
+              "Få oversikt over regnskapssystem, lisenser, sky og forsikring.",
+              "Track accounting software, SaaS tools, cloud, and insurance.",
+            ),
+            done: data.subscriptions.length > 0 || data.insurance.length > 0,
+          },
+          {
+            id: "goal",
+            kind: "goal" as const,
+            label: tr(
+              "Sett opp skatt, MVA eller driftsbuffer",
+              "Set up tax, VAT, or operating buffer",
+            ),
+            detail: tr(
+              "Følg saldo på skattetrekkskonto, MVA-konto eller likviditetsreserve.",
+              "Track your tax withholding account, VAT reserve, or cash buffer.",
+            ),
+            done: data.goals.length > 0,
+          },
+        ]
+      : [
+          {
+            id: "income",
+            kind: "income" as const,
+            label: tr("Legg til en inntekt", "Add an income"),
+            detail: tr(
+              "Start med det som kommer inn hver måned.",
+              "Start with what comes in each month.",
+            ),
+            done: data.incomes.length > 0,
+          },
+          {
+            id: "expense",
+            kind: "expense" as const,
+            label: tr("Legg til en utgift", "Add an expense"),
+            detail: tr(
+              "Registrer en fast eller engangsutgift.",
+              "Record a fixed or one-time expense.",
+            ),
+            done: data.expenses.length > 0,
+          },
+          {
+            id: "insurance",
+            kind: "insurance" as const,
+            label: tr("Legg til en forsikring", "Add insurance"),
+            detail: tr(
+              "Registrer en forsikring. Resten kan legges til senere.",
+              "Add one policy now — the rest can wait.",
+            ),
+            done: data.insurance.length > 0,
+          },
+          {
+            id: "subscription",
+            kind: "subscription" as const,
+            label: tr("Legg til et abonnement", "Add a subscription"),
+            detail: tr(
+              "Registrer en løpende tjeneste eller et medlemskap.",
+              "Record a recurring service or membership.",
+            ),
+            done: data.subscriptions.length > 0,
+          },
+          {
+            id: "goal",
+            kind: "goal" as const,
+            label: tr("Opprett et sparemål", "Create a savings goal"),
+            detail: tr(
+              "Lag et sparemål eller en buffer.",
+              "Set up a savings goal or emergency fund.",
+            ),
+            done: data.goals.length > 0,
+          },
+        ]
+  ).map((x) => ({ ...x, skipped: skipped.includes(x.id) }));
 
   const setupDone = setup.filter((x) => x.done || x.skipped).length;
   const setupReady = setupDone === setup.length;
@@ -164,9 +216,15 @@ export function OverviewScreen({
     return (
       <>
         <View style={S.pitch}>
-          <Text style={S.greenKicker}>{tr("KOM I GANG", "GET STARTED")}</Text>
+          <Text style={S.greenKicker}>
+            {isBusiness
+              ? tr("NYTT BEDRIFTSBUDSJETT", "NEW BUSINESS BUDGET")
+              : tr("KOM I GANG", "GET STARTED")}
+          </Text>
           <Text style={S.pitchTitle}>
-            {tr("Bygg oversikten din", "Build your overview")}
+            {isBusiness
+              ? tr("Sett opp bedriftsbudsjettet", "Set up your business budget")
+              : tr("Bygg oversikten din", "Build your overview")}
           </Text>
           <Text style={S.small}>
             {tr(
@@ -224,7 +282,9 @@ export function OverviewScreen({
             ]}
           >
             <Text style={S.skipIntroductionText}>
-              {tr("Hopp over introduksjon", "Skip introduction")}
+              {isBusiness
+                ? tr("Gå rett til oversikten", "Go straight to overview")
+                : tr("Hopp over introduksjon", "Skip introduction")}
             </Text>
           </Pressable>
         )}
@@ -279,10 +339,9 @@ export function OverviewScreen({
                 {tr("Importer", "Import")}
               </Text>
               <Text style={S.cardSub} numberOfLines={2}>
-                {tr(
-                  "Last opp Excel eller CSV.",
-                  "Upload Excel or CSV.",
-                )}
+                {isBusiness
+                  ? tr("Last opp regneark eller CSV.", "Upload sheet or CSV.")
+                  : tr("Last opp Excel eller CSV.", "Upload Excel or CSV.")}
               </Text>
             </View>
           </Pressable>
@@ -304,13 +363,20 @@ export function OverviewScreen({
                 <Ionicons name="compass-outline" size={26} color={C.green} />
               </View>
               <Text style={S.skipConfirmTitle}>
-                {tr("Hoppe over introduksjonen?", "Skip the introduction?")}
+                {isBusiness
+                  ? tr("Gå videre til oversikten?", "Continue to overview?")
+                  : tr("Hoppe over introduksjonen?", "Skip the introduction?")}
               </Text>
               <Text style={S.skipConfirmText}>
-                {tr(
-                  "Du kan når som helst legge til inntekter, utgifter, forsikringer, abonnement og sparemål senere.",
-                  "You can add income, expenses, insurance, subscriptions, and savings goals at any time later.",
-                )}
+                {isBusiness
+                  ? tr(
+                      "Du kan når som helst legge til inntekter, driftskostnader, faste avtaler og avsetninger fra menyene.",
+                      "You can add revenue, operating costs, agreements, and reserves anytime from the tabs.",
+                    )
+                  : tr(
+                      "Du kan når som helst legge til inntekter, utgifter, forsikringer, abonnement og sparemål senere.",
+                      "You can add income, expenses, insurance, subscriptions, and savings goals at any time later.",
+                    )}
               </Text>
               <Pressable
                 onPress={() => setShowSkipIntroConfirm(false)}
@@ -322,7 +388,9 @@ export function OverviewScreen({
                 ]}
               >
                 <Text style={S.primaryText}>
-                  {tr("Fortsett introduksjonen", "Continue introduction")}
+                  {isBusiness
+                    ? tr("Fortsett oppsettet", "Continue setup")
+                    : tr("Fortsett introduksjonen", "Continue introduction")}
                 </Text>
               </Pressable>
               <Pressable
@@ -334,7 +402,9 @@ export function OverviewScreen({
                 ]}
               >
                 <Text style={S.skipConfirmSecondaryText}>
-                  {tr("Hopp over introduksjonen", "Skip introduction")}
+                  {isBusiness
+                    ? tr("Gå til oversikten", "Go to overview")
+                    : tr("Hopp over introduksjonen", "Skip introduction")}
                 </Text>
               </Pressable>
             </View>
@@ -348,7 +418,6 @@ export function OverviewScreen({
     );
   }
 
-  const isBusiness = resolveBudgetType(data.budgetType) === "business";
   const hasUrgentInsight = insights.some(
     (i) => i.id === "negative-budget" || i.id.startsWith("duplicate-sub-"),
   );
@@ -410,19 +479,31 @@ export function OverviewScreen({
           ? tr("Legg til kostnad", "Add expense")
           : tr("Legg til utgift", "Add expense");
       case "subscription-missing":
-        return tr("Legg til abonnement", "Add subscription");
+        return isBusiness
+          ? tr("Legg til avtale", "Add service")
+          : tr("Legg til abonnement", "Add subscription");
       case "insurance-missing":
         return tr("Legg til forsikring", "Add insurance");
       case "business-top-department":
         return tr("Åpne statistikk", "Open statistics");
       default:
-        if (insight.target === "Forsikringer")
-          return tr("Åpne forsikringer", "Open insurance");
-        if (insight.target === "Abonnement")
-          return tr("Åpne abonnement", "Open subscriptions");
-        if (insight.target === "Sparing")
-          return tr("Åpne sparemål", "Open savings");
-        return tr("Åpne budsjett", "Open budget");
+        if (insight.target === "Forsikringer" || insight.target === "Abonnement" || insight.target === "Avtaler") {
+          if (isBusiness) return tr("Åpne avtaler", "Open agreements");
+          return insight.target === "Forsikringer"
+            ? tr("Åpne forsikringer", "Open insurance")
+            : tr("Åpne abonnement", "Open subscriptions");
+        }
+        if (insight.target === "Sparing" || insight.target === "Likviditet") {
+          return isBusiness
+            ? tr("Åpne likviditet", "Open liquidity")
+            : tr("Åpne sparemål", "Open savings");
+        }
+        if (insight.target === "Inntekter") {
+          return tr("Åpne inntekter", "Open revenue");
+        }
+        return isBusiness
+          ? tr("Åpne resultat", "Open result")
+          : tr("Åpne budsjett", "Open budget");
     }
   };
 
@@ -433,6 +514,12 @@ export function OverviewScreen({
     if (insight.id === "insurance-missing") return openAdd("insurance");
     if (insight.id === "buffer-missing") return openAdd("goal");
     if (insight.id === "business-top-department") return openStatistics();
+    if (
+      insight.id === "business-income-concentration" ||
+      insight.id === "business-onetime-revenue"
+    ) {
+      return go("Inntekter");
+    }
     if (insight.id === "budget-surplus") return openBudget();
     go(insight.target);
   };
@@ -446,9 +533,11 @@ export function OverviewScreen({
       />
       <OverviewHero
         budget={budget}
+        isBusiness={isBusiness}
         openBudget={openBudget}
         openBudgetSection={openBudgetSection}
         openQuickAdd={openQuickAdd}
+        go={go}
         annual={annual}
       />
       <Pressable
@@ -1322,27 +1411,39 @@ function OverviewCustomizeModal({
 
 function OverviewHero({
   budget,
+  isBusiness,
   openBudget,
   openBudgetSection,
   openQuickAdd,
+  go,
   annual,
 }: {
   budget: BudgetSummary;
+  isBusiness: boolean;
   openBudget: () => void;
   openBudgetSection: (section: "income" | "expense" | "saving") => void;
   openQuickAdd: () => void;
+  go: (t: Tab) => void;
   annual: boolean;
 }) {
-  const { tr } = useI18n();
+  const { tr, locale } = useI18n();
   const totals = annual ? budget.annual : budget;
+  const operatingResult = totals.income - totals.expense;
+  const operatingMarginPct =
+    totals.income > 0 ? Math.round((operatingResult / totals.income) * 100) : null;
+
   return (
     <View style={[S.hero, totals.left < 0 && S.heroNegative]}>
       <View style={S.heroTop}>
         <View style={S.heroTopLeft}>
           <Text style={S.heroLabel}>
             {totals.left < 0
-              ? tr("Minus", "Deficit")
-              : tr("Til overs", "Left over")}
+              ? isBusiness
+                ? tr("Underskudd", "Deficit")
+                : tr("Minus", "Deficit")
+              : isBusiness
+                ? tr("Fritt overskudd", "Net surplus")
+                : tr("Til overs", "Left over")}
           </Text>
           <Text
             numberOfLines={1}
@@ -1352,17 +1453,43 @@ function OverviewHero({
           >
             {kr(Math.round(totals.left))}
           </Text>
+          {isBusiness && (totals.income > 0 || totals.expense > 0) ? (
+            <Text
+              numberOfLines={1}
+              style={{
+                fontSize: 12,
+                fontWeight: "600",
+                color: C.heroMuted,
+                marginTop: 2,
+              }}
+            >
+              {operatingMarginPct !== null
+                ? locale === "en"
+                  ? `Operating result ${kr(Math.round(operatingResult))} · ${operatingMarginPct}% margin`
+                  : `Driftsresultat ${kr(Math.round(operatingResult))} · ${operatingMarginPct} % margin`
+                : tr(
+                    `Driftsresultat ${kr(Math.round(operatingResult))}`,
+                    `Operating result ${kr(Math.round(operatingResult))}`,
+                  )}
+            </Text>
+          ) : null}
         </View>
         <View style={S.heroTopActions}>
           <Pressable
             onPress={openBudget}
             hitSlop={{ top: 6, bottom: 4, left: 8, right: 6 }}
             accessibilityRole="button"
-            accessibilityLabel={tr("Åpne budsjett", "Open budget")}
+            accessibilityLabel={
+              isBusiness
+                ? tr("Åpne resultat", "Open result")
+                : tr("Åpne budsjett", "Open budget")
+            }
             style={({ pressed }) => [S.heroLink, pressed && S.heroLinkPressed]}
           >
             <Text style={S.heroLinkText} numberOfLines={1}>
-              {tr("Åpne budsjett", "Open budget")}
+              {isBusiness
+                ? tr("Åpne resultat", "Open result")
+                : tr("Åpne budsjett", "Open budget")}
             </Text>
             <Ionicons name="chevron-forward" size={13} color={C.white} />
           </Pressable>
@@ -1383,19 +1510,25 @@ function OverviewHero({
 
       <View style={S.heroStatsRow}>
         <Stat
-          label={tr("Inntekter", "Income")}
+          label={isBusiness ? tr("Omsetning", "Revenue") : tr("Inntekter", "Income")}
           value={kr(Math.round(totals.income))}
-          onPress={() => openBudgetSection("income")}
+          onPress={() =>
+            isBusiness ? go("Inntekter") : openBudgetSection("income")
+          }
         />
         <Stat
-          label={tr("Utgifter", "Expenses")}
+          label={isBusiness ? tr("Kostnader", "Costs") : tr("Utgifter", "Expenses")}
           value={kr(Math.round(totals.expense))}
           onPress={() => openBudgetSection("expense")}
         />
         <Stat
-          label={tr("Sparing", "Savings")}
+          label={
+            isBusiness ? tr("Avsetninger", "Reserves") : tr("Sparing", "Savings")
+          }
           value={kr(Math.round(totals.saving))}
-          onPress={() => openBudgetSection("saving")}
+          onPress={() =>
+            isBusiness ? go("Likviditet") : openBudgetSection("saving")
+          }
         />
       </View>
     </View>

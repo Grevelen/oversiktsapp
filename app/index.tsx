@@ -34,7 +34,8 @@ import type {
   Subscription,
   Tab,
 } from "../src/domain/types";
-import { workspaceKey } from "../src/domain/migrations";
+import { countAppDataItems, workspaceKey } from "../src/domain/migrations";
+import { normalizeTabForBudgetType } from "../src/domain/catalogs";
 import { calculateBudget } from "../src/domain/budgetEngine";
 import {
   createOrUpdateItemGroup,
@@ -100,12 +101,21 @@ import {
 
 import { OverviewScreen } from "../src/screens/OverviewScreen";
 import { BudgetScreen } from "../src/screens/BudgetScreen";
+import { BusinessRevenueScreen } from "../src/screens/BusinessRevenueScreen";
+import {
+  BusinessAgreementsScreen,
+  type AgreementFilter,
+} from "../src/screens/BusinessAgreementsScreen";
 import { InsuranceScreen } from "../src/screens/InsuranceScreen";
 import { SubscriptionsScreen } from "../src/screens/SubscriptionsScreen";
 import { SavingsScreen } from "../src/screens/SavingsScreen";
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("Oversikt");
+  const [agreementsFilterRequest, setAgreementsFilterRequest] = useState<{
+    filter: AgreementFilter;
+    token: number;
+  } | null>(null);
   const [activeMonthKey, setActiveMonthKey] = useState<string>(() =>
     toMonthKey(),
   );
@@ -894,15 +904,21 @@ export default function App() {
 
   const deleteBudget = (row: BudgetRow) => {
     const displayTitle = translateCategory(row.name, activeLocale);
+    const isBiz = data.budgetType === "business";
     if (row.source === "insurance") {
       return remove(
         "insurance",
         row.sourceId!,
         row.name,
-        tr(
-          `${displayTitle} fjernes både fra budsjettet og Forsikringer.`,
-          `${displayTitle} will be removed from both Budget and Insurance.`,
-        ),
+        isBiz
+          ? tr(
+              `${displayTitle} fjernes både fra Resultat og Avtaler.`,
+              `${displayTitle} will be removed from both Result and Agreements.`,
+            )
+          : tr(
+              `${displayTitle} fjernes både fra budsjettet og Forsikringer.`,
+              `${displayTitle} will be removed from both Budget and Insurance.`,
+            ),
       );
     }
     if (row.source === "subscription") {
@@ -910,29 +926,44 @@ export default function App() {
         "subscription",
         row.sourceId!,
         row.name,
-        tr(
-          `${displayTitle} fjernes både fra budsjettet og Abonnement.`,
-          `${displayTitle} will be removed from both Budget and Subscriptions.`,
-        ),
+        isBiz
+          ? tr(
+              `${displayTitle} fjernes både fra Resultat og Avtaler.`,
+              `${displayTitle} will be removed from both Result and Agreements.`,
+            )
+          : tr(
+              `${displayTitle} fjernes både fra budsjettet og Abonnement.`,
+              `${displayTitle} will be removed from both Budget and Subscriptions.`,
+            ),
       );
     }
     if (row.source === "saving") {
       const linkedGoal = data.goals.find((g) => g.id === row.sourceId);
       const savedHint =
         linkedGoal && linkedGoal.saved > 0
-          ? tr(
-              ` (${kr(Math.round(linkedGoal.saved))} registrert som spart)`,
-              ` (${kr(Math.round(linkedGoal.saved))} recorded as saved)`,
-            )
+          ? isBiz
+            ? tr(
+                ` (${kr(Math.round(linkedGoal.saved))} registrert i saldo)`,
+                ` (${kr(Math.round(linkedGoal.saved))} recorded as balance)`,
+              )
+            : tr(
+                ` (${kr(Math.round(linkedGoal.saved))} registrert som spart)`,
+                ` (${kr(Math.round(linkedGoal.saved))} recorded as saved)`,
+              )
           : "";
       return remove(
         "goal",
         row.sourceId!,
         row.name,
-        tr(
-          `Dette sletter hele sparemålet «${displayTitle}»${savedHint} fra Sparing og budsjettet.`,
-          `This deletes the entire savings goal “${displayTitle}”${savedHint} from Savings and Budget.`,
-        ),
+        isBiz
+          ? tr(
+              `Dette sletter hele posten «${displayTitle}»${savedHint} fra Likviditet og Resultat.`,
+              `This deletes “${displayTitle}”${savedHint} from Liquidity and Result.`,
+            )
+          : tr(
+              `Dette sletter hele sparemålet «${displayTitle}»${savedHint} fra Sparing og budsjettet.`,
+              `This deletes the entire savings goal “${displayTitle}”${savedHint} from Savings and Budget.`,
+            ),
       );
     }
     Alert.alert(tr("Slett post?", "Delete item?"), displayTitle, [
@@ -1011,7 +1042,7 @@ export default function App() {
         : [...d.incomes, { ...x, id: uid("in") }],
     }));
     notifyIfHiddenByFilter(x.splits);
-    if (!editId && tab === "Budsjett") {
+    if (!editId && (tab === "Budsjett" || tab === "Resultat")) {
       setBudgetOpenRequest((prev) => ({
         section: "income",
         token: (prev?.token ?? 0) + 1,
@@ -1154,7 +1185,7 @@ export default function App() {
       };
     });
     notifyIfHiddenByFilter(x.splits);
-    if (!editId && tab === "Budsjett") {
+    if (!editId && (tab === "Budsjett" || tab === "Resultat")) {
       setBudgetOpenRequest((prev) => ({
         section: "expense",
         token: (prev?.token ?? 0) + 1,
@@ -1318,7 +1349,7 @@ export default function App() {
         : [...d.goals, { ...x, id: uid("g") }],
     }));
     notifyIfHiddenByFilter(x.splits);
-    if (!editId && tab === "Budsjett") {
+    if (!editId && (tab === "Budsjett" || tab === "Resultat")) {
       setBudgetOpenRequest((prev) => ({
         section: "saving",
         token: (prev?.token ?? 0) + 1,
@@ -1390,18 +1421,53 @@ export default function App() {
   };
 
   const changeActiveBudgetType = (nextType: BudgetType) => {
-    setData((d) => ({ ...d, budgetType: nextType }));
+    setData((d) => ({
+      ...d,
+      budgetType: nextType,
+      ...(nextType === "business" && countAppDataItems(d) === 0
+        ? { onboardingComplete: false }
+        : {}),
+    }));
+    setTab((prev) => normalizeTabForBudgetType(prev, nextType));
   };
+
+  const effectiveTab: Tab = !data.onboardingComplete
+    ? "Oversikt"
+    : normalizeTabForBudgetType(tab, data.budgetType);
+
+  const navigateTab = useCallback(
+    (next: Tab) => {
+      if (data.budgetType === "business") {
+        if (next === "Forsikringer") {
+          setAgreementsFilterRequest((prev) => ({
+            filter: "insurance",
+            token: (prev?.token ?? 0) + 1,
+          }));
+        } else if (next === "Abonnement") {
+          setAgreementsFilterRequest((prev) => ({
+            filter: "software",
+            token: (prev?.token ?? 0) + 1,
+          }));
+        }
+      }
+      setTab(normalizeTabForBudgetType(next, data.budgetType));
+    },
+    [data.budgetType],
+  );
 
   const togglePeriod = () => setAnnualView((v) => !v);
 
   return (
-    <I18nProvider locale={activeLocale} currency={activeCurrency}>
+    <I18nProvider
+      locale={activeLocale}
+      currency={activeCurrency}
+      budgetType={data.budgetType}
+    >
       <SafeAreaView style={S.safe}>
         <StatusBar style="dark" />
         <View style={S.page}>
           <Header
-            title={tab}
+            title={effectiveTab}
             annual={annualView}
             togglePeriod={togglePeriod}
             onboardingComplete={data.onboardingComplete}
@@ -1454,7 +1520,7 @@ export default function App() {
               />
             }
           >
-            {tab === "Oversikt" && (
+            {effectiveTab === "Oversikt" && (
               <OverviewScreen
                 annual={annualView}
                 monthKey={activeMonthKey}
@@ -1467,7 +1533,7 @@ export default function App() {
                 dismissedCount={(data.dismissedInsights || []).length}
                 onDismiss={dismissInsight}
                 onReset={resetInsights}
-                openBudget={() => setTab("Budsjett")}
+                openBudget={() => navigateTab("Budsjett")}
                 openBudgetSection={requestOpenBudgetSection}
                 openStatistics={() => setStatsOpen(true)}
                 openPeople={() => {
@@ -1479,10 +1545,10 @@ export default function App() {
                 openAdd={openAdd}
                 onJoinWithCode={openJoinWithCodeFromOnboarding}
                 onOpenImport={() => setImportOpen(true)}
-                go={setTab}
+                go={navigateTab}
               />
             )}
-            {tab === "Budsjett" && (
+            {(effectiveTab === "Budsjett" || effectiveTab === "Resultat") && (
               <BudgetScreen
                 annual={annualView}
                 monthKey={activeMonthKey}
@@ -1496,7 +1562,7 @@ export default function App() {
                 addIncome={() => openAdd("income")}
                 addExpense={() => openAdd("expense")}
                 addGoal={() => openAdd("goal")}
-                go={setTab}
+                go={navigateTab}
                 deleteIncome={deleteIncome}
                 deleteExpense={deleteBudget}
                 editIncome={editIncome}
@@ -1505,7 +1571,42 @@ export default function App() {
                 duplicateExpense={duplicateExpense}
               />
             )}
-            {tab === "Forsikringer" && (
+            {effectiveTab === "Inntekter" && (
+              <BusinessRevenueScreen
+                annual={annualView}
+                monthKey={activeMonthKey}
+                onChangeMonth={setActiveMonthKey}
+                personFilter={activePersonFilter}
+                onResetPersonFilter={() => setActivePersonFilter("all")}
+                data={data}
+                budget={budget}
+                organization={organizationProps}
+                addIncome={() => openAdd("income")}
+                editIncome={editIncome}
+                deleteIncome={deleteIncome}
+                duplicateIncome={duplicateIncome}
+              />
+            )}
+            {effectiveTab === "Avtaler" && (
+              <BusinessAgreementsScreen
+                annual={annualView}
+                personFilter={activePersonFilter}
+                onResetPersonFilter={() => setActivePersonFilter("all")}
+                subscriptions={data.subscriptions}
+                insurance={data.insurance}
+                people={data.people}
+                filterRequest={agreementsFilterRequest}
+                addSubscription={() => openAdd("subscription")}
+                addInsurance={() => openAdd("insurance")}
+                editSubscription={(id) => openEdit("subscription", id)}
+                editInsurance={(id) => openEdit("insurance", id)}
+                delSubscription={(id, title) =>
+                  remove("subscription", id, title)
+                }
+                delInsurance={(id, title) => remove("insurance", id, title)}
+              />
+            )}
+            {effectiveTab === "Forsikringer" && (
               <InsuranceScreen
                 annual={annualView}
                 personFilter={activePersonFilter}
@@ -1518,13 +1619,18 @@ export default function App() {
                 edit={(id) => openEdit("insurance", id)}
               />
             )}
-            {tab === "Sparing" && (
+            {(effectiveTab === "Sparing" || effectiveTab === "Likviditet") && (
               <SavingsScreen
                 annual={annualView}
                 personFilter={activePersonFilter}
                 onResetPersonFilter={() => setActivePersonFilter("all")}
                 goals={data.goals}
                 people={data.people}
+                monthlyOperatingExpense={
+                  budget.recurringExpense > 0
+                    ? budget.recurringExpense
+                    : budget.expense
+                }
                 organization={organizationProps}
                 add={() => openAdd("goal")}
                 del={(id, title) => remove("goal", id, title)}
@@ -1534,7 +1640,9 @@ export default function App() {
                     const targetGoal = d.goals.find((g) => g.id === id);
                     const goalLabel = targetGoal
                       ? translateCategory(targetGoal.name, activeLocale)
-                      : tr("sparing", "savings");
+                      : d.budgetType === "business"
+                        ? tr("kontoen", "the account")
+                        : tr("sparing", "savings");
                     snapshot(
                       tr(
                         `${kr(amount)} lagt til på ${goalLabel}`,
@@ -1554,7 +1662,7 @@ export default function App() {
                 }}
               />
             )}
-            {tab === "Abonnement" && (
+            {effectiveTab === "Abonnement" && (
               <SubscriptionsScreen
                 annual={annualView}
                 personFilter={activePersonFilter}
@@ -1570,7 +1678,11 @@ export default function App() {
           </ScrollView>
           </DragScrollProvider>
 
-          <NavBar active={tab} go={setTab} />
+          <NavBar
+            active={effectiveTab}
+            budgetType={data.budgetType}
+            go={navigateTab}
+          />
 
           <CloudStatusModal
             visible={cloudStatusOpen}

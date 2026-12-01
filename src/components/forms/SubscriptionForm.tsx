@@ -108,7 +108,11 @@ export function SubscriptionForm({
   return (
     <>
       <AmountHeroField
-        label={tr("Beløp", "Amount")}
+        label={
+          resolvedBudgetType === "business"
+            ? tr("Beløp (eks. mva)", "Amount (excl. VAT)")
+            : tr("Beløp", "Amount")
+        }
         value={fields.monthly || ""}
         onChangeText={(v) => setField("monthly", v)}
         period={subscriptionPeriod}
@@ -122,7 +126,11 @@ export function SubscriptionForm({
         onFocus={onInputFocus}
       />
 
-      <Text style={S.formLabel}>{tr("Kategori", "Category")}</Text>
+      <Text style={S.formLabel}>
+        {resolvedBudgetType === "business"
+          ? tr("Type programvare / avtale", "Software / agreement type")
+          : tr("Kategori", "Category")}
+      </Text>
       <View>
         {!subscriptionGroup ? (
           <View style={S.categoryGrid}>

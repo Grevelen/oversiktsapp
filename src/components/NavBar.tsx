@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import type { Icon, Tab } from "../domain/types";
-import { TABS } from "../domain/catalogs";
+import type { BudgetType, Icon, Tab } from "../domain/types";
+import { getCatalogTabs } from "../domain/catalogs";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
@@ -9,6 +9,10 @@ import { S } from "../theme/styles";
 const ACTIVE_TAB_ICONS: Record<Tab, Icon> = {
   Oversikt: "home",
   Budsjett: "document-text",
+  Resultat: "document-text",
+  Inntekter: "trending-up",
+  Avtaler: "layers",
+  Likviditet: "wallet",
   Forsikringer: "shield-checkmark",
   Abonnement: "repeat",
   Sparing: "flag",
@@ -16,16 +20,19 @@ const ACTIVE_TAB_ICONS: Record<Tab, Icon> = {
 
 export function NavBar({
   active,
+  budgetType,
   go,
 }: {
   active: Tab;
+  budgetType?: BudgetType;
   go: (tab: Tab) => void;
 }) {
-  const { trTab } = useI18n();
+  const { trTab, budgetType: ctxBudgetType } = useI18n();
+  const tabs = getCatalogTabs(budgetType ?? ctxBudgetType);
 
   return (
     <View style={S.nav}>
-      {TABS.map((item) => {
+      {tabs.map((item) => {
         const isActive = active === item.name;
         const label = trTab(item.name);
         return (
@@ -41,7 +48,7 @@ export function NavBar({
               pressed && S.pressedSubtle,
             ]}
           >
-            {item.name === "Budsjett" ? (
+            {item.name === "Budsjett" || item.name === "Resultat" ? (
               <MaterialCommunityIcons
                 name={isActive ? "file-table" : "file-table-outline"}
                 size={22}

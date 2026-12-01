@@ -1,6 +1,6 @@
 # Overs — Prosjektstatus og veikart
 
-> **Sist oppdatert:** 2026-11-30
+> **Sist oppdatert:** 2026-12-01
 > **Versjon:** `0.2.0` på TestFlight (`production`-kanal)
 > **TestFlight Auto-Deploy:** `ON` *(slås av ved App Store v1.0-lansering)*
 
@@ -8,6 +8,7 @@
 
 ## Hva som er ferdig (produktkjerne)
 - Multi-budsjett («Budsjetter») og «Personer og avdelinger» (`PersonKind`) med auto-oppretting av egen bruker ved første person.
+- Dedikert oppsett for **Bedriftsbudsjett** (`budgetType === "business"`) med egne 5 hovedfaner (`Oversikt`, `Resultat`, `Inntekter`, `Avtaler`, `Likviditet`), 4-stegs bedrifts-onboarding, `eks. mva`-skjemaer, driftsresultat med margin og likviditets-/runway-oversikt.
 - Solo-onboarding som standard + «Har du en invitasjonskode?» direkte på oversikten.
 - Komplett norsk/engelsk kategoriløft på tvers av Inntekt, Utgifter, Forsikring (med nedtrekksmeny for selskap), Abonnement og Sparing (inkl. `Sparekonto` og hurtigforslag).
 - Sanntids skysynk via Supabase, Apple/Google/e-postkode-innlogging, kontosletting med Apple token-tilbakekalling, native Apple-knapp, `privacyManifests`, 1024×1024 ikon, `expo-store-review`.

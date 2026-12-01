@@ -244,6 +244,7 @@ describe("overviewCardsEngine (full-width customizable sheets)", () => {
     assert.equal(payout.id, "owner-payout");
     assert.match(payout.headline ?? "", /40\s?000 kr/);
     assert.equal(payout.badge?.text, "20 % av omsetning");
+    assert.equal(payout.actionLabel, "Åpne resultat");
 
     // 4. State money: Arbeidsgiveravgift (10000) + MVA-oppgjør (25000) + Skattetrekkskonto monthly (20000) = 55000 kr/mnd
     const state = dashboard.cards[3];
@@ -252,6 +253,32 @@ describe("overviewCardsEngine (full-width customizable sheets)", () => {
     const savedFact = state.facts?.find((f) => f.key === "state-saved");
     assert.ok(savedFact);
     assert.match(savedFact.value, /120\s?000 kr/);
+    assert.deepEqual(state.secondaryAction, {
+      label: "Likviditet",
+      action: { type: "tab", tab: "Likviditet" },
+    });
+
+    // Optional business cards route directly to the unified Avtaler tab
+    const bizCustom = migrateAppData({
+      ...data,
+      overviewCards: { business: ["software-saas", "upcoming-renewals"] },
+    });
+    const customDashboard = buildOverviewDashboard({
+      data: bizCustom,
+      budget,
+      monthKey,
+      annual: false,
+      personFilter: "all",
+      locale: "nb",
+    });
+    assert.deepEqual(customDashboard.cards[0].action, {
+      type: "tab",
+      tab: "Avtaler",
+    });
+    assert.deepEqual(customDashboard.cards[1].action, {
+      type: "tab",
+      tab: "Avtaler",
+    });
   });
 
   it("supports custom card selection, ordering, optional sheets, and migration sanitization", () => {

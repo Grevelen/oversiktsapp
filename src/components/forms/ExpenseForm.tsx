@@ -121,9 +121,15 @@ export function ExpenseForm({
   );
   const exactMatch =
     inputState.status === "matched" ? inputState.match : undefined;
-  const isMortgage =
-    exactMatch?.label === "Boliglån" ||
-    normalizeCategoryText(fields.name || "") === "boliglan";
+  const isBusiness = resolvedBudgetType === "business";
+  const isLoanSplit = isBusiness
+    ? exactMatch?.label === "Bedriftslån" ||
+      normalizeCategoryText(fields.name || "") === "bedriftslan"
+    : exactMatch?.label === "Boliglån" ||
+      normalizeCategoryText(fields.name || "") === "boliglan";
+  const isNonVatBusinessExpense =
+    isBusiness &&
+    (expenseGroup === "Lønn og personal" || expenseGroup === "Skatt og avgifter");
 
   const customSaveKind: CustomCategoryKind =
     expenseGroup === "Abonnement"
@@ -159,10 +165,12 @@ export function ExpenseForm({
 
   return (
     <>
-      {isMortgage ? (
+      {isLoanSplit ? (
         <View style={S.mortgageBox}>
           <Text style={[S.formLabel, { marginTop: 0 }]}>
-            {tr("Fordel boliglånet", "Split mortgage payment")}
+            {isBusiness
+              ? tr("Fordel bedriftslånet", "Split business loan")
+              : tr("Fordel boliglånet", "Split mortgage payment")}
           </Text>
           <TextInput
             value={fields.interest || ""}
@@ -193,7 +201,11 @@ export function ExpenseForm({
       ) : (
         <>
           <AmountHeroField
-            label={tr("Beløp", "Amount")}
+            label={
+              isBusiness && !isNonVatBusinessExpense
+                ? tr("Beløp (eks. mva)", "Amount (excl. VAT)")
+                : tr("Beløp", "Amount")
+            }
             value={fields.monthly || ""}
             onChangeText={(v) => setField("monthly", v)}
             period={expensePeriod}
@@ -229,7 +241,11 @@ export function ExpenseForm({
         </>
       )}
 
-      <Text style={S.formLabel}>{tr("Utgiftstype", "Expense type")}</Text>
+      <Text style={S.formLabel}>
+        {isBusiness
+          ? tr("Kostnadskategori", "Cost category")
+          : tr("Utgiftstype", "Expense type")}
+      </Text>
       <View>
         {!expenseGroup ? (
           <View style={S.categoryGrid}>
@@ -349,15 +365,20 @@ export function ExpenseForm({
               expenseGroup === "Abonnement") &&
             expensePeriod !== "once" ? (
               <Text style={[S.cardSub, { marginBottom: 8 }]}>
-                {expenseGroup === "Forsikringer"
+                {isBusiness
                   ? tr(
-                      "Lagres automatisk i Forsikringer-fanen og inngår i budsjettet.",
-                      "Saved automatically in the Insurance tab and included in your budget.",
+                      "Lagres automatisk under Avtaler og inngår i resultatbudsjettet.",
+                      "Saved automatically under Agreements and included in Result.",
                     )
-                  : tr(
-                      "Lagres automatisk i Abonnement-fanen og inngår i budsjettet.",
-                      "Saved automatically in the Subscriptions tab and included in your budget.",
-                    )}
+                  : expenseGroup === "Forsikringer"
+                    ? tr(
+                        "Lagres automatisk i Forsikringer-fanen og inngår i budsjettet.",
+                        "Saved automatically in the Insurance tab and included in your budget.",
+                      )
+                    : tr(
+                        "Lagres automatisk i Abonnement-fanen og inngår i budsjettet.",
+                        "Saved automatically in the Subscriptions tab and included in your budget.",
+                      )}
               </Text>
             ) : null}
 
@@ -471,7 +492,11 @@ export function ExpenseForm({
                         });
                         if (placeholder) {
                           nameInputRef.current?.focus();
-                        } else if (!fields.monthly && t !== "Boliglån") {
+                        } else if (
+                          !fields.monthly &&
+                          t !== "Boliglån" &&
+                          t !== "Bedriftslån"
+                        ) {
                           amountInputRef.current?.focus();
                         } else {
                           Keyboard.dismiss();
@@ -546,7 +571,11 @@ export function ExpenseForm({
             setSubscriptionGroup(null);
             mergeFields({ name: trCat(label), category: group });
           }
-          if (!fields.monthly && label !== "Boliglån") {
+          if (
+            !fields.monthly &&
+            label !== "Boliglån" &&
+            label !== "Bedriftslån"
+          ) {
             amountInputRef.current?.focus();
           }
         }}
@@ -682,14 +711,31 @@ export function ExpenseForm({
       </Pressable>
 
       {moreOpen ? (
-        <TextInput
-          value={fields.note || ""}
-          onChangeText={(v) => setField("note", v)}
-          onFocus={onInputFocus}
-          returnKeyType="done"
-          placeholder={tr("Notat (valgfritt)", "Note (optional)")}
-          style={S.input}
-        />
+        <>
+          {isBusiness &&
+          expenseGroup !== "Forsikringer" &&
+          expenseGroup !== "Abonnement" ? (
+            <TextInput
+              value={fields.origin || ""}
+              onChangeText={(v) => setField("origin", v)}
+              onFocus={onInputFocus}
+              returnKeyType="done"
+              placeholder={tr(
+                "Leverandør eller mottaker (valgfritt)",
+                "Vendor or recipient (optional)",
+              )}
+              style={S.input}
+            />
+          ) : null}
+          <TextInput
+            value={fields.note || ""}
+            onChangeText={(v) => setField("note", v)}
+            onFocus={onInputFocus}
+            returnKeyType="done"
+            placeholder={tr("Notat (valgfritt)", "Note (optional)")}
+            style={S.input}
+          />
+        </>
       ) : null}
     </>
   );

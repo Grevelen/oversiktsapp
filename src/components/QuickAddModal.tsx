@@ -24,7 +24,7 @@ export function QuickAddModal({
   onRepeatRecent: (item: BudgetItem) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { tr, trCat } = useI18n();
+  const { tr, trCat, isBusiness } = useI18n();
 
   const transitionTo = (fn: () => void) => {
     close();
@@ -41,50 +41,95 @@ export function QuickAddModal({
     title: string;
     sub: string;
     onPress: () => void;
-  }[] = [
-    {
-      id: "once",
-      icon: "flash-outline",
-      title: tr("Enkeltpost", "One-time expense"),
-      sub: tr("Engangsutgift denne måneden", "Single expense this month"),
-      onPress: () => transitionTo(onQuickOneTime),
-    },
-    {
-      id: "expense",
-      icon: "card-outline",
-      title: tr("Fast utgift", "Recurring expense"),
-      sub: tr("Bolig, mat, transport m.m.", "Housing, food, transport, etc."),
-      onPress: () => transitionTo(() => onSelectKind("expense")),
-    },
-    {
-      id: "income",
-      icon: "cash-outline",
-      title: tr("Inntekt", "Income"),
-      sub: tr("Lønn, tillegg eller utbetaling", "Salary, bonus, or payout"),
-      onPress: () => transitionTo(() => onSelectKind("income")),
-    },
-    {
-      id: "subscription",
-      icon: "repeat-outline",
-      title: tr("Abonnement", "Subscription"),
-      sub: tr("Strømming, mobil, trening", "Streaming, mobile, gym"),
-      onPress: () => transitionTo(() => onSelectKind("subscription")),
-    },
-    {
-      id: "insurance",
-      icon: "shield-checkmark-outline",
-      title: tr("Forsikring", "Insurance"),
-      sub: tr("Bil, innbo, reise m.m.", "Car, home, travel, etc."),
-      onPress: () => transitionTo(() => onSelectKind("insurance")),
-    },
-    {
-      id: "goal",
-      icon: "flag-outline",
-      title: tr("Sparing", "Savings"),
-      sub: tr("Buffer, fond eller sparemål", "Emergency fund, funds, goal"),
-      onPress: () => transitionTo(() => onSelectKind("goal")),
-    },
-  ];
+  }[] = isBusiness
+    ? [
+        {
+          id: "income",
+          icon: "trending-up-outline",
+          title: tr("Inntekt / faktura", "Revenue / invoice"),
+          sub: tr("Salg, fast avtale eller oppdrag", "Sales, retainer, or invoice"),
+          onPress: () => transitionTo(() => onSelectKind("income")),
+        },
+        {
+          id: "expense",
+          icon: "card-outline",
+          title: tr("Driftskostnad", "Operating cost"),
+          sub: tr("Lønn, lokaler, varekjøp m.m.", "Payroll, rent, inventory, etc."),
+          onPress: () => transitionTo(() => onSelectKind("expense")),
+        },
+        {
+          id: "once",
+          icon: "flash-outline",
+          title: tr("Enkeltkjøp", "One-time cost"),
+          sub: tr("Engangskostnad i valgt måned", "Single cost this month"),
+          onPress: () => transitionTo(onQuickOneTime),
+        },
+        {
+          id: "subscription",
+          icon: "layers-outline",
+          title: tr("Programvare / avtale", "Software / service"),
+          sub: tr("Fiken, M365, sky, telefoni", "Accounting, SaaS, cloud"),
+          onPress: () => transitionTo(() => onSelectKind("subscription")),
+        },
+        {
+          id: "goal",
+          icon: "wallet-outline",
+          title: tr("Skatt, MVA & buffer", "Tax, VAT & reserve"),
+          sub: tr("Skattekonto, MVA, driftsbuffer", "Tax account, VAT, buffer"),
+          onPress: () => transitionTo(() => onSelectKind("goal")),
+        },
+        {
+          id: "insurance",
+          icon: "shield-checkmark-outline",
+          title: tr("Bedriftsforsikring", "Business insurance"),
+          sub: tr("Yrkesskade, ansvar, bedrift", "Workers' comp, liability"),
+          onPress: () => transitionTo(() => onSelectKind("insurance")),
+        },
+      ]
+    : [
+        {
+          id: "once",
+          icon: "flash-outline",
+          title: tr("Enkeltpost", "One-time expense"),
+          sub: tr("Engangsutgift denne måneden", "Single expense this month"),
+          onPress: () => transitionTo(onQuickOneTime),
+        },
+        {
+          id: "expense",
+          icon: "card-outline",
+          title: tr("Fast utgift", "Recurring expense"),
+          sub: tr("Bolig, mat, transport m.m.", "Housing, food, transport, etc."),
+          onPress: () => transitionTo(() => onSelectKind("expense")),
+        },
+        {
+          id: "income",
+          icon: "cash-outline",
+          title: tr("Inntekt", "Income"),
+          sub: tr("Lønn, tillegg eller utbetaling", "Salary, bonus, or payout"),
+          onPress: () => transitionTo(() => onSelectKind("income")),
+        },
+        {
+          id: "subscription",
+          icon: "repeat-outline",
+          title: tr("Abonnement", "Subscription"),
+          sub: tr("Strømming, mobil, trening", "Streaming, mobile, gym"),
+          onPress: () => transitionTo(() => onSelectKind("subscription")),
+        },
+        {
+          id: "insurance",
+          icon: "shield-checkmark-outline",
+          title: tr("Forsikring", "Insurance"),
+          sub: tr("Bil, innbo, reise m.m.", "Car, home, travel, etc."),
+          onPress: () => transitionTo(() => onSelectKind("insurance")),
+        },
+        {
+          id: "goal",
+          icon: "flag-outline",
+          title: tr("Sparing", "Savings"),
+          sub: tr("Buffer, fond eller sparemål", "Emergency fund, funds, goal"),
+          onPress: () => transitionTo(() => onSelectKind("goal")),
+        },
+      ];
 
   return (
     <Modal

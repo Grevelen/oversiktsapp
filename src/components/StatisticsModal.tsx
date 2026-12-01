@@ -46,7 +46,7 @@ export function StatisticsModal({
   onReorderPeople?: (nextPeople: Person[]) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { tr, trCat } = useI18n();
+  const { tr, trCat, isBusiness } = useI18n();
   const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
   const [showAllCategories, setShowAllCategories] = useState(false);
   const [expandedPersonId, setExpandedPersonId] = useState<string | null>(null);
@@ -159,11 +159,17 @@ export function StatisticsModal({
               onReorderPeople={onReorderPeople}
             />
 
-            {/* Kort 1: Slik fordeles inntekten */}
+            {/* Kort 1: Slik fordeles inntekten / omsetningen */}
             <View style={S.statsCard}>
-              <Text style={S.greenKicker}>{tr("OVERSIKT", "OVERVIEW")}</Text>
+              <Text style={S.greenKicker}>
+                {isBusiness
+                  ? tr("RESULTATFORDELING", "REVENUE SPLIT")
+                  : tr("OVERSIKT", "OVERVIEW")}
+              </Text>
               <Text style={S.statsCardTitle}>
-                {tr("Slik fordeles inntekten", "How your income is split")}
+                {isBusiness
+                  ? tr("Slik fordeles omsetningen", "How revenue is distributed")
+                  : tr("Slik fordeles inntekten", "How your income is split")}
               </Text>
               {showIncomeBar ? (
                 <>
@@ -208,7 +214,9 @@ export function StatisticsModal({
                         style={[S.personDot, { backgroundColor: C.red }]}
                       />
                       <Text style={S.statsLegendText}>
-                        {tr("Utgifter", "Expenses")}{" "}
+                        {isBusiness
+                          ? tr("Kostnader", "Costs")
+                          : tr("Utgifter", "Expenses")}{" "}
                         {kr(Math.round(stats.expense))}
                       </Text>
                     </View>
@@ -220,7 +228,9 @@ export function StatisticsModal({
                         ]}
                       />
                       <Text style={S.statsLegendText}>
-                        {tr("Sparing", "Savings")}{" "}
+                        {isBusiness
+                          ? tr("Avsetninger", "Reserves")
+                          : tr("Sparing", "Savings")}{" "}
                         {kr(Math.round(stats.saving))}
                       </Text>
                     </View>
@@ -229,7 +239,9 @@ export function StatisticsModal({
                         style={[S.personDot, { backgroundColor: C.green }]}
                       />
                       <Text style={S.statsLegendText}>
-                        {tr("Til overs", "Left over")}{" "}
+                        {isBusiness
+                          ? tr("Overskudd", "Surplus")
+                          : tr("Til overs", "Left over")}{" "}
                         {kr(Math.round(stats.left))}
                       </Text>
                     </View>
@@ -239,14 +251,18 @@ export function StatisticsModal({
               <Text style={S.statsSentence}>{stats.incomeSentence}</Text>
             </View>
 
-            {/* Kort 2: Hvor går pengene? */}
+            {/* Kort 2: Hvor går pengene? / Kostnadsdrivere */}
             <View style={S.statsCard}>
               <Text style={S.greenKicker}>
-                {tr("KATEGORIER", "CATEGORIES")}
+                {isBusiness
+                  ? tr("KOSTNADSGRUPPER", "COST CATEGORIES")
+                  : tr("KATEGORIER", "CATEGORIES")}
               </Text>
               <View style={S.statsCardHeadRow}>
                 <Text style={S.statsCardTitle}>
-                  {tr("Hvor går pengene?", "Where does your money go?")}
+                  {isBusiness
+                    ? tr("Kostnadsdrivere", "Cost drivers")
+                    : tr("Hvor går pengene?", "Where does your money go?")}
                 </Text>
                 <Text style={S.statsCardTotal}>
                   {kr(Math.round(stats.expense))}
@@ -256,10 +272,15 @@ export function StatisticsModal({
 
               {stats.categories.length === 0 ? (
                 <Text style={S.aboutText}>
-                  {tr(
-                    "Ingen utgifter registrert for dette valget ennå.",
-                    "No expenses recorded for this selection yet.",
-                  )}
+                  {isBusiness
+                    ? tr(
+                        "Ingen driftskostnader registrert for dette valget ennå.",
+                        "No operating costs recorded for this selection yet.",
+                      )
+                    : tr(
+                        "Ingen utgifter registrert for dette valget ennå.",
+                        "No expenses recorded for this selection yet.",
+                      )}
                 </Text>
               ) : (
                 <>
@@ -530,16 +551,25 @@ export function StatisticsModal({
             {/* Kort 4: Løpende avtaler */}
             <View style={S.statsCard}>
               <Text style={S.greenKicker}>
-                {tr("FAST FORPLIKTELSE", "RECURRING COMMITMENTS")}
+                {isBusiness
+                  ? tr("AVTALER OG LISENSER", "AGREEMENTS & LICENSES")
+                  : tr("FAST FORPLIKTELSE", "RECURRING COMMITMENTS")}
               </Text>
               <Text style={S.statsCardTitle}>
-                {tr("Løpende avtaler", "Recurring plans")}
+                {isBusiness
+                  ? tr("Programvare og forsikringer", "Software & insurance")
+                  : tr("Løpende avtaler", "Recurring plans")}
               </Text>
               <Text style={S.statsSentence}>
-                {tr(
-                  "Forsikringer og abonnement utgjør ",
-                  "Insurance and subscriptions total ",
-                )}
+                {isBusiness
+                  ? tr(
+                      "Programvare, faste tjenester og bedriftsforsikringer utgjør ",
+                      "Software, recurring services, and business insurance total ",
+                    )
+                  : tr(
+                      "Forsikringer og abonnement utgjør ",
+                      "Insurance and subscriptions total ",
+                    )}
                 <Text style={S.statsBold}>
                   {kr(Math.round(stats.recurringMonthlyTotal))}/
                   {tr("mnd", "mo")}
@@ -589,10 +619,15 @@ export function StatisticsModal({
                         </Pressable>
                         <Text style={S.statsDupSub}>
                           {kr(Math.round(dup.annualTotal))}/{tr("år", "yr")} •{" "}
-                          {tr(
-                            "Vurder om et delt abonnement passer bedre.",
-                            "Consider whether a shared plan fits better.",
-                          )}
+                          {isBusiness
+                            ? tr(
+                                "Sjekk om lisensene kan samles på én felles avtale.",
+                                "Check if seats can be consolidated into one plan.",
+                              )
+                            : tr(
+                                "Vurder om et delt abonnement passer bedre.",
+                                "Consider whether a shared plan fits better.",
+                              )}
                         </Text>
                         {isOpen ? (
                           <View style={S.statsDupItems}>
@@ -627,7 +662,9 @@ export function StatisticsModal({
                         <Text style={S.statsDetailItemSub}>
                           {item.kind === "insurance"
                             ? tr("Forsikring", "Insurance")
-                            : tr("Abonnement", "Subscription")}
+                            : isBusiness
+                              ? tr("Programvare / avtale", "Software / service")
+                              : tr("Abonnement", "Subscription")}
                           {data.people.length > 0
                             ? ` • ${item.ownerLabel}`
                             : ""}
@@ -659,12 +696,21 @@ export function StatisticsModal({
                   pressed && S.pressedSubtle,
                 ]}
               >
-                <Ionicons name="people-outline" size={17} color={C.green} />
+                <Ionicons
+                  name={isBusiness ? "briefcase-outline" : "people-outline"}
+                  size={17}
+                  color={C.green}
+                />
                 <Text style={S.statsPeopleHintText}>
-                  {tr(
-                    "Deler du økonomi eller har flere avdelinger? Legg til under Budsjetter for å se fordeling.",
-                    "Sharing finances or tracking departments? Add them under Budgets to see a breakdown.",
-                  )}
+                  {isBusiness
+                    ? tr(
+                        "Har bedriften flere avdelinger eller prosjekter? Legg til under Budsjetter for å se kostnadsfordeling.",
+                        "Tracking multiple departments or projects? Add them under Budgets to see a cost breakdown.",
+                      )
+                    : tr(
+                        "Deler du økonomi eller har flere avdelinger? Legg til under Budsjetter for å se fordeling.",
+                        "Sharing finances or tracking departments? Add them under Budgets to see a breakdown.",
+                      )}
                 </Text>
                 <Ionicons name="chevron-forward" size={16} color={C.green} />
               </Pressable>

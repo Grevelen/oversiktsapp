@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { setFormattingPreferences } from "../src/domain/formatters";
 import {
   computeStatistics,
   findDuplicateSubscriptions,
@@ -434,6 +435,53 @@ describe("computeStatistics", () => {
     );
     assert.equal(sumBreakdown, allStats.expense);
     assert.equal(allStats.expense, 8900);
+  });
+
+  it("uses business-specific revenue, operating cost, and reserve wording in computeStatistics", () => {
+    setFormattingPreferences("NOK", "nb");
+    const bizData = makeData({
+      budgetType: "business",
+      incomes: [
+        {
+          id: "inc-biz",
+          category: "Salg og fakturering",
+          name: "Konsulentoppdrag",
+          monthly: 100000,
+        },
+      ],
+      expenses: [
+        {
+          id: "exp-biz",
+          category: "Lokaler og drift",
+          name: "Kontorleie",
+          monthly: 40000,
+        },
+      ],
+      goals: [
+        {
+          id: "goal-biz",
+          category: "Sparekonto",
+          name: "Skattetrekkskonto",
+          saved: 50000,
+          target: 0,
+          targetDate: "",
+          monthly: 20000,
+        },
+      ],
+    });
+
+    const statsNb = computeStatistics(bizData, "2026-11", false, "all");
+    assert.match(statsNb.incomeSentence, /40 % går til driftskostnader/);
+    assert.match(statsNb.incomeSentence, /20 % til avsetninger/);
+    assert.match(statsNb.incomeSentence, /40 % er fritt overskudd/);
+
+    setFormattingPreferences("NOK", "en");
+    const statsEn = computeStatistics(bizData, "2026-11", false, "all");
+    assert.match(statsEn.incomeSentence, /40% goes to operating costs/);
+    assert.match(statsEn.incomeSentence, /20% to reserves/);
+    assert.match(statsEn.incomeSentence, /40% is net surplus/);
+
+    setFormattingPreferences("NOK", "nb");
   });
 });
 

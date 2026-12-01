@@ -15,6 +15,36 @@ export const TABS: { name: Tab; icon: Icon }[] = [
   { name: "Sparing", icon: "flag-outline" },
 ];
 
+export const BUSINESS_TABS: { name: Tab; icon: Icon }[] = [
+  { name: "Oversikt", icon: "home-outline" },
+  { name: "Resultat", icon: "document-text-outline" },
+  { name: "Inntekter", icon: "trending-up-outline" },
+  { name: "Avtaler", icon: "layers-outline" },
+  { name: "Likviditet", icon: "wallet-outline" },
+];
+
+export function getCatalogTabs(
+  budgetType: BudgetType = "personal",
+): { name: Tab; icon: Icon }[] {
+  return resolveBudgetType(budgetType) === "business" ? BUSINESS_TABS : TABS;
+}
+
+export function normalizeTabForBudgetType(
+  tab: Tab,
+  budgetType: BudgetType = "personal",
+): Tab {
+  if (resolveBudgetType(budgetType) === "business") {
+    if (tab === "Budsjett") return "Resultat";
+    if (tab === "Forsikringer" || tab === "Abonnement") return "Avtaler";
+    if (tab === "Sparing") return "Likviditet";
+    return tab;
+  }
+  if (tab === "Resultat" || tab === "Inntekter") return "Budsjett";
+  if (tab === "Avtaler") return "Abonnement";
+  if (tab === "Likviditet") return "Sparing";
+  return tab;
+}
+
 export const GOAL_CATEGORIES: GoalCategory[] = [
   "Sparemål",
   "Buffer",

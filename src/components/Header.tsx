@@ -297,7 +297,11 @@ export function Header({
                       >
                         <View style={S.scopeOptionLeft}>
                           <Ionicons
-                            name="layers-outline"
+                            name={
+                              active && budgetType === "business"
+                                ? "briefcase-outline"
+                                : "layers-outline"
+                            }
                             size={17}
                             color={active ? C.green : C.sub}
                           />
@@ -326,7 +330,11 @@ export function Header({
                   <View style={[S.sortOption, S.sortOptionOn]}>
                     <View style={S.scopeOptionLeft}>
                       <Ionicons
-                        name="layers-outline"
+                        name={
+                          budgetType === "business"
+                            ? "briefcase-outline"
+                            : "layers-outline"
+                        }
                         size={17}
                         color={C.green}
                       />

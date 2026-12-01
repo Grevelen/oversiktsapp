@@ -1,8 +1,18 @@
-import type { AppLocale, GoalCategory, SortMode, Tab } from "../domain/types";
+import type {
+  AppLocale,
+  BudgetType,
+  GoalCategory,
+  SortMode,
+  Tab,
+} from "../domain/types";
 
 const TAB_EN: Record<Tab, string> = {
   Oversikt: "Overview",
   Budsjett: "Budget",
+  Resultat: "Result",
+  Inntekter: "Revenue",
+  Avtaler: "Agreements",
+  Likviditet: "Liquidity",
   Forsikringer: "Insurance",
   Abonnement: "Subscriptions",
   Sparing: "Savings",
@@ -15,6 +25,24 @@ const GOAL_CATEGORY_EN: Record<GoalCategory, string> = {
   Fond: "Funds",
   Aksjer: "Stocks",
   Pensjon: "Pension",
+};
+
+const BUSINESS_GOAL_CATEGORY_NB: Record<GoalCategory, string> = {
+  Buffer: "Driftsbuffer",
+  Sparekonto: "Skatt og MVA",
+  Sparemål: "Investering",
+  Fond: "Plassering (fond)",
+  Aksjer: "Utbytte og egenkapital",
+  Pensjon: "OTP og pensjon",
+};
+
+const BUSINESS_GOAL_CATEGORY_EN: Record<GoalCategory, string> = {
+  Buffer: "Operating reserve",
+  Sparekonto: "Tax & VAT account",
+  Sparemål: "Investment goal",
+  Fond: "Surplus funds",
+  Aksjer: "Dividends & equity",
+  Pensjon: "Pension (OTP)",
 };
 
 const CATEGORY_EN: Record<string, string> = {
@@ -361,7 +389,13 @@ export function translateTab(tab: Tab, locale: AppLocale): string {
 export function translateGoalCategory(
   category: GoalCategory,
   locale: AppLocale,
+  budgetType: BudgetType = "personal",
 ): string {
+  if (budgetType === "business") {
+    return locale === "en"
+      ? BUSINESS_GOAL_CATEGORY_EN[category] || category
+      : BUSINESS_GOAL_CATEGORY_NB[category] || category;
+  }
   return locale === "en" ? GOAL_CATEGORY_EN[category] || category : category;
 }
 
@@ -374,7 +408,9 @@ export function translateSortOption(
   mode: SortMode,
   locale: AppLocale,
   kind: "cost" | "amount" = "cost",
+  budgetType: BudgetType = "personal",
 ): string {
+  const isBiz = budgetType === "business";
   if (locale === "en") {
     if (mode === "custom") return "Custom order";
     if (mode === "cost-desc")
@@ -383,7 +419,7 @@ export function translateSortOption(
       return kind === "amount" ? "Amount: low–high" : "Cost: low–high";
     if (mode === "category-asc") return "Category: A–Z";
     if (mode === "category-desc") return "Category: Z–A";
-    return "Person: A–Z";
+    return isBiz ? "Dept / person: A–Z" : "Person: A–Z";
   }
   if (mode === "custom") return "Egen rekkefølge";
   if (mode === "cost-desc")
@@ -392,7 +428,7 @@ export function translateSortOption(
     return kind === "amount" ? "Beløp: lav–høy" : "Kostnad: lav–høy";
   if (mode === "category-asc") return "Kategori: A–Å";
   if (mode === "category-desc") return "Kategori: Å–A";
-  return "Person: A–Å";
+  return isBiz ? "Avdeling / person: A–Å" : "Person: A–Å";
 }
 
 export function trText(locale: AppLocale, nb: string, en: string): string {

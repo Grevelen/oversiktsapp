@@ -52,21 +52,38 @@ export function GoalForm({
   const { tr, trCat, trGoalCat } = useI18n();
   const monthlyInputRef = useRef<TextInputInstance>(null);
   const resolvedBudgetType = resolveBudgetType(budgetType);
+  const isBusiness = resolvedBudgetType === "business";
   const suggestions = getCatalogGoalSuggestions(resolvedBudgetType)[category] || [];
   const currentNameLower = (fields.name || "").trim().toLowerCase();
 
   return (
     <>
       <AmountHeroField
-        label={tr("Månedlig sparing", "Monthly saving")}
+        label={
+          isBusiness
+            ? tr("Månedlig avsetning", "Monthly transfer")
+            : tr("Månedlig sparing", "Monthly saving")
+        }
         value={fields.monthly || ""}
         onChangeText={(v) => setField("monthly", v)}
         period="month"
         inputRef={monthlyInputRef}
         onFocus={onInputFocus}
       />
+      {isBusiness ? (
+        <Text style={[S.cardSub, { marginTop: -4, marginBottom: 8 }]}>
+          {tr(
+            "Du kan også sette 0 kr/mnd hvis du kun vil følge saldo på en konto eller buffer.",
+            "You can also leave monthly transfer at 0 to track an account or reserve balance only.",
+          )}
+        </Text>
+      ) : null}
 
-      <Text style={S.formLabel}>{tr("Type sparing", "Savings type")}</Text>
+      <Text style={S.formLabel}>
+        {isBusiness
+          ? tr("Type konto eller avsetning", "Account or reserve type")
+          : tr("Type sparing", "Savings type")}
+      </Text>
       <View style={S.categoryGrid}>
         {GOAL_CATEGORIES.map((x) => {
           const active = category === x;
@@ -220,6 +237,26 @@ export function GoalForm({
         style={S.input}
       />
 
+      {isBusiness ? (
+        <>
+          <Text style={S.formLabel}>
+            {tr(
+              "Nåværende saldo på konto / buffer (valgfritt)",
+              "Current account / reserve balance (optional)",
+            )}
+          </Text>
+          <TextInput
+            value={fields.saved || ""}
+            onChangeText={(v) => setField("saved", groupDigits(v))}
+            onFocus={onInputFocus}
+            placeholder={tr("F.eks. 120 000", "E.g. 120,000")}
+            keyboardType="decimal-pad"
+            returnKeyType="done"
+            style={S.input}
+          />
+        </>
+      ) : null}
+
       {personPicker}
 
       <Pressable
@@ -254,15 +291,17 @@ export function GoalForm({
             style={S.input}
           />
 
-          <TextInput
-            value={fields.saved || ""}
-            onChangeText={(v) => setField("saved", groupDigits(v))}
-            onFocus={onInputFocus}
-            placeholder={tr("Allerede spart", "Already saved")}
-            keyboardType="decimal-pad"
-            returnKeyType="done"
-            style={S.input}
-          />
+          {!isBusiness ? (
+            <TextInput
+              value={fields.saved || ""}
+              onChangeText={(v) => setField("saved", groupDigits(v))}
+              onFocus={onInputFocus}
+              placeholder={tr("Allerede spart", "Already saved")}
+              keyboardType="decimal-pad"
+              returnKeyType="done"
+              style={S.input}
+            />
+          ) : null}
 
           {goalUsesTargetDate(category) ? (
             <FormDateField

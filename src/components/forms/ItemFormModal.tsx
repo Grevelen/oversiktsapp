@@ -319,6 +319,13 @@ export function ItemFormModal({
           expCat === "Forsikringer"
             ? i.origin
             : "",
+        origin:
+          i.origin &&
+          i.origin !== "Ikke registrert" &&
+          expCat !== "Forsikringer" &&
+          expCat !== "Abonnement"
+            ? i.origin
+            : "",
         date: i.date || defaultOnceDate,
         note: i.note || "",
       });
@@ -329,7 +336,9 @@ export function ItemFormModal({
     setGoalCategory(
       kind === "goal" && i.category
         ? (i.category as GoalCategory)
-        : "Sparemål",
+        : budgetTypeRef.current === "business"
+          ? "Buffer"
+          : "Sparemål",
     );
     setMoreDetailsOpen(
       kind === "insurance"
@@ -343,13 +352,24 @@ export function ItemFormModal({
               i.note,
           )
         : kind === "income"
-          ? Boolean(i.origin || i.note)
+          ? Boolean(
+              (budgetTypeRef.current !== "business" && i.origin) || i.note,
+            )
           : kind === "expense"
-            ? Boolean(i.note)
+            ? Boolean(
+                i.note ||
+                  (i.origin &&
+                    String(i.category || "") !== "Forsikringer" &&
+                    String(i.category || "") !== "Abonnement"),
+              )
             : kind === "subscription"
               ? Boolean(i.note || i.renewal)
               : kind === "goal"
-                ? Boolean(i.target || i.saved || i.targetDate)
+                ? Boolean(
+                    i.target ||
+                      (budgetTypeRef.current !== "business" && i.saved) ||
+                      i.targetDate,
+                  )
                 : false,
     );
 
@@ -783,19 +803,27 @@ export function ItemFormModal({
       matched.status === "matched"
         ? matched.match.label
         : rawTyped || defaultFallbackName;
-    const isDetectedMortgage =
-      canonicalName === "Boliglån" ||
-      normalizeCategoryText(rawTyped) === "boliglan";
-    const amount = isDetectedMortgage
+    const isDetectedLoanSplit =
+      bt === "business"
+        ? canonicalName === "Bedriftslån" ||
+          normalizeCategoryText(rawTyped) === "bedriftslan"
+        : canonicalName === "Boliglån" ||
+          normalizeCategoryText(rawTyped) === "boliglan";
+    const amount = isDetectedLoanSplit
       ? num(fields.interest) + num(fields.principal)
       : num(fields.monthly);
     if (amount <= 0) {
       setFormError(
-        isDetectedMortgage
-          ? tr(
-              "Skriv inn renter og/eller avdrag for boliglånet.",
-              "Enter interest and/or principal for the mortgage.",
-            )
+        isDetectedLoanSplit
+          ? bt === "business"
+            ? tr(
+                "Skriv inn renter og/eller avdrag for bedriftslånet.",
+                "Enter interest and/or principal for the business loan.",
+              )
+            : tr(
+                "Skriv inn renter og/eller avdrag for boliglånet.",
+                "Enter interest and/or principal for the mortgage.",
+              )
           : tr(
               "Skriv inn et beløp større enn 0.",
               "Enter an amount greater than 0.",
@@ -804,7 +832,7 @@ export function ItemFormModal({
       return;
     }
     Keyboard.dismiss();
-    const period: Period = isDetectedMortgage ? "month" : expensePeriod;
+    const period: Period = isDetectedLoanSplit ? "month" : expensePeriod;
     const chosenDate = fields.date || dateText(new Date());
 
     saveExpense(
@@ -826,9 +854,9 @@ export function ItemFormModal({
               ? (matched.status === "matched" && matched.match.subGroup) ||
                 subscriptionGroup ||
                 "Annet"
-              : undefined,
-        interest: isDetectedMortgage ? num(fields.interest) : undefined,
-        principal: isDetectedMortgage ? num(fields.principal) : undefined,
+              : fields.origin?.trim() || undefined,
+        interest: isDetectedLoanSplit ? num(fields.interest) : undefined,
+        principal: isDetectedLoanSplit ? num(fields.principal) : undefined,
         note: fields.note?.trim() || undefined,
         splits: normalizedSplits,
       },
@@ -839,15 +867,25 @@ export function ItemFormModal({
   };
 
   const title =
-    kind === "insurance"
-      ? tr("forsikring", "insurance")
-      : kind === "subscription"
-        ? tr("abonnement", "subscription")
-        : kind === "goal"
-          ? tr("sparing", "savings")
-          : kind === "income"
-            ? tr("inntekt", "income")
-            : tr("utgift", "expense");
+    bt === "business"
+      ? kind === "insurance"
+        ? tr("bedriftsforsikring", "business insurance")
+        : kind === "subscription"
+          ? tr("programvare / avtale", "software / service")
+          : kind === "goal"
+            ? tr("konto / avsetning", "reserve / account")
+            : kind === "income"
+              ? tr("driftsinntekt", "operating revenue")
+              : tr("driftskostnad", "operating cost")
+      : kind === "insurance"
+        ? tr("forsikring", "insurance")
+        : kind === "subscription"
+          ? tr("abonnement", "subscription")
+          : kind === "goal"
+            ? tr("sparing", "savings")
+            : kind === "income"
+              ? tr("inntekt", "income")
+              : tr("utgift", "expense");
 
   return (
     <Modal
