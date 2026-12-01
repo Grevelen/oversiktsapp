@@ -457,12 +457,6 @@ export function BudgetScreen({
         open={openSections.income}
         onPress={() => toggleSection("income")}
         onAdd={addIncome}
-        editMode={editSections.income}
-        onToggleEdit={
-          activeIncomes.length > 0
-            ? () => toggleEditSection("income")
-            : undefined
-        }
       />
       {openSections.income ? (
         <>
@@ -514,6 +508,7 @@ export function BudgetScreen({
               kind="amount"
               annual={annual}
               editMode={editSections.income}
+              onToggleEdit={() => toggleEditSection("income")}
               openRowId={openSwipeRowId}
               onOpenRow={setOpenSwipeRowId}
               rows={activeIncomes.map(({ item: x, share }) => {
@@ -581,12 +576,6 @@ export function BudgetScreen({
         open={openSections.expense}
         onPress={() => toggleSection("expense")}
         onAdd={addExpense}
-        editMode={editSections.expense}
-        onToggleEdit={
-          filteredExpenseRows.length > 0
-            ? () => toggleEditSection("expense")
-            : undefined
-        }
       />
       {openSections.expense ? (
         <>
@@ -638,6 +627,7 @@ export function BudgetScreen({
               kind="cost"
               annual={annual}
               editMode={editSections.expense}
+              onToggleEdit={() => toggleEditSection("expense")}
               openRowId={openSwipeRowId}
               onOpenRow={setOpenSwipeRowId}
               rows={filteredExpenseRows.map(({ row: x, share }) => {
@@ -713,12 +703,6 @@ export function BudgetScreen({
         open={openSections.saving}
         onPress={() => toggleSection("saving")}
         onAdd={addGoal}
-        editMode={editSections.saving}
-        onToggleEdit={
-          filteredSavingRows.length > 0
-            ? () => toggleEditSection("saving")
-            : undefined
-        }
       />
       {openSections.saving ? (
         <>
@@ -770,6 +754,7 @@ export function BudgetScreen({
               kind="amount"
               annual={annual}
               editMode={editSections.saving}
+              onToggleEdit={() => toggleEditSection("saving")}
               openRowId={openSwipeRowId}
               onOpenRow={setOpenSwipeRowId}
               rows={filteredSavingRows.map(({ row: x, share }) => {
@@ -965,8 +950,6 @@ function BudgetHero({
   detail,
   color,
   open,
-  editMode = false,
-  onToggleEdit,
   onPress,
   onAdd,
   onInfo,
@@ -976,8 +959,6 @@ function BudgetHero({
   detail: string;
   color: string;
   open: boolean;
-  editMode?: boolean;
-  onToggleEdit?: () => void;
   onPress?: () => void;
   onAdd?: () => void;
   onInfo?: () => void;
@@ -1046,41 +1027,6 @@ function BudgetHero({
             />
           ) : null}
         </View>
-        {open && onToggleEdit ? (
-          <Pressable
-            onPress={(e) => {
-              e.stopPropagation();
-              onToggleEdit();
-            }}
-            hitSlop={6}
-            accessibilityRole="button"
-            accessibilityState={{ selected: editMode }}
-            accessibilityLabel={
-              editMode
-                ? tr("Ferdig med redigering", "Done editing")
-                : tr("Rediger poster", "Edit items")
-            }
-            style={({ pressed }) => [
-              S.heroEditPill,
-              editMode && S.heroEditPillOn,
-              pressed && S.pressedSoft,
-            ]}
-          >
-            <Ionicons
-              name={editMode ? "checkmark" : "pencil-outline"}
-              size={13}
-              color={editMode ? C.dark : C.white}
-            />
-            <Text
-              style={[
-                S.heroEditPillText,
-                editMode && S.heroEditPillTextOn,
-              ]}
-            >
-              {editMode ? tr("Ferdig", "Done") : tr("Rediger", "Edit")}
-            </Text>
-          </Pressable>
-        ) : null}
       </View>
     </>
   );
@@ -1129,6 +1075,7 @@ function BudgetGroups({
   kind = "cost",
   annual,
   editMode = false,
+  onToggleEdit,
   openRowId,
   onOpenRow,
 }: {
@@ -1139,6 +1086,7 @@ function BudgetGroups({
   kind?: "cost" | "amount";
   annual: boolean;
   editMode?: boolean;
+  onToggleEdit?: () => void;
   openRowId?: string | null;
   onOpenRow?: (id: string | null) => void;
 }) {
@@ -1377,16 +1325,23 @@ function BudgetGroups({
 
   return (
     <View style={S.accordion}>
-      {rows.length > 1 ? (
+      {rows.length > 0 ? (
         <SortControl
           value={sort}
           setValue={handleSortChange}
           showPersonSort={showPersonSort}
+          showSort={rows.length > 1}
           kind={kind}
-          onLinkItems={() => {
-            setEditingGroup(null);
-            setLinkModalOpen(true);
-          }}
+          onLinkItems={
+            rows.length > 1
+              ? () => {
+                  setEditingGroup(null);
+                  setLinkModalOpen(true);
+                }
+              : undefined
+          }
+          editMode={editMode}
+          onToggleEdit={onToggleEdit}
         />
       ) : null}
 

@@ -224,14 +224,20 @@ export function SortControl({
   showPersonSort = false,
   kind = "cost",
   onLinkItems,
+  showSort = true,
   showCustomSort = true,
+  editMode = false,
+  onToggleEdit,
 }: {
   value: SortMode;
   setValue: (v: SortMode) => void;
   showPersonSort?: boolean;
   kind?: "cost" | "amount";
   onLinkItems?: () => void;
+  showSort?: boolean;
   showCustomSort?: boolean;
+  editMode?: boolean;
+  onToggleEdit?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const { tr, trSort } = useI18n();
@@ -241,6 +247,8 @@ export function SortControl({
     if (!showCustomSort && o.value === "custom") return false;
     return true;
   });
+
+  if (!onLinkItems && !showSort && !onToggleEdit) return null;
 
   return (
     <>
@@ -259,18 +267,44 @@ export function SortControl({
             <Ionicons name="link-outline" size={17} color={C.green} />
           </Pressable>
         ) : null}
-        <Pressable
-          onPress={() => setOpen(true)}
-          hitSlop={4}
-          accessibilityRole="button"
-          accessibilityLabel={`${tr("Sorter", "Sort")}: ${trSort(value, kind)}`}
-          style={({ pressed }) => [
-            S.sortIconButton,
-            pressed && S.pressedSoft,
-          ]}
-        >
-          <Ionicons name="swap-vertical-outline" size={17} color={C.green} />
-        </Pressable>
+        {showSort ? (
+          <Pressable
+            onPress={() => setOpen(true)}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel={`${tr("Sorter", "Sort")}: ${trSort(value, kind)}`}
+            style={({ pressed }) => [
+              S.sortIconButton,
+              pressed && S.pressedSoft,
+            ]}
+          >
+            <Ionicons name="swap-vertical-outline" size={17} color={C.green} />
+          </Pressable>
+        ) : null}
+        {onToggleEdit ? (
+          <Pressable
+            onPress={onToggleEdit}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityState={{ selected: editMode }}
+            accessibilityLabel={
+              editMode
+                ? tr("Ferdig med redigering", "Done editing")
+                : tr("Rediger poster", "Edit items")
+            }
+            style={({ pressed }) => [
+              S.sortIconButton,
+              editMode && S.sortIconButtonActive,
+              pressed && S.pressedSoft,
+            ]}
+          >
+            <Ionicons
+              name={editMode ? "checkmark" : "pencil-outline"}
+              size={16}
+              color={editMode ? C.white : C.green}
+            />
+          </Pressable>
+        ) : null}
       </View>
       <Modal
         visible={open}

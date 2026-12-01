@@ -1716,6 +1716,9 @@ export const S = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  sortIconButtonActive: {
+    backgroundColor: C.green,
+  },
   sortButtonText: { color: C.green, fontSize: 11, fontWeight: "800" },
   sortSheetHint: {
     fontSize: 12,
