@@ -1599,6 +1599,11 @@ export default function App() {
             visible={importOpen}
             close={() => setImportOpen(false)}
             data={data}
+            budgetName={
+              workspace.kind === "household"
+                ? workspace.name
+                : data.budgetName?.trim() || tr("Mitt budsjett", "My budget")
+            }
             onConfirmImport={handleConfirmImport}
           />
 

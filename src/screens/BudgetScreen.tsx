@@ -1115,8 +1115,17 @@ function BudgetGroups({
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {},
   );
+  const [collapsedSections, setCollapsedSections] = useState<
+    Record<string, boolean>
+  >({});
   const [linkModalOpen, setLinkModalOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<ItemGroup | null>(null);
+
+  const toggleCategorySection = (sectionId: string) =>
+    setCollapsedSections((prev) => ({
+      ...prev,
+      [sectionId]: !prev[sectionId],
+    }));
 
   const sort: SortMode = organization.sortPreferences?.[scope] ?? "cost-desc";
 
@@ -1253,9 +1262,9 @@ function BudgetGroups({
       return displayEntries.map(entryToDragMeta);
     }
     return categorizedSections.flatMap((sec) =>
-      sec.entries.map(entryToDragMeta),
+      collapsedSections[sec.id] ? [] : sec.entries.map(entryToDragMeta),
     );
-  }, [flatMode, displayEntries, categorizedSections]);
+  }, [flatMode, displayEntries, categorizedSections, collapsedSections]);
 
   const visualIndexByKey = useMemo(() => {
     const map = new Map<string, number>();
@@ -1365,9 +1374,12 @@ function BudgetGroups({
       ) : (
         <View>
           {categorizedSections.map((section) => {
-            const secDragging = dragController.isSectionDragging(
-              section.entries.map((e) => e.key),
-            );
+            const collapsed = Boolean(collapsedSections[section.id]);
+            const secDragging =
+              !collapsed &&
+              dragController.isSectionDragging(
+                section.entries.map((e) => e.key),
+              );
             return (
               <View
                 key={section.id}
@@ -1379,23 +1391,44 @@ function BudgetGroups({
                 }
                 style={[
                   S.budgetGroup,
+                  collapsed && S.budgetGroupCollapsed,
                   secDragging && { zIndex: 100, elevation: 12 },
                 ]}
               >
-                <View style={S.budgetGroupHead}>
-                  <Text style={S.budgetGroupTitle}>{section.title}</Text>
-                  <Text style={S.budgetGroupTotal}>
-                    {kr(Math.round(section.total))}/
-                    {annual ? tr("år", "yr") : tr("mnd", "mo")}
-                  </Text>
-                </View>
-                {section.entries.map((entry) =>
-                  renderDraggableEntry(
-                    entry,
-                    visualIndexByKey.get(entry.key) ?? 0,
-                    section.id,
-                  ),
-                )}
+                <Pressable
+                  onPress={() => toggleCategorySection(section.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: !collapsed }}
+                  accessibilityLabel={`${section.title}, ${kr(Math.round(section.total))}`}
+                  style={({ pressed }) => [
+                    S.budgetGroupHead,
+                    pressed && S.pressedSubtle,
+                  ]}
+                >
+                  <View style={S.budgetGroupHeadLeft}>
+                    <Text style={S.budgetGroupTitle} numberOfLines={1}>
+                      {section.title}
+                    </Text>
+                    <Text style={S.budgetGroupTotal} numberOfLines={1}>
+                      {kr(Math.round(section.total))}/
+                      {annual ? tr("år", "yr") : tr("mnd", "mo")}
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name={collapsed ? "chevron-down" : "chevron-up"}
+                    size={17}
+                    color={C.green}
+                  />
+                </Pressable>
+                {!collapsed
+                  ? section.entries.map((entry) =>
+                      renderDraggableEntry(
+                        entry,
+                        visualIndexByKey.get(entry.key) ?? 0,
+                        section.id,
+                      ),
+                    )
+                  : null}
               </View>
             );
           })}

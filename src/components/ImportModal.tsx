@@ -102,11 +102,13 @@ export function ImportModal({
   visible,
   close,
   data,
+  budgetName,
   onConfirmImport,
 }: {
   visible: boolean;
   close: () => void;
   data: AppData;
+  budgetName?: string;
   onConfirmImport: (items: ImportDraftItem[]) => void;
 }) {
   const { locale, tr } = useI18n();
@@ -526,9 +528,24 @@ export function ImportModal({
                   </Text>
                 </Pressable>
               ) : (
-                <Text style={S.modalTitle}>
-                  {tr("Importer budsjett", "Import budget")}
-                </Text>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={S.modalTitle} numberOfLines={1}>
+                    {tr("Importer budsjett", "Import budget")}
+                  </Text>
+                  {budgetName ? (
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: "700",
+                        color: C.green,
+                        marginTop: 2,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {tr(`Til «${budgetName}»`, `Into “${budgetName}”`)}
+                    </Text>
+                  ) : null}
+                </View>
               )}
               <Pressable
                 onPress={close}

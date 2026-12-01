@@ -689,6 +689,42 @@ export function MoreMenuModal({
     }
   };
 
+  const handleImportForBudget = async (budgetItem: {
+    id: string;
+    name: string;
+    isActive: boolean;
+    isCloud: boolean;
+  }) => {
+    if (switchingWorkspace || householdBusy) return;
+    if (!budgetItem.isActive && budgetItem.isCloud) {
+      setHouseholdBusy(true);
+      setHouseholdError("");
+      setSyncMessage("");
+      try {
+        await onSwitchWorkspace({
+          kind: "household",
+          householdId: budgetItem.id,
+          name: budgetItem.name,
+        });
+      } catch (error) {
+        setHouseholdError(
+          error instanceof Error
+            ? error.message
+            : tr("Kunne ikke åpne budsjettet.", "Could not open budget."),
+        );
+        return;
+      } finally {
+        setHouseholdBusy(false);
+      }
+    }
+    handleClose();
+    if (Platform.OS === "ios") {
+      setTimeout(onOpenImport, 220);
+    } else {
+      onOpenImport();
+    }
+  };
+
   const openRenamePrompt = (householdId: string, currentName: string) => {
     setPromptValue(currentName);
     setPromptState({
@@ -1446,6 +1482,30 @@ export function MoreMenuModal({
             >
               {section === "menu" ? (
                 <View style={{ paddingTop: 4 }}>
+                  {menuRows.slice(0, 2).map((row) => (
+                    <Pressable
+                      key={row.id}
+                      onPress={() => navigateSection(row.id)}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        S.menuRow,
+                        pressed && S.pressedSubtle,
+                      ]}
+                    >
+                      <View style={S.menuRowIcon}>
+                        <Ionicons name={row.icon} size={21} color={C.green} />
+                      </View>
+                      <View style={S.flex}>
+                        <Text style={S.menuRowTitle}>{row.title}</Text>
+                        <Text style={S.menuRowSub}>{row.subtitle}</Text>
+                      </View>
+                      <Ionicons
+                        name="chevron-forward"
+                        size={18}
+                        color={C.green}
+                      />
+                    </Pressable>
+                  ))}
                   <Pressable
                     onPress={() => {
                       handleClose();
@@ -1485,46 +1545,7 @@ export function MoreMenuModal({
                       color={C.green}
                     />
                   </Pressable>
-                  <Pressable
-                    onPress={() => {
-                      handleClose();
-                      if (Platform.OS === "ios") {
-                        setTimeout(onOpenImport, 180);
-                      } else {
-                        onOpenImport();
-                      }
-                    }}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      S.menuRow,
-                      pressed && S.pressedSubtle,
-                    ]}
-                  >
-                    <View style={S.menuRowIcon}>
-                      <Ionicons
-                        name="download-outline"
-                        size={21}
-                        color={C.green}
-                      />
-                    </View>
-                    <View style={S.flex}>
-                      <Text style={S.menuRowTitle}>
-                        {tr("Importer budsjett", "Import budget")}
-                      </Text>
-                      <Text style={S.menuRowSub}>
-                        {tr(
-                          "Last opp Excel, CSV eller tabell fra KI",
-                          "Upload Excel, CSV, or table from AI",
-                        )}
-                      </Text>
-                    </View>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={18}
-                      color={C.green}
-                    />
-                  </Pressable>
-                  {menuRows.map((row) => (
+                  {menuRows.slice(2).map((row) => (
                     <Pressable
                       key={row.id}
                       onPress={() => navigateSection(row.id)}
@@ -2365,6 +2386,34 @@ export function MoreMenuModal({
                                       {budgetPeople.length > 0
                                         ? `${tr("Personer", "People")} (${budgetPeople.length})`
                                         : tr("Personer", "People")}
+                                    </Text>
+                                  </Pressable>
+
+                                  <Pressable
+                                    onPress={() =>
+                                      void handleImportForBudget(budgetItem)
+                                    }
+                                    disabled={
+                                      switchingWorkspace || householdBusy
+                                    }
+                                    accessibilityRole="button"
+                                    accessibilityLabel={tr(
+                                      `Importer poster til ${budgetItem.name}`,
+                                      `Import items into ${budgetItem.name}`,
+                                    )}
+                                    style={({ pressed }) => [
+                                      S.groupActionButton,
+                                      S.editButtonBorder,
+                                      pressed && S.pressedSubtle,
+                                    ]}
+                                  >
+                                    <Ionicons
+                                      name="download-outline"
+                                      size={15}
+                                      color={C.green}
+                                    />
+                                    <Text style={S.groupActionText}>
+                                      {tr("Importer", "Import")}
                                     </Text>
                                   </Pressable>
 
