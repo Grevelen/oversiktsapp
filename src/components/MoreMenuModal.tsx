@@ -58,7 +58,7 @@ import {
 import { useI18n } from "../i18n";
 import { cloudStorageInfoText } from "../i18n/cloudCopy";
 import { SheetHandle } from "./Common";
-import { InfoSectionHeader } from "./InfoTip";
+import { InfoSectionHeader, InfoTipButton } from "./InfoTip";
 import {
   useFormAutoScroll,
   useKeyboardVisible,
@@ -229,6 +229,8 @@ export function MoreMenuModal({
   const [householdName, setHouseholdName] = useState("");
   const [newBudgetType, setNewBudgetType] = useState<BudgetType>("personal");
   const [showCreateBudgetForm, setShowCreateBudgetForm] = useState(false);
+  const [selectedBudgetId, setSelectedBudgetId] = useState<string | null>(null);
+  const [budgetsInfoOpen, setBudgetsInfoOpen] = useState(false);
   const [householdError, setHouseholdError] = useState("");
   const [syncMessage, setSyncMessage] = useState("");
   const [membersHouseholdId, setMembersHouseholdId] = useState<string | null>(
@@ -286,6 +288,44 @@ export function MoreMenuModal({
     return budgetDataMap[budgetId] || null;
   };
 
+  const closeBudgetDetail = () => {
+    Keyboard.dismiss();
+    setSelectedBudgetId(null);
+    setPeopleBudgetId(null);
+    setEditingPersonId(null);
+    setPersonName("");
+    setPersonError("");
+    setInviteHouseholdId(null);
+    setInviteCode("");
+    setInviteRecipientEmail("");
+    setInviteCopied(false);
+    setMembersHouseholdId(null);
+    setGroupMembers([]);
+    setHouseholdError("");
+    setSyncMessage("");
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
+  const openBudgetDetail = (budgetId: string) => {
+    Keyboard.dismiss();
+    setSelectedBudgetId(budgetId);
+    setBudgetsInfoOpen(false);
+    setShowCreateBudgetForm(false);
+    setPeopleBudgetId(null);
+    setEditingPersonId(null);
+    setPersonName("");
+    setPersonError("");
+    setInviteHouseholdId(null);
+    setInviteCode("");
+    setInviteRecipientEmail("");
+    setInviteCopied(false);
+    setMembersHouseholdId(null);
+    setGroupMembers([]);
+    setHouseholdError("");
+    setSyncMessage("");
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
   const navigateSection = (next: MoreMenuSection) => {
     Keyboard.dismiss();
     setEditingProfileName(false);
@@ -294,6 +334,8 @@ export function MoreMenuModal({
     setHouseholdError("");
     setSyncMessage("");
     setPersonError("");
+    setSelectedBudgetId(null);
+    setBudgetsInfoOpen(false);
     setSection(next);
   };
 
@@ -317,7 +359,10 @@ export function MoreMenuModal({
     if (visible) {
       setSection(initialSection);
       if (initialSection === "family" && initialOpenPeople) {
+        setSelectedBudgetId(activeBudgetIdRef.current);
         setPeopleBudgetId(activeBudgetIdRef.current);
+      } else {
+        setSelectedBudgetId(null);
       }
     } else {
       Keyboard.dismiss();
@@ -325,6 +370,8 @@ export function MoreMenuModal({
       setPromptState(null);
       closeAfterJoinRef.current = false;
       setShowCreateBudgetForm(false);
+      setSelectedBudgetId(null);
+      setBudgetsInfoOpen(false);
       setNewBudgetType("personal");
       setInviteRecipientEmail("");
       setInviteCopied(false);
@@ -1009,6 +1056,9 @@ export function MoreMenuModal({
               if (peopleBudgetId === householdId) {
                 setPeopleBudgetId(null);
               }
+              if (selectedBudgetId === householdId) {
+                setSelectedBudgetId(null);
+              }
             } catch (error) {
               setHouseholdError(
                 error instanceof Error
@@ -1060,6 +1110,9 @@ export function MoreMenuModal({
               }
               if (peopleBudgetId === householdId) {
                 setPeopleBudgetId(null);
+              }
+              if (selectedBudgetId === householdId) {
+                setSelectedBudgetId(null);
               }
             } catch (error) {
               setHouseholdError(
@@ -1516,6 +1569,37 @@ export function MoreMenuModal({
     },
   ];
 
+  type UnifiedBudgetItem = {
+    id: string;
+    name: string;
+    role: "owner" | "member" | "local";
+    isActive: boolean;
+    isCloud: boolean;
+  };
+  const unifiedBudgetItems: UnifiedBudgetItem[] = session
+    ? households.map((h) => ({
+        id: h.id,
+        name: h.name,
+        role: h.role,
+        isActive:
+          activeWorkspace.kind === "household" &&
+          activeWorkspace.householdId === h.id,
+        isCloud: true,
+      }))
+    : [
+        {
+          id: LOCAL_BUDGET_ID,
+          name: localBudgetTitle,
+          role: "local",
+          isActive: true,
+          isCloud: false,
+        },
+      ];
+  const selectedBudget =
+    section === "family" && selectedBudgetId
+      ? unifiedBudgetItems.find((b) => b.id === selectedBudgetId) || null
+      : null;
+
   return (
     <Modal
       visible={visible}
@@ -1526,6 +1610,10 @@ export function MoreMenuModal({
         if (promptState) {
           Keyboard.dismiss();
           setPromptState(null);
+          return;
+        }
+        if (section === "family" && selectedBudget) {
+          closeBudgetDetail();
           return;
         }
         if (section !== "menu") {
@@ -1563,24 +1651,55 @@ export function MoreMenuModal({
                   <Text style={S.aboutBrandTitle}>Overs</Text>
                 </View>
               ) : (
-                <Pressable
-                  onPress={() => navigateSection("menu")}
-                  accessibilityRole="button"
-                  accessibilityLabel={tr("Tilbake til meny", "Back to menu")}
-                  style={({ pressed }) => [
-                    S.menuBackRow,
-                    { flexShrink: 1 },
-                    pressed && S.pressedSubtle,
-                  ]}
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    flexShrink: 1,
+                    gap: 4,
+                  }}
                 >
-                  <Ionicons name="chevron-back" size={20} color={C.green} />
-                  <Text
-                    numberOfLines={1}
-                    style={[S.modalTitle, { flexShrink: 1 }]}
+                  <Pressable
+                    onPress={() => {
+                      if (section === "family" && selectedBudget) {
+                        closeBudgetDetail();
+                      } else {
+                        navigateSection("menu");
+                      }
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      section === "family" && selectedBudget
+                        ? tr("Tilbake til budsjetter", "Back to budgets")
+                        : tr("Tilbake til meny", "Back to menu")
+                    }
+                    style={({ pressed }) => [
+                      S.menuBackRow,
+                      { flexShrink: 1 },
+                      pressed && S.pressedSubtle,
+                    ]}
                   >
-                    {sectionTitle[section]}
-                  </Text>
-                </Pressable>
+                    <Ionicons name="chevron-back" size={20} color={C.green} />
+                    <Text
+                      numberOfLines={1}
+                      style={[S.modalTitle, { flexShrink: 1 }]}
+                    >
+                      {selectedBudget
+                        ? selectedBudget.name
+                        : sectionTitle[section]}
+                    </Text>
+                  </Pressable>
+                  {section === "family" && !selectedBudget ? (
+                    <InfoTipButton
+                      open={budgetsInfoOpen}
+                      onPress={() => setBudgetsInfoOpen((v) => !v)}
+                      accessibilityLabel={tr(
+                        "Informasjon om budsjetter",
+                        "Information about budgets",
+                      )}
+                    />
+                  ) : null}
+                </View>
               )}
               <View style={S.modalHeadActions}>
                 {keyboardVisible ? (
@@ -1626,70 +1745,7 @@ export function MoreMenuModal({
             >
               {section === "menu" ? (
                 <View style={{ paddingTop: 4 }}>
-                  {menuRows.slice(0, 2).map((row) => (
-                    <Pressable
-                      key={row.id}
-                      onPress={() => navigateSection(row.id)}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        S.menuRow,
-                        pressed && S.pressedSubtle,
-                      ]}
-                    >
-                      <View style={S.menuRowIcon}>
-                        <Ionicons name={row.icon} size={21} color={C.green} />
-                      </View>
-                      <View style={S.flex}>
-                        <Text style={S.menuRowTitle}>{row.title}</Text>
-                        <Text style={S.menuRowSub}>{row.subtitle}</Text>
-                      </View>
-                      <Ionicons
-                        name="chevron-forward"
-                        size={18}
-                        color={C.green}
-                      />
-                    </Pressable>
-                  ))}
-                  <Pressable
-                    onPress={() => {
-                      handleClose();
-                      if (Platform.OS === "ios") {
-                        setTimeout(onOpenStatistics, 180);
-                      } else {
-                        onOpenStatistics();
-                      }
-                    }}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      S.menuRow,
-                      pressed && S.pressedSubtle,
-                    ]}
-                  >
-                    <View style={S.menuRowIcon}>
-                      <Ionicons
-                        name="bar-chart-outline"
-                        size={21}
-                        color={C.green}
-                      />
-                    </View>
-                    <View style={S.flex}>
-                      <Text style={S.menuRowTitle}>
-                        {tr("Statistikk", "Statistics")}
-                      </Text>
-                      <Text style={S.menuRowSub}>
-                        {tr(
-                          "Fordeling per kategori, person og avdeling",
-                          "Breakdown by category, person & department",
-                        )}
-                      </Text>
-                    </View>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={18}
-                      color={C.green}
-                    />
-                  </Pressable>
-                  {menuRows.slice(2).map((row) => (
+                  {menuRows.map((row) => (
                     <Pressable
                       key={row.id}
                       onPress={() => navigateSection(row.id)}
@@ -2309,498 +2365,530 @@ export function MoreMenuModal({
             ) : null}
 
             {section === "family" ? (
-              <>
-                <View style={S.aboutSection}>
-                  <InfoSectionHeader
-                    title={tr("Budsjetter", "Budgets")}
-                    infoText={
-                      !session
-                        ? tr(
-                            "Legg til personer eller avdelinger i budsjettet, eller logg inn under «Konto og sky» for å opprette flere budsjettark og dele med andre.",
-                            "Add people or departments to your budget, or sign in under “Account & cloud” to create multiple budgets and share with others.",
-                          )
-                        : tr(
-                            "Alle budsjetter fungerer likt. Administrer personer og avdelinger, inviter andre med kode, endre navn, eller opprett egne budsjettark for f.eks. familie, hytte eller bedrift.",
-                            "All budgets work the same way. Manage people and departments, invite others with a code, rename, or create separate budgets for family, cabin, or business.",
-                          )
-                    }
-                    infoAccessibilityLabel={tr(
-                      "Informasjon om budsjetter",
-                      "Information about budgets",
-                    )}
-                  />
+              <View style={{ paddingTop: 4 }}>
+                {!selectedBudget ? (
+                  <>
+                    {budgetsInfoOpen ? (
+                      <View
+                        style={[
+                          S.personInfoCard,
+                          { marginTop: 0, marginBottom: 12 },
+                        ]}
+                      >
+                        <Text style={S.personInfoText}>
+                          {!session
+                            ? tr(
+                                "Trykk på budsjettet for å legge til personer, avdelinger eller importere poster. Logg inn under «Konto og sky» for flere budsjetter og deling.",
+                                "Tap a budget to add people, departments, or import entries. Sign in under “Account & cloud” for multiple budgets and sharing.",
+                              )
+                            : tr(
+                                "Trykk på et budsjett for å administrere personer, importering, deling og innstillinger. Trykk «Åpne» for å bytte aktivt budsjett.",
+                                "Tap a budget to manage people, importing, sharing, and settings. Tap “Open” to switch active budget.",
+                              )}
+                        </Text>
+                      </View>
+                    ) : null}
 
-                  {(() => {
-                    type UnifiedBudgetItem = {
-                      id: string;
-                      name: string;
-                      role: "owner" | "member" | "local";
-                      isActive: boolean;
-                      isCloud: boolean;
-                    };
-                    const budgetItems: UnifiedBudgetItem[] = session
-                      ? households.map((h) => ({
-                          id: h.id,
-                          name: h.name,
-                          role: h.role,
-                          isActive:
-                            activeWorkspace.kind === "household" &&
-                            activeWorkspace.householdId === h.id,
-                          isCloud: true,
-                        }))
-                      : [
-                          {
-                            id: LOCAL_BUDGET_ID,
-                            name: localBudgetTitle,
-                            role: "local",
-                            isActive: true,
-                            isCloud: false,
-                          },
-                        ];
+                    {unifiedBudgetItems.map((budgetItem) => {
+                      const budgetData = getBudgetDataById(budgetItem.id);
+                      const isBusiness =
+                        resolveBudgetType(budgetData?.budgetType) ===
+                        "business";
+                      const people = budgetData?.people || [];
+                      const personCount = people.filter(
+                        (p) => !isDepartment(p),
+                      ).length;
+                      const deptCount = people.filter((p) =>
+                        isDepartment(p),
+                      ).length;
+                      const metaParts = [
+                        isBusiness
+                          ? tr("Bedrift", "Business")
+                          : tr("Privat", "Personal"),
+                        budgetItem.role === "local"
+                          ? tr("Lagret lokalt", "Saved locally")
+                          : budgetItem.role === "owner"
+                            ? tr("Eier", "Owner")
+                            : tr("Medlem", "Member"),
+                      ];
+                      if (personCount > 0) {
+                        metaParts.push(
+                          countText(
+                            personCount,
+                            tr("person", "person"),
+                            tr("personer", "people"),
+                          ),
+                        );
+                      }
+                      if (deptCount > 0) {
+                        metaParts.push(
+                          countText(
+                            deptCount,
+                            tr("avdeling", "department"),
+                            tr("avdelinger", "departments"),
+                          ),
+                        );
+                      }
 
-                    return (
-                      <View style={{ marginTop: 10, gap: 10 }}>
-                        {budgetItems.map((budgetItem) => {
-                          const budgetData = getBudgetDataById(budgetItem.id);
-                          const budgetType = resolveBudgetType(
-                            budgetData?.budgetType,
-                          );
-                          const isBusiness = budgetType === "business";
-                          const budgetPeople = budgetData?.people || [];
-                          const showPeople = peopleBudgetId === budgetItem.id;
-                          const loadingPeople =
-                            loadingPeopleBudgetId === budgetItem.id;
-                          const showInvite =
-                            budgetItem.isCloud &&
-                            inviteHouseholdId === budgetItem.id &&
-                            Boolean(inviteCode);
-                          const showMembers =
-                            budgetItem.isCloud &&
-                            membersHouseholdId === budgetItem.id &&
-                            groupMembers.length > 0;
-
-                          return (
-                            <View
-                              key={budgetItem.id}
-                              style={{
-                                borderWidth: 1,
-                                borderColor: budgetItem.isActive
-                                  ? C.green
-                                  : C.line,
-                                backgroundColor: budgetItem.isActive
-                                  ? C.pale
-                                  : C.surface,
-                                borderRadius: 14,
-                                padding: 12,
-                              }}
-                            >
-                              <View
-                                style={{
-                                  flexDirection: "row",
-                                  alignItems: "center",
-                                  justifyContent: "space-between",
-                                  gap: 8,
-                                }}
+                      return (
+                        <Pressable
+                          key={budgetItem.id}
+                          onPress={() => openBudgetDetail(budgetItem.id)}
+                          accessibilityRole="button"
+                          accessibilityLabel={tr(
+                            `Administrer budsjettet ${budgetItem.name}`,
+                            `Manage budget ${budgetItem.name}`,
+                          )}
+                          style={({ pressed }) => [
+                            S.budgetListCard,
+                            budgetItem.isActive && S.budgetListCardActive,
+                            pressed && S.pressedSubtle,
+                          ]}
+                        >
+                          <View
+                            style={[
+                              S.menuRowIcon,
+                              budgetItem.isActive && {
+                                backgroundColor: C.surface,
+                              },
+                            ]}
+                          >
+                            <Ionicons
+                              name={
+                                isBusiness
+                                  ? "briefcase-outline"
+                                  : "layers-outline"
+                              }
+                              size={20}
+                              color={C.green}
+                            />
+                          </View>
+                          <View style={S.flex}>
+                            <View style={S.budgetTitleRow}>
+                              <Text
+                                numberOfLines={1}
+                                style={[S.menuRowTitle, { flexShrink: 1 }]}
                               >
-                                <View style={{ flex: 1 }}>
-                                  <Text style={S.groupCardKicker}>
-                                    {`${
-                                      budgetItem.isActive
-                                        ? tr("AKTIVT BUDSJETT", "ACTIVE BUDGET")
-                                        : tr("BUDSJETT", "BUDGET")
-                                    } · ${
-                                      isBusiness
-                                        ? tr("BEDRIFT", "BUSINESS")
-                                        : tr("PRIVAT", "PERSONAL")
-                                    }`}
-                                  </Text>
-                                  <View
-                                    style={{
-                                      flexDirection: "row",
-                                      alignItems: "center",
-                                      gap: 6,
-                                    }}
-                                  >
-                                    <Ionicons
-                                      name={
-                                        isBusiness
-                                          ? "briefcase-outline"
-                                          : "layers-outline"
-                                      }
-                                      size={15}
-                                      color={C.green}
-                                    />
-                                    <Text style={S.cardTitle}>
-                                      {budgetItem.name}
-                                    </Text>
-                                  </View>
-                                  <Text style={S.cardSub}>
-                                    {budgetItem.role === "local"
-                                      ? tr("Lagret lokalt", "Saved locally")
-                                      : budgetItem.role === "owner"
-                                        ? tr("Eier", "Owner")
-                                        : tr("Medlem", "Member")}
+                                {budgetItem.name}
+                              </Text>
+                              {budgetItem.isActive ? (
+                                <View style={S.budgetActiveBadge}>
+                                  <Text style={S.budgetActiveBadgeText}>
+                                    {tr("Aktiv", "Active")}
                                   </Text>
                                 </View>
-                                {!budgetItem.isActive && budgetItem.isCloud ? (
-                                  <Pressable
-                                    onPress={() =>
-                                      void handleSwitchWorkspace({
-                                        kind: "household",
-                                        householdId: budgetItem.id,
-                                        name: budgetItem.name,
-                                      })
-                                    }
-                                    disabled={
-                                      switchingWorkspace || householdBusy
-                                    }
-                                    accessibilityRole="button"
-                                    style={({ pressed }) => [
-                                      S.groupActionButton,
-                                      S.editButtonBorder,
-                                      pressed && S.pressedSubtle,
-                                    ]}
-                                  >
-                                    <Ionicons
-                                      name="enter-outline"
-                                      size={15}
-                                      color={C.green}
-                                    />
-                                    <Text style={S.groupActionText}>
-                                      {tr("Åpne", "Open")}
-                                    </Text>
-                                  </Pressable>
-                                ) : null}
-                              </View>
-
-                              {budgetPeople.length > 0 && !showPeople ? (
-                                <Pressable
-                                  onPress={() =>
-                                    void togglePeoplePanel(budgetItem.id)
-                                  }
-                                  accessibilityRole="button"
-                                  accessibilityLabel={tr(
-                                    `Administrer personer og avdelinger i ${budgetItem.name}`,
-                                    `Manage people and departments in ${budgetItem.name}`,
-                                  )}
-                                  style={S.budgetPersonTagRow}
-                                >
-                                  {budgetPeople.map((person) => {
-                                    const dept = isDepartment(person);
-                                    return (
-                                      <View
-                                        key={person.id}
-                                        style={S.budgetPersonTag}
-                                      >
-                                        {dept ? (
-                                          <Ionicons
-                                            name="briefcase-outline"
-                                            size={11}
-                                            color={person.color}
-                                          />
-                                        ) : (
-                                          <View
-                                            style={[
-                                              S.headerScopeDot,
-                                              { backgroundColor: person.color },
-                                            ]}
-                                          />
-                                        )}
-                                        <Text
-                                          numberOfLines={1}
-                                          style={S.budgetPersonTagText}
-                                        >
-                                          {person.name}
-                                        </Text>
-                                      </View>
-                                    );
-                                  })}
-                                </Pressable>
                               ) : null}
+                            </View>
+                            <Text numberOfLines={1} style={S.menuRowSub}>
+                              {metaParts.join(" • ")}
+                            </Text>
+                          </View>
+                          {!budgetItem.isActive && budgetItem.isCloud ? (
+                            <Pressable
+                              onPress={(e) => {
+                                e.stopPropagation();
+                                void handleSwitchWorkspace({
+                                  kind: "household",
+                                  householdId: budgetItem.id,
+                                  name: budgetItem.name,
+                                });
+                              }}
+                              disabled={switchingWorkspace || householdBusy}
+                              accessibilityRole="button"
+                              accessibilityLabel={tr(
+                                `Åpne ${budgetItem.name}`,
+                                `Open ${budgetItem.name}`,
+                              )}
+                              style={({ pressed }) => [
+                                S.budgetOpenChip,
+                                pressed && S.pressedSoft,
+                              ]}
+                            >
+                              <Text style={S.budgetOpenChipText}>
+                                {tr("Åpne", "Open")}
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                          <Ionicons
+                            name="chevron-forward"
+                            size={18}
+                            color={C.green}
+                          />
+                        </Pressable>
+                      );
+                    })}
 
-                              <View style={{ marginTop: 10, gap: 8 }}>
-                                <ScrollView
-                                  horizontal
-                                  showsHorizontalScrollIndicator={false}
-                                  contentContainerStyle={S.groupActionRow}
-                                >
+                    {!session ? (
+                      <Pressable
+                        onPress={() => navigateSection("account")}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          S.menuRow,
+                          { marginTop: 4 },
+                          pressed && S.pressedSubtle,
+                        ]}
+                      >
+                        <View style={S.menuRowIcon}>
+                          <Ionicons
+                            name="cloud-outline"
+                            size={20}
+                            color={C.green}
+                          />
+                        </View>
+                        <View style={S.flex}>
+                          <Text style={S.menuRowTitle}>
+                            {tr(
+                              "Flere budsjetter og deling",
+                              "Multiple budgets & sharing",
+                            )}
+                          </Text>
+                          <Text style={S.menuRowSub}>
+                            {tr(
+                              "Logg inn under Konto og sky",
+                              "Sign in under Account & cloud",
+                            )}
+                          </Text>
+                        </View>
+                        <Ionicons
+                          name="chevron-forward"
+                          size={18}
+                          color={C.green}
+                        />
+                      </Pressable>
+                    ) : (
+                      <View style={{ marginTop: 4 }}>
+                        {households.length === 0 || showCreateBudgetForm ? (
+                          <View
+                            style={[
+                              S.aboutSection,
+                              { marginBottom: 10 },
+                            ]}
+                          >
+                            <Text style={[S.aboutTitle, { marginBottom: 10 }]}>
+                              {tr("Nytt budsjett", "New budget")}
+                            </Text>
+                            <View style={[S.chips, { marginBottom: 8 }]}>
+                              {(
+                                [
+                                  {
+                                    type: "personal" as const,
+                                    icon: "person-outline" as const,
+                                    label: tr(
+                                      "Privat / familie",
+                                      "Personal / family",
+                                    ),
+                                  },
+                                  {
+                                    type: "business" as const,
+                                    icon: "briefcase-outline" as const,
+                                    label: tr("Bedrift", "Business"),
+                                  },
+                                ] as const
+                              ).map((opt) => {
+                                const active = newBudgetType === opt.type;
+                                return (
                                   <Pressable
-                                    onPress={() =>
-                                      void togglePeoplePanel(budgetItem.id)
-                                    }
-                                    disabled={householdBusy}
+                                    key={opt.type}
+                                    onPress={() => setNewBudgetType(opt.type)}
                                     accessibilityRole="button"
-                                    accessibilityState={{
-                                      expanded: showPeople,
-                                    }}
+                                    accessibilityState={{ selected: active }}
                                     style={({ pressed }) => [
-                                      S.groupActionButton,
-                                      S.editButtonBorder,
-                                      showPeople && {
-                                        backgroundColor: C.green,
-                                        borderColor: C.green,
+                                      S.chip,
+                                      {
+                                        flexDirection: "row",
+                                        alignItems: "center",
+                                        gap: 5,
                                       },
+                                      active && S.chipOn,
                                       pressed && S.pressedSubtle,
                                     ]}
                                   >
                                     <Ionicons
-                                      name="person-outline"
-                                      size={15}
-                                      color={showPeople ? C.white : C.green}
+                                      name={opt.icon}
+                                      size={13}
+                                      color={active ? C.white : C.green}
                                     />
                                     <Text
                                       style={[
-                                        S.groupActionText,
-                                        showPeople && { color: C.white },
+                                        S.chipText,
+                                        active && S.chipTextOn,
                                       ]}
                                     >
-                                      {budgetPeople.length > 0
-                                        ? `${tr("Personer", "People")} (${budgetPeople.length})`
-                                        : tr("Personer", "People")}
+                                      {opt.label}
                                     </Text>
                                   </Pressable>
+                                );
+                              })}
+                            </View>
+                            <TextInput
+                              value={householdName}
+                              onChangeText={setHouseholdName}
+                              onFocus={onInputFocus}
+                              returnKeyType="done"
+                              onSubmitEditing={createNewHousehold}
+                              placeholder={
+                                newBudgetType === "business"
+                                  ? tr(
+                                      "Navn på budsjett (f.eks. Bedrift AS eller Prosjekt)",
+                                      "Budget name (e.g. Company Ltd or Project)",
+                                    )
+                                  : tr(
+                                      "Navn på budsjett (f.eks. Familien, Olsen eller Ola)",
+                                      "Budget name (e.g. Family, Olsen, or Alex)",
+                                    )
+                              }
+                              style={[S.input, { marginTop: 2 }]}
+                              autoCapitalize="words"
+                            />
+                            <View style={{ flexDirection: "row", gap: 8 }}>
+                              {households.length > 0 ? (
+                                <Pressable
+                                  onPress={() => {
+                                    setShowCreateBudgetForm(false);
+                                    setHouseholdName("");
+                                    setNewBudgetType("personal");
+                                    setHouseholdError("");
+                                  }}
+                                  accessibilityRole="button"
+                                  style={({ pressed }) => [
+                                    S.secondaryButton,
+                                    { flex: 1 },
+                                    pressed && S.pressedSubtle,
+                                  ]}
+                                >
+                                  <Text style={S.secondaryButtonText}>
+                                    {tr("Avbryt", "Cancel")}
+                                  </Text>
+                                </Pressable>
+                              ) : null}
+                              <Pressable
+                                onPress={createNewHousehold}
+                                disabled={householdBusy || switchingWorkspace}
+                                accessibilityRole="button"
+                                style={({ pressed }) => [
+                                  S.primary,
+                                  { flex: 1, marginTop: 4 },
+                                  pressed && S.pressedSoft,
+                                ]}
+                              >
+                                <Text style={S.primaryText}>
+                                  {householdBusy
+                                    ? tr("Oppretter …", "Creating …")
+                                    : tr("Opprett budsjett", "Create budget")}
+                                </Text>
+                              </Pressable>
+                            </View>
+                          </View>
+                        ) : (
+                          <Pressable
+                            onPress={() => {
+                              setHouseholdError("");
+                              setShowCreateBudgetForm(true);
+                            }}
+                            disabled={householdBusy || switchingWorkspace}
+                            accessibilityRole="button"
+                            style={({ pressed }) => [
+                              S.menuRow,
+                              pressed && S.pressedSubtle,
+                            ]}
+                          >
+                            <View style={S.menuRowIcon}>
+                              <Ionicons
+                                name="add-outline"
+                                size={22}
+                                color={C.green}
+                              />
+                            </View>
+                            <View style={S.flex}>
+                              <Text style={S.menuRowTitle}>
+                                {tr(
+                                  "Opprett nytt budsjett",
+                                  "Create new budget",
+                                )}
+                              </Text>
+                              <Text style={S.menuRowSub}>
+                                {tr(
+                                  "Eget ark for familie, privat eller bedrift",
+                                  "Separate sheet for family, personal, or business",
+                                )}
+                              </Text>
+                            </View>
+                            <Ionicons
+                              name="chevron-forward"
+                              size={18}
+                              color={C.green}
+                            />
+                          </Pressable>
+                        )}
 
-                                  <Pressable
-                                    onPress={() =>
-                                      void handleImportForBudget(budgetItem)
-                                    }
-                                    disabled={
-                                      switchingWorkspace || householdBusy
-                                    }
-                                    accessibilityRole="button"
-                                    accessibilityLabel={tr(
-                                      `Importer poster til ${budgetItem.name}`,
-                                      `Import items into ${budgetItem.name}`,
+                        <Pressable
+                          onPress={openJoinPrompt}
+                          disabled={householdBusy || switchingWorkspace}
+                          accessibilityRole="button"
+                          style={({ pressed }) => [
+                            S.menuRow,
+                            pressed && S.pressedSubtle,
+                          ]}
+                        >
+                          <View style={S.menuRowIcon}>
+                            <Ionicons
+                              name="keypad-outline"
+                              size={20}
+                              color={C.green}
+                            />
+                          </View>
+                          <View style={S.flex}>
+                            <Text style={S.menuRowTitle}>
+                              {tr(
+                                "Bli med med invitasjonskode",
+                                "Join with invite code",
+                              )}
+                            </Text>
+                            <Text style={S.menuRowSub}>
+                              {tr(
+                                "Skriv inn 8-sifret kode fra en annen bruker",
+                                "Enter an 8-digit code from another user",
+                              )}
+                            </Text>
+                          </View>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={18}
+                            color={C.green}
+                          />
+                        </Pressable>
+                      </View>
+                    )}
+
+                    {syncMessage ? (
+                      <Text style={[S.inlineNoticeText, { marginTop: 4 }]}>
+                        {syncMessage}
+                      </Text>
+                    ) : null}
+                    {householdError ? (
+                      <Text style={[S.inlineErrorText, { marginTop: 6 }]}>
+                        {householdError}
+                      </Text>
+                    ) : null}
+                  </>
+                ) : (
+                  (() => {
+                    const budgetItem = selectedBudget;
+                    const budgetData = getBudgetDataById(budgetItem.id);
+                    const budgetType = resolveBudgetType(
+                      budgetData?.budgetType,
+                    );
+                    const isBusiness = budgetType === "business";
+                    const budgetPeople = budgetData?.people || [];
+                    const showPeople = peopleBudgetId === budgetItem.id;
+                    const loadingPeople =
+                      loadingPeopleBudgetId === budgetItem.id;
+                    const showInvite =
+                      budgetItem.isCloud &&
+                      inviteHouseholdId === budgetItem.id &&
+                      Boolean(inviteCode);
+                    const showMembers =
+                      budgetItem.isCloud &&
+                      membersHouseholdId === budgetItem.id &&
+                      groupMembers.length > 0;
+                    const peopleSummary =
+                      budgetPeople.length > 0
+                        ? budgetPeople.map((p) => p.name).join(", ")
+                        : isBusiness
+                          ? tr(
+                              "Legg til avdelinger eller personer",
+                              "Add departments or people",
+                            )
+                          : tr(
+                              "Legg til personer eller avdelinger",
+                              "Add people or departments",
+                            );
+
+                    return (
+                      <View>
+                        {!budgetItem.isActive && budgetItem.isCloud ? (
+                          <Pressable
+                            onPress={() =>
+                              void handleSwitchWorkspace({
+                                kind: "household",
+                                householdId: budgetItem.id,
+                                name: budgetItem.name,
+                              })
+                            }
+                            disabled={switchingWorkspace || householdBusy}
+                            accessibilityRole="button"
+                            style={({ pressed }) => [
+                              S.primary,
+                              {
+                                marginTop: 0,
+                                marginBottom: 14,
+                                flexDirection: "row",
+                                gap: 8,
+                              },
+                              pressed && S.pressedSoft,
+                            ]}
+                          >
+                            <Ionicons
+                              name="enter-outline"
+                              size={17}
+                              color={C.white}
+                            />
+                            <Text style={S.primaryText}>
+                              {tr(
+                                "Åpne dette budsjettet",
+                                "Open this budget",
+                              )}
+                            </Text>
+                          </Pressable>
+                        ) : null}
+
+                        <Text style={S.budgetDetailSectionLabel}>
+                          {tr("Innhold og personer", "Content & people")}
+                        </Text>
+                        <View style={S.budgetDetailGroup}>
+                          <Pressable
+                            onPress={() =>
+                              void togglePeoplePanel(budgetItem.id)
+                            }
+                            disabled={householdBusy}
+                            accessibilityRole="button"
+                            accessibilityState={{ expanded: showPeople }}
+                            style={({ pressed }) => [
+                              S.budgetDetailRow,
+                              pressed && S.pressedSubtle,
+                            ]}
+                          >
+                            <View style={S.menuRowIcon}>
+                              <Ionicons
+                                name="person-outline"
+                                size={20}
+                                color={C.green}
+                              />
+                            </View>
+                            <View style={S.flex}>
+                              <Text style={S.menuRowTitle}>
+                                {budgetPeople.length > 0
+                                  ? `${tr("Personer og avdelinger", "People & departments")} (${budgetPeople.length})`
+                                  : tr(
+                                      "Personer og avdelinger",
+                                      "People & departments",
                                     )}
-                                    style={({ pressed }) => [
-                                      S.groupActionButton,
-                                      S.editButtonBorder,
-                                      pressed && S.pressedSubtle,
-                                    ]}
-                                  >
-                                    <Ionicons
-                                      name="download-outline"
-                                      size={15}
-                                      color={C.green}
-                                    />
-                                    <Text style={S.groupActionText}>
-                                      {tr("Importer", "Import")}
-                                    </Text>
-                                  </Pressable>
+                              </Text>
+                              <Text numberOfLines={1} style={S.menuRowSub}>
+                                {peopleSummary}
+                              </Text>
+                            </View>
+                            <Ionicons
+                              name={
+                                showPeople ? "chevron-up" : "chevron-down"
+                              }
+                              size={18}
+                              color={C.green}
+                            />
+                          </Pressable>
 
-                                  {budgetItem.isCloud &&
-                                  budgetItem.role === "owner" ? (
-                                    <Pressable
-                                      onPress={() =>
-                                        void generateGroupCode(budgetItem.id)
-                                      }
-                                      disabled={householdBusy}
-                                      accessibilityRole="button"
-                                      style={({ pressed }) => [
-                                        S.groupActionButton,
-                                        S.editButtonBorder,
-                                        showInvite && {
-                                          backgroundColor: C.green,
-                                          borderColor: C.green,
-                                        },
-                                        pressed && S.pressedSubtle,
-                                      ]}
-                                    >
-                                      <Ionicons
-                                        name="person-add-outline"
-                                        size={15}
-                                        color={showInvite ? C.white : C.green}
-                                      />
-                                      <Text
-                                        style={[
-                                          S.groupActionText,
-                                          showInvite && { color: C.white },
-                                        ]}
-                                      >
-                                        {tr("Inviter", "Invite")}
-                                      </Text>
-                                    </Pressable>
-                                  ) : null}
-
-                                  {budgetItem.isCloud ? (
-                                    <Pressable
-                                      onPress={() =>
-                                        void refreshGroupMembers(budgetItem.id)
-                                      }
-                                      accessibilityRole="button"
-                                      style={({ pressed }) => [
-                                        S.groupActionButton,
-                                        showMembers && {
-                                          backgroundColor: C.green,
-                                          borderColor: C.green,
-                                        },
-                                        pressed && S.pressedSubtle,
-                                      ]}
-                                    >
-                                      <Ionicons
-                                        name="people-outline"
-                                        size={15}
-                                        color={showMembers ? C.white : C.green}
-                                      />
-                                      <Text
-                                        style={[
-                                          S.groupActionText,
-                                          showMembers && { color: C.white },
-                                        ]}
-                                      >
-                                        {tr("Kontoer", "Accounts")}
-                                      </Text>
-                                    </Pressable>
-                                  ) : null}
-
-                                  {budgetItem.role === "owner" ||
-                                  budgetItem.role === "local" ? (
-                                    <>
-                                      <Pressable
-                                        onPress={() =>
-                                          void handleChangeBudgetType(
-                                            budgetItem.id,
-                                            isBusiness
-                                              ? "personal"
-                                              : "business",
-                                          )
-                                        }
-                                        disabled={householdBusy}
-                                        accessibilityRole="button"
-                                        accessibilityLabel={
-                                          isBusiness
-                                            ? tr(
-                                                "Bytt budsjettype til Privat",
-                                                "Switch budget type to Personal",
-                                              )
-                                            : tr(
-                                                "Bytt budsjettype til Bedrift",
-                                                "Switch budget type to Business",
-                                              )
-                                        }
-                                        style={({ pressed }) => [
-                                          S.groupActionButton,
-                                          pressed && S.pressedSubtle,
-                                        ]}
-                                      >
-                                        <Ionicons
-                                          name={
-                                            isBusiness
-                                              ? "briefcase-outline"
-                                              : "person-outline"
-                                          }
-                                          size={15}
-                                          color={C.green}
-                                        />
-                                        <Text style={S.groupActionText}>
-                                          {isBusiness
-                                            ? tr("Bedrift", "Business")
-                                            : tr("Privat", "Personal")}
-                                        </Text>
-                                      </Pressable>
-                                      <Pressable
-                                        onPress={() =>
-                                          budgetItem.isCloud
-                                            ? openRenamePrompt(
-                                                budgetItem.id,
-                                                budgetItem.name,
-                                              )
-                                            : openRenameLocalPrompt(
-                                                budgetItem.name,
-                                              )
-                                        }
-                                        accessibilityRole="button"
-                                        style={({ pressed }) => [
-                                          S.groupActionButton,
-                                          pressed && S.pressedSubtle,
-                                        ]}
-                                      >
-                                        <Ionicons
-                                          name="pencil-outline"
-                                          size={15}
-                                          color={C.green}
-                                        />
-                                        <Text style={S.groupActionText}>
-                                          {tr("Endre navn", "Rename")}
-                                        </Text>
-                                      </Pressable>
-                                    </>
-                                  ) : null}
-
-                                  {budgetItem.isCloud &&
-                                  budgetItem.role === "owner" ? (
-                                    <Pressable
-                                      onPress={() =>
-                                        confirmDeleteGroup(
-                                          budgetItem.id,
-                                          budgetItem.name,
-                                        )
-                                      }
-                                      accessibilityRole="button"
-                                      style={({ pressed }) => [
-                                        S.groupActionButton,
-                                        S.groupActionDelete,
-                                        pressed && S.pressedSubtle,
-                                      ]}
-                                    >
-                                      <Ionicons
-                                        name="trash-outline"
-                                        size={15}
-                                        color={C.red}
-                                      />
-                                      <Text
-                                        style={[
-                                          S.groupActionText,
-                                          S.groupActionDeleteText,
-                                        ]}
-                                      >
-                                        {tr("Slett", "Delete")}
-                                      </Text>
-                                    </Pressable>
-                                  ) : null}
-
-                                  {budgetItem.isCloud &&
-                                  budgetItem.role === "member" ? (
-                                    <Pressable
-                                      onPress={() =>
-                                        confirmLeaveFamily(
-                                          budgetItem.id,
-                                          budgetItem.name,
-                                        )
-                                      }
-                                      accessibilityRole="button"
-                                      style={({ pressed }) => [
-                                        S.groupActionButton,
-                                        S.groupActionDelete,
-                                        pressed && S.pressedSubtle,
-                                      ]}
-                                    >
-                                      <Ionicons
-                                        name="exit-outline"
-                                        size={15}
-                                        color={C.red}
-                                      />
-                                      <Text
-                                        style={[
-                                          S.groupActionText,
-                                          S.groupActionDeleteText,
-                                        ]}
-                                      >
-                                        {tr("Forlat", "Leave")}
-                                      </Text>
-                                    </Pressable>
-                                  ) : null}
-                                </ScrollView>
-
-                                {showPeople ? (
-                                  <View
-                                    style={{
-                                      borderTopWidth: 1,
-                                      borderTopColor: C.line,
-                                      paddingTop: 12,
-                                      marginTop: 4,
-                                    }}
-                                  >
+                          {showPeople ? (
+                            <View style={S.budgetDetailExpanded}>
                                     <Text style={S.groupCardKicker}>
                                       {editingPersonId
                                         ? tr(
@@ -3179,8 +3267,110 @@ export function MoreMenuModal({
                                   </View>
                                 ) : null}
 
-                                {showInvite ? (
-                                  <View style={S.inviteCodeCard}>
+                          <Pressable
+                            onPress={() =>
+                              void handleImportForBudget(budgetItem)
+                            }
+                            disabled={switchingWorkspace || householdBusy}
+                            accessibilityRole="button"
+                            accessibilityLabel={tr(
+                              `Importer poster til ${budgetItem.name}`,
+                              `Import items into ${budgetItem.name}`,
+                            )}
+                            style={({ pressed }) => [
+                              S.budgetDetailRow,
+                              S.budgetDetailRowDivider,
+                              pressed && S.pressedSubtle,
+                            ]}
+                          >
+                            <View style={S.menuRowIcon}>
+                              <Ionicons
+                                name="download-outline"
+                                size={20}
+                                color={C.green}
+                              />
+                            </View>
+                            <View style={S.flex}>
+                              <Text style={S.menuRowTitle}>
+                                {tr("Importer budsjett", "Import budget")}
+                              </Text>
+                              <Text style={S.menuRowSub}>
+                                {tr(
+                                  "Excel, CSV eller tabell fra KI",
+                                  "Excel, CSV, or table from AI",
+                                )}
+                              </Text>
+                            </View>
+                            <Ionicons
+                              name="chevron-forward"
+                              size={18}
+                              color={C.green}
+                            />
+                          </Pressable>
+                        </View>
+
+                        {budgetItem.isCloud ? (
+                          <>
+                            <Text style={S.budgetDetailSectionLabel}>
+                              {tr("Deling", "Sharing")}
+                            </Text>
+                            <View style={S.budgetDetailGroup}>
+                              {budgetItem.role === "owner" ? (
+                                <>
+                                  <Pressable
+                                    onPress={() =>
+                                      void generateGroupCode(budgetItem.id)
+                                    }
+                                    disabled={householdBusy}
+                                    accessibilityRole="button"
+                                    accessibilityState={{
+                                      expanded: showInvite,
+                                    }}
+                                    style={({ pressed }) => [
+                                      S.budgetDetailRow,
+                                      pressed && S.pressedSubtle,
+                                    ]}
+                                  >
+                                    <View style={S.menuRowIcon}>
+                                      <Ionicons
+                                        name="person-add-outline"
+                                        size={20}
+                                        color={C.green}
+                                      />
+                                    </View>
+                                    <View style={S.flex}>
+                                      <Text style={S.menuRowTitle}>
+                                        {tr(
+                                          "Inviter med kode",
+                                          "Invite with code",
+                                        )}
+                                      </Text>
+                                      <Text style={S.menuRowSub}>
+                                        {tr(
+                                          "Del engangskode på e-post eller melding",
+                                          "Share one-time code via email or message",
+                                        )}
+                                      </Text>
+                                    </View>
+                                    <Ionicons
+                                      name={
+                                        showInvite
+                                          ? "chevron-up"
+                                          : "chevron-down"
+                                      }
+                                      size={18}
+                                      color={C.green}
+                                    />
+                                  </Pressable>
+
+                                  {showInvite ? (
+                                    <View style={S.budgetDetailExpanded}>
+                                      <View
+                                        style={[
+                                          S.inviteCodeCard,
+                                          { marginTop: 0 },
+                                        ]}
+                                      >
                                     <Text style={S.inviteCodeLabel}>
                                       {tr("INVITASJONSKODE", "INVITE CODE")}
                                     </Text>
@@ -3309,11 +3499,58 @@ export function MoreMenuModal({
                                         </Text>
                                       </Pressable>
                                     </View>
-                                  </View>
-                                ) : null}
+                                      </View>
+                                    </View>
+                                  ) : null}
+                                </>
+                              ) : null}
 
-                                {showMembers
-                                  ? groupMembers.map((member) => (
+                              <Pressable
+                                onPress={() =>
+                                  void refreshGroupMembers(budgetItem.id)
+                                }
+                                accessibilityRole="button"
+                                accessibilityState={{ expanded: showMembers }}
+                                style={({ pressed }) => [
+                                  S.budgetDetailRow,
+                                  budgetItem.role === "owner" &&
+                                    S.budgetDetailRowDivider,
+                                  pressed && S.pressedSubtle,
+                                ]}
+                              >
+                                <View style={S.menuRowIcon}>
+                                  <Ionicons
+                                    name="people-outline"
+                                    size={20}
+                                    color={C.green}
+                                  />
+                                </View>
+                                <View style={S.flex}>
+                                  <Text style={S.menuRowTitle}>
+                                    {tr(
+                                      "Kontoer med tilgang",
+                                      "Accounts with access",
+                                    )}
+                                  </Text>
+                                  <Text style={S.menuRowSub}>
+                                    {tr(
+                                      "Se og administrer hvem som deler budsjettet",
+                                      "View and manage who shares this budget",
+                                    )}
+                                  </Text>
+                                </View>
+                                <Ionicons
+                                  name={
+                                    showMembers ? "chevron-up" : "chevron-down"
+                                  }
+                                  size={18}
+                                  color={C.green}
+                                />
+                              </Pressable>
+
+                              {showMembers ? (
+                                <View style={S.budgetDetailExpanded}>
+                                  {groupMembers.map((member) => (
                                       <View
                                         key={member.user_id}
                                         style={{
@@ -3410,224 +3647,215 @@ export function MoreMenuModal({
                                           </Pressable>
                                         ) : null}
                                       </View>
-                                    ))
-                                  : null}
-                              </View>
+                                    ))}
+                                </View>
+                              ) : null}
                             </View>
-                          );
-                        })}
-                      </View>
-                    );
-                  })()}
+                          </>
+                        ) : null}
 
-                  {!session ? (
-                    <Pressable
-                      onPress={() => navigateSection("account")}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        S.joinGroupCompactButton,
-                        pressed && S.pressedSubtle,
-                      ]}
-                    >
-                      <Ionicons
-                        name="cloud-outline"
-                        size={17}
-                        color={C.green}
-                      />
-                      <Text style={S.reviewedButtonText}>
-                        {tr(
-                          "Logg inn for flere budsjetter og deling",
-                          "Sign in for multiple budgets & sharing",
-                        )}
-                      </Text>
-                      <Ionicons
-                        name="chevron-forward"
-                        size={16}
-                        color={C.green}
-                      />
-                    </Pressable>
-                  ) : (
-                    <>
-                      {households.length === 0 || showCreateBudgetForm ? (
-                        <View style={{ marginTop: 10 }}>
-                          <View style={[S.chips, { marginBottom: 6 }]}>
-                            {(
-                              [
-                                {
-                                  type: "personal" as const,
-                                  icon: "person-outline" as const,
-                                  label: tr("Privat / familie", "Personal / family"),
-                                },
-                                {
-                                  type: "business" as const,
-                                  icon: "briefcase-outline" as const,
-                                  label: tr("Bedrift", "Business"),
-                                },
-                              ] as const
-                            ).map((opt) => {
-                              const active = newBudgetType === opt.type;
-                              return (
-                                <Pressable
-                                  key={opt.type}
-                                  onPress={() => setNewBudgetType(opt.type)}
-                                  accessibilityRole="button"
-                                  accessibilityState={{ selected: active }}
-                                  style={({ pressed }) => [
-                                    S.chip,
-                                    {
-                                      flexDirection: "row",
-                                      alignItems: "center",
-                                      gap: 5,
-                                    },
-                                    active && S.chipOn,
-                                    pressed && S.pressedSubtle,
-                                  ]}
-                                >
-                                  <Ionicons
-                                    name={opt.icon}
-                                    size={13}
-                                    color={active ? C.white : C.green}
-                                  />
-                                  <Text
-                                    style={[
-                                      S.chipText,
-                                      active && S.chipTextOn,
-                                    ]}
-                                  >
-                                    {opt.label}
-                                  </Text>
-                                </Pressable>
-                              );
-                            })}
-                          </View>
-                          <TextInput
-                            value={householdName}
-                            onChangeText={setHouseholdName}
-                            onFocus={onInputFocus}
-                            returnKeyType="done"
-                            onSubmitEditing={createNewHousehold}
-                            placeholder={
-                              newBudgetType === "business"
-                                ? tr(
-                                    "Navn (f.eks. Bedrift AS eller Prosjekt)",
-                                    "Name (e.g. Company Ltd or Project)",
-                                  )
-                                : tr(
-                                    "Navn (f.eks. Familien, Hytta eller Privat)",
-                                    "Name (e.g. Family, Cabin, or Personal)",
-                                  )
-                            }
-                            style={[S.input, { marginTop: 2 }]}
-                            autoCapitalize="words"
-                          />
-                          <View style={{ flexDirection: "row", gap: 8 }}>
-                            {households.length > 0 ? (
+                        {budgetItem.role === "owner" ||
+                        budgetItem.role === "local" ? (
+                          <>
+                            <Text style={S.budgetDetailSectionLabel}>
+                              {tr("Innstillinger", "Settings")}
+                            </Text>
+                            <View style={S.budgetDetailGroup}>
                               <Pressable
-                                onPress={() => {
-                                  setShowCreateBudgetForm(false);
-                                  setHouseholdName("");
-                                  setNewBudgetType("personal");
-                                  setHouseholdError("");
-                                }}
+                                onPress={() =>
+                                  budgetItem.isCloud
+                                    ? openRenamePrompt(
+                                        budgetItem.id,
+                                        budgetItem.name,
+                                      )
+                                    : openRenameLocalPrompt(budgetItem.name)
+                                }
                                 accessibilityRole="button"
                                 style={({ pressed }) => [
-                                  S.secondaryButton,
-                                  { flex: 1 },
+                                  S.budgetDetailRow,
                                   pressed && S.pressedSubtle,
                                 ]}
                               >
-                                <Text style={S.secondaryButtonText}>
-                                  {tr("Avbryt", "Cancel")}
-                                </Text>
+                                <View style={S.menuRowIcon}>
+                                  <Ionicons
+                                    name="pencil-outline"
+                                    size={20}
+                                    color={C.green}
+                                  />
+                                </View>
+                                <View style={S.flex}>
+                                  <Text style={S.menuRowTitle}>
+                                    {tr("Endre navn", "Rename")}
+                                  </Text>
+                                  <Text numberOfLines={1} style={S.menuRowSub}>
+                                    {budgetItem.name}
+                                  </Text>
+                                </View>
+                                <Ionicons
+                                  name="chevron-forward"
+                                  size={18}
+                                  color={C.green}
+                                />
                               </Pressable>
-                            ) : null}
-                            <Pressable
-                              onPress={createNewHousehold}
-                              disabled={householdBusy || switchingWorkspace}
-                              accessibilityRole="button"
-                              style={({ pressed }) => [
-                                S.primary,
-                                { flex: 1, marginTop: 4 },
-                                pressed && S.pressedSoft,
-                              ]}
-                            >
-                              <Text style={S.primaryText}>
-                                {householdBusy
-                                  ? tr("Oppretter …", "Creating …")
-                                  : tr("Opprett budsjett", "Create budget")}
-                              </Text>
-                            </Pressable>
-                          </View>
-                        </View>
-                      ) : (
-                        <Pressable
-                          onPress={() => {
-                            setHouseholdError("");
-                            setShowCreateBudgetForm(true);
-                          }}
-                          disabled={householdBusy || switchingWorkspace}
-                          accessibilityRole="button"
-                          style={({ pressed }) => [
-                            S.joinGroupCompactButton,
-                            pressed && S.pressedSubtle,
-                          ]}
-                        >
-                          <Ionicons
-                            name="add-circle-outline"
-                            size={17}
-                            color={C.green}
-                          />
-                          <Text style={S.reviewedButtonText}>
-                            {tr("Opprett nytt budsjett", "Create new budget")}
-                          </Text>
-                          <Ionicons
-                            name="chevron-forward"
-                            size={16}
-                            color={C.green}
-                          />
-                        </Pressable>
-                      )}
 
-                      <Pressable
-                        onPress={openJoinPrompt}
-                        disabled={householdBusy || switchingWorkspace}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [
-                          S.joinGroupCompactButton,
-                          pressed && S.pressedSubtle,
-                        ]}
-                      >
-                        <Ionicons
-                          name="keypad-outline"
-                          size={17}
-                          color={C.green}
-                        />
-                        <Text style={S.reviewedButtonText}>
-                          {tr(
-                            "Bli med med invitasjonskode",
-                            "Join with invite code",
-                          )}
-                        </Text>
-                        <Ionicons
-                          name="chevron-forward"
-                          size={16}
-                          color={C.green}
-                        />
-                      </Pressable>
-                      {syncMessage ? (
-                        <Text style={[S.inlineNoticeText, { marginTop: 8 }]}>
-                          {syncMessage}
-                        </Text>
-                      ) : null}
-                      {householdError ? (
-                        <Text style={[S.inlineErrorText, { marginTop: 10 }]}>
-                          {householdError}
-                        </Text>
-                      ) : null}
-                    </>
-                  )}
-                </View>
-              </>
+                              <View
+                                style={[
+                                  S.budgetDetailRow,
+                                  S.budgetDetailRowDivider,
+                                ]}
+                              >
+                                <View style={S.menuRowIcon}>
+                                  <Ionicons
+                                    name={
+                                      isBusiness
+                                        ? "briefcase-outline"
+                                        : "layers-outline"
+                                    }
+                                    size={20}
+                                    color={C.green}
+                                  />
+                                </View>
+                                <View style={S.flex}>
+                                  <Text style={S.menuRowTitle}>
+                                    {tr("Budsjettype", "Budget type")}
+                                  </Text>
+                                </View>
+                                <View style={S.budgetTypeSwitch}>
+                                  {(
+                                    [
+                                      {
+                                        type: "personal" as const,
+                                        label: tr("Privat", "Personal"),
+                                      },
+                                      {
+                                        type: "business" as const,
+                                        label: tr("Bedrift", "Business"),
+                                      },
+                                    ] as const
+                                  ).map((opt) => {
+                                    const active = budgetType === opt.type;
+                                    return (
+                                      <Pressable
+                                        key={opt.type}
+                                        onPress={() => {
+                                          if (!active) {
+                                            void handleChangeBudgetType(
+                                              budgetItem.id,
+                                              opt.type,
+                                            );
+                                          }
+                                        }}
+                                        disabled={householdBusy}
+                                        accessibilityRole="button"
+                                        accessibilityState={{
+                                          selected: active,
+                                        }}
+                                        style={({ pressed }) => [
+                                          S.budgetTypeOption,
+                                          active && S.budgetTypeOptionOn,
+                                          pressed && S.pressedSubtle,
+                                        ]}
+                                      >
+                                        <Text
+                                          style={[
+                                            S.budgetTypeOptionText,
+                                            active && S.budgetTypeOptionTextOn,
+                                          ]}
+                                        >
+                                          {opt.label}
+                                        </Text>
+                                      </Pressable>
+                                    );
+                                  })}
+                                </View>
+                              </View>
+                            </View>
+                          </>
+                        ) : null}
+
+                        {budgetItem.isCloud && budgetItem.role === "owner" ? (
+                          <Pressable
+                            onPress={() =>
+                              confirmDeleteGroup(budgetItem.id, budgetItem.name)
+                            }
+                            disabled={householdBusy}
+                            accessibilityRole="button"
+                            style={({ pressed }) => [
+                              S.menuRow,
+                              { marginTop: 4 },
+                              pressed && S.pressedSubtle,
+                            ]}
+                          >
+                            <View style={S.budgetDangerIcon}>
+                              <Ionicons
+                                name="trash-outline"
+                                size={20}
+                                color={C.red}
+                              />
+                            </View>
+                            <View style={S.flex}>
+                              <Text style={S.budgetDangerTitle}>
+                                {tr("Slett budsjett", "Delete budget")}
+                              </Text>
+                              <Text style={S.menuRowSub}>
+                                {tr(
+                                  "Fjerner budsjettet og alle skydata permanent",
+                                  "Permanently removes this budget and its cloud data",
+                                )}
+                              </Text>
+                            </View>
+                          </Pressable>
+                        ) : null}
+
+                        {budgetItem.isCloud && budgetItem.role === "member" ? (
+                          <Pressable
+                            onPress={() =>
+                              confirmLeaveFamily(budgetItem.id, budgetItem.name)
+                            }
+                            disabled={householdBusy}
+                            accessibilityRole="button"
+                            style={({ pressed }) => [
+                              S.menuRow,
+                              { marginTop: 4 },
+                              pressed && S.pressedSubtle,
+                            ]}
+                          >
+                            <View style={S.budgetDangerIcon}>
+                              <Ionicons
+                                name="exit-outline"
+                                size={20}
+                                color={C.red}
+                              />
+                            </View>
+                            <View style={S.flex}>
+                              <Text style={S.budgetDangerTitle}>
+                                {tr("Forlat budsjett", "Leave budget")}
+                              </Text>
+                              <Text style={S.menuRowSub}>
+                                {tr(
+                                  "Du mister tilgangen til dette delte budsjettet",
+                                  "You will lose access to this shared budget",
+                                )}
+                              </Text>
+                            </View>
+                          </Pressable>
+                        ) : null}
+
+                        {syncMessage ? (
+                          <Text style={[S.inlineNoticeText, { marginTop: 4 }]}>
+                            {syncMessage}
+                          </Text>
+                        ) : null}
+                        {householdError ? (
+                          <Text style={[S.inlineErrorText, { marginTop: 6 }]}>
+                            {householdError}
+                          </Text>
+                        ) : null}
+                      </View>
+                    );
+                  })()
+                )}
+              </View>
             ) : null}
 
             {section === "privacy" ? (
