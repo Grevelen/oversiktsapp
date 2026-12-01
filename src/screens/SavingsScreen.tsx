@@ -7,10 +7,17 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import type { Goal, Person, PersonFilter, SortMode } from "../domain/types";
+import type {
+  Goal,
+  ItemGroup,
+  Person,
+  PersonFilter,
+  SortMode,
+} from "../domain/types";
 import { calculateGoalMetrics } from "../domain/budgetEngine";
 import { fmtPct, groupDigits, kr, num } from "../domain/formatters";
 import { GOAL_CATEGORIES, goalIcon } from "../domain/catalogs";
+import { buildDisplayEntries, moveOrderKey } from "../domain/groupingEngine";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
   formatFilteredShareHint,
@@ -29,6 +36,12 @@ import {
   Summary,
   Trash,
 } from "../components/Common";
+import { GroupLinkModal } from "../components/GroupLinkModal";
+import {
+  LinkedGroupCard,
+  ReorderItemWrapper,
+  type OrganizationProps,
+} from "../components/LinkedGroupCard";
 
 const QUICK_DEPOSIT_PRESETS = [500, 1000, 2500, 5000];
 
@@ -38,6 +51,7 @@ export function SavingsScreen({
   onResetPersonFilter,
   goals,
   people,
+  organization,
   add,
   del,
   edit,
@@ -48,19 +62,33 @@ export function SavingsScreen({
   onResetPersonFilter: () => void;
   goals: Goal[];
   people: Person[];
+  organization: OrganizationProps;
   add: () => void;
   del: (id: string, title: string) => void;
   edit: (id: string) => void;
   update: (id: string, amount: number) => void;
 }) {
   const { tr, trCat, trGoalCat, locale } = useI18n();
-  const [sort, setSort] = useState<SortMode>("cost-desc");
+  const [reordering, setReordering] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<ItemGroup | null>(null);
+
+  const sort: SortMode = organization.sortPreferences?.goal ?? "cost-desc";
 
   useEffect(() => {
     if (people.length === 0 && sort === "person-asc") {
-      setSort("cost-desc");
+      organization.onChangeSort("goal", "cost-desc");
     }
   }, [people.length, sort]);
+
+  useEffect(() => {
+    if (sort !== "custom" && reordering) {
+      setReordering(false);
+    }
+  }, [sort, reordering]);
 
   const validPersonIds = useMemo(
     () => new Set(people.map((p) => p.id)),
@@ -81,6 +109,77 @@ export function SavingsScreen({
         .filter((x) => x.share > 0),
     [goals, personFilter, validPersonIds],
   );
+
+  const mult = annual ? 12 : 1;
+
+  const displayEntries = useMemo(
+    () =>
+      buildDisplayEntries({
+        items: filteredGoals,
+        groups: organization.itemGroups,
+        scope: "goal",
+        sort,
+        customOrder: organization.customSortOrders?.goal,
+        getId: (x) => x.goal.id,
+        getValue: (x) => x.goal.monthly * (x.share / 100),
+        getCategory: (x) => trGoalCat(x.goal.category),
+        getPerson: (x) => getPersonSortKey(x.goal.splits, people),
+        locale,
+      }),
+    [
+      filteredGoals,
+      organization.itemGroups,
+      organization.customSortOrders?.goal,
+      sort,
+      people,
+      locale,
+      trGoalCat,
+    ],
+  );
+
+  const entryKeys = useMemo(
+    () => displayEntries.map((e) => e.key),
+    [displayEntries],
+  );
+
+  const groupNameByItemId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const g of organization.itemGroups || []) {
+      if (g.scope !== "goal") continue;
+      for (const id of g.itemIds) map.set(id, g.name);
+    }
+    return map;
+  }, [organization.itemGroups]);
+
+  const linkCandidates = useMemo(
+    () =>
+      filteredGoals.map(({ goal: g, share }) => ({
+        id: g.id,
+        title: trCat(g.name),
+        subtitle: trGoalCat(g.category),
+        amount: g.monthly * (share / 100) * mult,
+        existingGroupName: groupNameByItemId.get(g.id),
+      })),
+    [filteredGoals, mult, trCat, trGoalCat, groupNameByItemId],
+  );
+
+  const handleSortChange = (nextMode: SortMode) => {
+    organization.onChangeSort(
+      "goal",
+      nextMode,
+      nextMode === "custom" ? entryKeys : undefined,
+    );
+    if (nextMode === "custom") {
+      setReordering(true);
+    } else {
+      setReordering(false);
+    }
+  };
+
+  const handleMoveEntry = (key: string, direction: "up" | "down") => {
+    const nextOrder = moveOrderKey(entryKeys, key, direction);
+    organization.onUpdateCustomOrder("goal", nextOrder);
+  };
 
   const groups = [...GOAL_CATEGORIES].sort((a, b) =>
     sort === "category-desc"
@@ -109,7 +208,12 @@ export function SavingsScreen({
             b.goal.saved - a.goal.saved;
     });
 
-  const groupByCategory = sort === "category-asc" || sort === "category-desc";
+  const hasGoalGroups = useMemo(
+    () => displayEntries.some((e) => e.kind === "group"),
+    [displayEntries],
+  );
+  const groupByCategory =
+    !hasGoalGroups && (sort === "category-asc" || sort === "category-desc");
 
   const monthlyTotal = filteredGoals.reduce(
     (a, b) => a + b.goal.monthly * (b.share / 100),
@@ -157,9 +261,15 @@ export function SavingsScreen({
       {filteredGoals.length > 1 ? (
         <SortControl
           value={sort}
-          setValue={setSort}
+          setValue={handleSortChange}
           showPersonSort={people.length > 0}
           kind="amount"
+          onLinkItems={() => {
+            setEditingGroup(null);
+            setLinkModalOpen(true);
+          }}
+          reordering={reordering}
+          onToggleReorder={() => setReordering((v) => !v)}
         />
       ) : null}
 
@@ -214,8 +324,73 @@ export function SavingsScreen({
           );
         })
       ) : (
-        sortGoalList(filteredGoals).map(renderGoalCard)
+        displayEntries.map((entry, idx) => {
+          const canMoveUp = idx > 0;
+          const canMoveDown = idx < displayEntries.length - 1;
+
+          if (entry.kind === "group") {
+            const expanded = Boolean(expandedGroups[entry.group.id]);
+            return (
+              <LinkedGroupCard
+                key={entry.group.id}
+                name={entry.group.name}
+                memberNames={entry.items.map((m) => trCat(m.goal.name))}
+                totalAmount={entry.sortValue * mult}
+                period={annual ? tr("år", "yr") : tr("mnd", "mo")}
+                expanded={expanded}
+                onToggleExpand={() =>
+                  setExpandedGroups((prev) => ({
+                    ...prev,
+                    [entry.group.id]: !prev[entry.group.id],
+                  }))
+                }
+                onEditGroup={() => {
+                  setEditingGroup(entry.group);
+                  setLinkModalOpen(true);
+                }}
+                onDissolveGroup={() =>
+                  organization.onDissolveGroup(entry.group.id)
+                }
+                reordering={reordering}
+                canMoveUp={canMoveUp}
+                canMoveDown={canMoveDown}
+                onMoveUp={() => handleMoveEntry(entry.key, "up")}
+                onMoveDown={() => handleMoveEntry(entry.key, "down")}
+              >
+                {entry.items.map(renderGoalCard)}
+              </LinkedGroupCard>
+            );
+          }
+
+          return (
+            <ReorderItemWrapper
+              key={entry.key}
+              reordering={reordering}
+              canMoveUp={canMoveUp}
+              canMoveDown={canMoveDown}
+              onMoveUp={() => handleMoveEntry(entry.key, "up")}
+              onMoveDown={() => handleMoveEntry(entry.key, "down")}
+            >
+              {renderGoalCard(entry.item)}
+            </ReorderItemWrapper>
+          );
+        })
       )}
+
+      <GroupLinkModal
+        visible={linkModalOpen}
+        close={() => {
+          setLinkModalOpen(false);
+          setEditingGroup(null);
+        }}
+        editingGroup={editingGroup}
+        candidates={linkCandidates}
+        annual={annual}
+        onSave={(draft) =>
+          organization.onSaveGroup({ ...draft, scope: "goal" })
+        }
+        onDissolve={organization.onDissolveGroup}
+      />
     </>
   );
 }

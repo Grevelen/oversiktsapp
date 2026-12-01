@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type {
+  ItemGroup,
   Person,
   PersonFilter,
   SortMode,
@@ -16,6 +17,7 @@ import type {
 } from "../domain/types";
 import { countText, fmtPct, kr, periodLabel } from "../domain/formatters";
 import { subIcon } from "../domain/catalogs";
+import { buildDisplayEntries, moveOrderKey } from "../domain/groupingEngine";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
   formatFilteredShareHint,
@@ -34,6 +36,12 @@ import {
   Summary,
 } from "../components/Common";
 import { GestureBudgetLine } from "../components/GestureBudgetLine";
+import { GroupLinkModal } from "../components/GroupLinkModal";
+import {
+  LinkedGroupCard,
+  ReorderItemWrapper,
+  type OrganizationProps,
+} from "../components/LinkedGroupCard";
 
 export function SubscriptionsScreen({
   annual,
@@ -41,6 +49,7 @@ export function SubscriptionsScreen({
   onResetPersonFilter,
   items,
   people,
+  organization,
   add,
   del,
   edit,
@@ -50,13 +59,22 @@ export function SubscriptionsScreen({
   onResetPersonFilter: () => void;
   items: Subscription[];
   people: Person[];
+  organization: OrganizationProps;
   add: () => void;
   del: (id: string, title: string) => void;
   edit: (id: string) => void;
 }) {
   const { tr, trCat, locale } = useI18n();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [sort, setSort] = useState<SortMode>("cost-desc");
+  const [reordering, setReordering] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<ItemGroup | null>(null);
+
+  const sort: SortMode =
+    organization.sortPreferences?.subscription ?? "cost-desc";
 
   const selected = useMemo(
     () => (selectedId ? items.find((x) => x.id === selectedId) || null : null),
@@ -69,9 +87,15 @@ export function SubscriptionsScreen({
 
   useEffect(() => {
     if (people.length === 0 && sort === "person-asc") {
-      setSort("cost-desc");
+      organization.onChangeSort("subscription", "cost-desc");
     }
   }, [people.length, sort]);
+
+  useEffect(() => {
+    if (sort !== "custom" && reordering) {
+      setReordering(false);
+    }
+  }, [sort, reordering]);
 
   const validPersonIds = useMemo(
     () => new Set(people.map((p) => p.id)),
@@ -92,6 +116,109 @@ export function SubscriptionsScreen({
         .filter((x) => x.share > 0),
     [items, personFilter, validPersonIds],
   );
+
+  const mult = annual ? 12 : 1;
+
+  const displayEntries = useMemo(
+    () =>
+      buildDisplayEntries({
+        items: filteredItems,
+        groups: organization.itemGroups,
+        scope: "subscription",
+        sort,
+        customOrder: organization.customSortOrders?.subscription,
+        getId: (x) => x.item.id,
+        getValue: (x) => x.item.monthly * (x.share / 100),
+        getCategory: (x) => trCat(x.item.category),
+        getPerson: (x) => getPersonSortKey(x.item.splits, people),
+        locale,
+      }),
+    [
+      filteredItems,
+      organization.itemGroups,
+      organization.customSortOrders?.subscription,
+      sort,
+      people,
+      locale,
+      trCat,
+    ],
+  );
+
+  const entryKeys = useMemo(
+    () => displayEntries.map((e) => e.key),
+    [displayEntries],
+  );
+
+  const groupNameByItemId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const g of organization.itemGroups || []) {
+      if (g.scope !== "subscription") continue;
+      for (const id of g.itemIds) map.set(id, g.name);
+    }
+    return map;
+  }, [organization.itemGroups]);
+
+  const linkCandidates = useMemo(
+    () =>
+      filteredItems.map(({ item: x, share }) => ({
+        id: x.id,
+        title: trCat(x.name),
+        subtitle: trCat(x.category),
+        amount: x.monthly * (share / 100) * mult,
+        existingGroupName: groupNameByItemId.get(x.id),
+      })),
+    [filteredItems, mult, trCat, groupNameByItemId],
+  );
+
+  const handleSortChange = (nextMode: SortMode) => {
+    organization.onChangeSort(
+      "subscription",
+      nextMode,
+      nextMode === "custom" ? entryKeys : undefined,
+    );
+    if (nextMode === "custom") {
+      setReordering(true);
+    } else {
+      setReordering(false);
+    }
+  };
+
+  const handleMoveEntry = (key: string, direction: "up" | "down") => {
+    const nextOrder = moveOrderKey(entryKeys, key, direction);
+    organization.onUpdateCustomOrder("subscription", nextOrder);
+  };
+
+  const renderSubscriptionLine = (x: Subscription, share: number) => {
+    const peopleTag =
+      formatSplitsSummary(x.splits, people) ||
+      (people.length > 0 && isSharedItem(x.splits, validPersonIds)
+        ? tr("Felles", "Shared")
+        : "");
+    const shareHint = formatFilteredShareHint(
+      share,
+      kr(Math.round(x.monthly * mult)),
+    );
+    const sub = [
+      trCat(x.category),
+      shareHint || peopleTag || null,
+      x.note || null,
+    ]
+      .filter(Boolean)
+      .join(" • ");
+    return (
+      <GestureBudgetLine
+        key={x.id}
+        icon={subIcon(x.name, x.category)}
+        name={trCat(x.name)}
+        sub={sub}
+        value={x.monthly * (share / 100) * mult}
+        period={annual ? tr("år", "yr") : tr("mnd", "mo")}
+        onPress={() => setSelectedId(x.id)}
+        onEdit={() => edit(x.id)}
+        onDelete={() => del(x.id, trCat(x.name))}
+      />
+    );
+  };
 
   const monthlyTotal = filteredItems.reduce(
     (a, b) => a + b.item.monthly * (b.share / 100),
@@ -121,8 +248,14 @@ export function SubscriptionsScreen({
       {filteredItems.length > 1 ? (
         <SortControl
           value={sort}
-          setValue={setSort}
+          setValue={handleSortChange}
           showPersonSort={people.length > 0}
+          onLinkItems={() => {
+            setEditingGroup(null);
+            setLinkModalOpen(true);
+          }}
+          reordering={reordering}
+          onToggleReorder={() => setReordering((v) => !v)}
         />
       ) : null}
 
@@ -164,60 +297,75 @@ export function SubscriptionsScreen({
           onAction={items.length === 0 ? add : onResetPersonFilter}
         />
       ) : (
-        [...filteredItems]
-          .sort((a, b) =>
-            sort === "person-asc"
-              ? getPersonSortKey(a.item.splits, people).localeCompare(
-                  getPersonSortKey(b.item.splits, people),
-                  locale === "en" ? "en" : "nb",
-                ) || b.item.monthly - a.item.monthly
-              : sort === "category-asc"
-                ? trCat(a.item.category).localeCompare(
-                    trCat(b.item.category),
-                    locale === "en" ? "en" : "nb",
-                  )
-                : sort === "category-desc"
-                  ? trCat(b.item.category).localeCompare(
-                      trCat(a.item.category),
-                      locale === "en" ? "en" : "nb",
-                    )
-                  : sort === "cost-asc"
-                    ? a.item.monthly * a.share - b.item.monthly * b.share
-                    : b.item.monthly * b.share - a.item.monthly * a.share,
-          )
-          .map(({ item: x, share }) => {
-            const peopleTag =
-              formatSplitsSummary(x.splits, people) ||
-              (people.length > 0 && isSharedItem(x.splits, validPersonIds)
-                ? tr("Felles", "Shared")
-                : "");
-            const mult = annual ? 12 : 1;
-            const shareHint = formatFilteredShareHint(
-              share,
-              kr(Math.round(x.monthly * mult)),
-            );
-            const sub = [
-              trCat(x.category),
-              shareHint || peopleTag || null,
-              x.note || null,
-            ]
-              .filter(Boolean)
-              .join(" • ");
+        displayEntries.map((entry, idx) => {
+          const canMoveUp = idx > 0;
+          const canMoveDown = idx < displayEntries.length - 1;
+
+          if (entry.kind === "group") {
+            const expanded = Boolean(expandedGroups[entry.group.id]);
             return (
-              <GestureBudgetLine
-                key={x.id}
-                icon={subIcon(x.name, x.category)}
-                name={trCat(x.name)}
-                sub={sub}
-                value={x.monthly * (share / 100) * mult}
+              <LinkedGroupCard
+                key={entry.group.id}
+                name={entry.group.name}
+                memberNames={entry.items.map((m) => trCat(m.item.name))}
+                totalAmount={entry.sortValue * mult}
                 period={annual ? tr("år", "yr") : tr("mnd", "mo")}
-                onPress={() => setSelectedId(x.id)}
-                onEdit={() => edit(x.id)}
-                onDelete={() => del(x.id, trCat(x.name))}
-              />
+                expanded={expanded}
+                onToggleExpand={() =>
+                  setExpandedGroups((prev) => ({
+                    ...prev,
+                    [entry.group.id]: !prev[entry.group.id],
+                  }))
+                }
+                onEditGroup={() => {
+                  setEditingGroup(entry.group);
+                  setLinkModalOpen(true);
+                }}
+                onDissolveGroup={() =>
+                  organization.onDissolveGroup(entry.group.id)
+                }
+                reordering={reordering}
+                canMoveUp={canMoveUp}
+                canMoveDown={canMoveDown}
+                onMoveUp={() => handleMoveEntry(entry.key, "up")}
+                onMoveDown={() => handleMoveEntry(entry.key, "down")}
+              >
+                {entry.items.map(({ item: x, share }) =>
+                  renderSubscriptionLine(x, share),
+                )}
+              </LinkedGroupCard>
             );
-          })
+          }
+
+          return (
+            <ReorderItemWrapper
+              key={entry.key}
+              reordering={reordering}
+              canMoveUp={canMoveUp}
+              canMoveDown={canMoveDown}
+              onMoveUp={() => handleMoveEntry(entry.key, "up")}
+              onMoveDown={() => handleMoveEntry(entry.key, "down")}
+            >
+              {renderSubscriptionLine(entry.item.item, entry.item.share)}
+            </ReorderItemWrapper>
+          );
+        })
       )}
+
+      <GroupLinkModal
+        visible={linkModalOpen}
+        close={() => {
+          setLinkModalOpen(false);
+          setEditingGroup(null);
+        }}
+        editingGroup={editingGroup}
+        candidates={linkCandidates}
+        annual={annual}
+        onSave={(draft) =>
+          organization.onSaveGroup({ ...draft, scope: "subscription" })
+        }
+        onDissolve={organization.onDissolveGroup}
+      />
 
       <Modal
         visible={selected !== null}

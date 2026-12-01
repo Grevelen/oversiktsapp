@@ -20,6 +20,12 @@ import {
   EMPTY_CUSTOM_CATEGORIES,
   normalizeCustomCategories,
 } from "./categoryMatcher";
+import {
+  getValidIdsByScope,
+  normalizeCustomSortOrders,
+  normalizeItemGroups,
+  normalizeSortPreferences,
+} from "./groupingEngine";
 
 export const DATA_VERSION = 8;
 export const STORAGE_KEY = "@oversiktsapp/v061";
@@ -200,6 +206,35 @@ export function migrateAppData(input: unknown): AppData {
 
   const locale: AppLocale = old.locale === "en" ? "en" : "nb";
 
+  const validIdsByScope = getValidIdsByScope({
+    incomes,
+    expenses,
+    insurance,
+    subscriptions,
+    goals,
+  });
+  const itemGroups = normalizeItemGroups(old.itemGroups, validIdsByScope);
+  const validGroupIdsByScope = new Map<string, Set<string>>();
+  for (const g of itemGroups) {
+    if (!validGroupIdsByScope.has(g.scope)) {
+      validGroupIdsByScope.set(g.scope, new Set());
+    }
+    validGroupIdsByScope.get(g.scope)!.add(g.id);
+  }
+  const rawOrders = normalizeCustomSortOrders(old.customSortOrders);
+  const customSortOrders: typeof rawOrders = {};
+  for (const [scope, list] of Object.entries(rawOrders)) {
+    const validItems = validIdsByScope[scope as keyof typeof validIdsByScope];
+    const validGroups = validGroupIdsByScope.get(scope);
+    const filtered = (list || []).filter(
+      (key) => validItems?.has(key) || validGroups?.has(key),
+    );
+    if (filtered.length > 0) {
+      customSortOrders[scope as keyof typeof rawOrders] = filtered;
+    }
+  }
+  const sortPreferences = normalizeSortPreferences(old.sortPreferences);
+
   return {
     dataVersion: DATA_VERSION,
     currency,
@@ -211,6 +246,9 @@ export function migrateAppData(input: unknown): AppData {
     subscriptions,
     goals,
     customCategories: normalizeCustomCategories(old.customCategories),
+    itemGroups,
+    customSortOrders,
+    sortPreferences,
     dismissedInsights,
     skippedSetup,
     onboardingComplete:

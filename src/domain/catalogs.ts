@@ -52,6 +52,7 @@ export const SORT_OPTIONS: { value: SortMode; label: string }[] = [
   { value: "category-asc", label: "Kategori: A–Å" },
   { value: "category-desc", label: "Kategori: Å–A" },
   { value: "person-asc", label: "Person: A–Å" },
+  { value: "custom", label: "Egen rekkefølge" },
 ];
 
 export const INCOME_TYPES: [string, string[]][] = [

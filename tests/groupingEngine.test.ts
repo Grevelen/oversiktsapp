@@ -1,0 +1,167 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildDisplayEntries,
+  createOrUpdateItemGroup,
+  dissolveItemGroup,
+  moveOrderKey,
+  pruneItemGroupsAndOrders,
+  removeItemFromGroup,
+  suggestGroupName,
+} from "../src/domain/groupingEngine";
+import { migrateAppData } from "../src/domain/migrations";
+import type { AppData, ItemGroup } from "../src/domain/types";
+
+type SimpleItem = {
+  id: string;
+  name: string;
+  cost: number;
+  person: string;
+};
+
+describe("groupingEngine", () => {
+  const sampleItems: SimpleItem[] = [
+    { id: "i-1", name: "Bilforsikring", cost: 1346, person: "Felles" },
+    { id: "i-2", name: "Husforsikring Storgata 12", cost: 912, person: "Felles" },
+    { id: "i-3", name: "Innboforsikring Storgata 12", cost: 210, person: "Felles" },
+    { id: "i-4", name: "Reiseforsikring", cost: 180, person: "Felles" },
+  ];
+
+  it("groups linked items with combined total and sorts groups alongside single items", () => {
+    const groups = createOrUpdateItemGroup([], {
+      scope: "insurance",
+      name: "Bolig Storgata 12",
+      itemIds: ["i-2", "i-3"],
+    });
+    assert.equal(groups.length, 1);
+
+    const entries = buildDisplayEntries({
+      items: sampleItems,
+      groups,
+      scope: "insurance",
+      sort: "cost-desc",
+      getId: (x) => x.id,
+      getValue: (x) => x.cost,
+      getCategory: (x) => x.name,
+      getPerson: (x) => x.person,
+      locale: "nb",
+    });
+
+    assert.equal(entries.length, 3);
+    assert.equal(entries[0].kind, "single");
+    assert.equal(entries[0].key, "i-1");
+    assert.equal(entries[1].kind, "group");
+    if (entries[1].kind === "group") {
+      assert.equal(entries[1].group.name, "Bolig Storgata 12");
+      assert.equal(entries[1].items.length, 2);
+      assert.equal(entries[1].sortValue, 1122);
+    }
+    assert.equal(entries[2].kind, "single");
+    assert.equal(entries[2].key, "i-4");
+  });
+
+  it("respects custom sort order for both groups and single items and supports moving up/down", () => {
+    const groups: ItemGroup[] = [
+      { id: "grp-1", scope: "insurance", name: "Bolig Storgata 12", itemIds: ["i-2", "i-3"] },
+    ];
+
+    const initialOrder = ["i-4", "grp-1", "i-1"];
+    const movedUp = moveOrderKey(initialOrder, "grp-1", "up");
+    assert.deepEqual(movedUp, ["grp-1", "i-4", "i-1"]);
+
+    const entries = buildDisplayEntries({
+      items: sampleItems,
+      groups,
+      scope: "insurance",
+      sort: "custom",
+      customOrder: movedUp,
+      getId: (x) => x.id,
+      getValue: (x) => x.cost,
+      getCategory: (x) => x.name,
+      getPerson: (x) => x.person,
+      locale: "nb",
+    });
+
+    assert.deepEqual(
+      entries.map((e) => e.key),
+      ["grp-1", "i-4", "i-1"],
+    );
+  });
+
+  it("reassigning an item to a new group removes it from the old group and dissolves groups below 2 items", () => {
+    let groups = createOrUpdateItemGroup([], {
+      scope: "insurance",
+      name: "Gruppe A",
+      itemIds: ["i-2", "i-3"],
+    });
+    assert.equal(groups.length, 1);
+
+    groups = createOrUpdateItemGroup(groups, {
+      scope: "insurance",
+      name: "Gruppe B",
+      itemIds: ["i-3", "i-4"],
+    });
+
+    // Gruppe A had only 1 item left so it dissolved cleanly
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].name, "Gruppe B");
+    assert.deepEqual(groups[0].itemIds, ["i-3", "i-4"]);
+  });
+
+  it("dissolves groups cleanly and removes single items from groups", () => {
+    const groups: ItemGroup[] = [
+      { id: "grp-1", scope: "insurance", name: "Pakke", itemIds: ["i-1", "i-2", "i-3"] },
+    ];
+
+    const afterRemoveOne = removeItemFromGroup(groups, "grp-1", "i-1");
+    assert.equal(afterRemoveOne.length, 1);
+    assert.deepEqual(afterRemoveOne[0].itemIds, ["i-2", "i-3"]);
+
+    const afterRemoveSecond = removeItemFromGroup(afterRemoveOne, "grp-1", "i-2");
+    assert.equal(afterRemoveSecond.length, 0);
+
+    const afterDissolve = dissolveItemGroup(groups, "grp-1");
+    assert.equal(afterDissolve.length, 0);
+  });
+
+  it("prunes deleted item IDs from itemGroups and customSortOrders and survives migrateAppData", () => {
+    const data: AppData = migrateAppData({
+      insurance: [
+        { id: "i-1", type: "Bil", provider: "KLP", monthly: 1000, coverage: "", renewal: "" },
+        { id: "i-2", type: "Hus", provider: "If", monthly: 900, coverage: "", renewal: "" },
+        { id: "i-3", type: "Innbo", provider: "If", monthly: 200, coverage: "", renewal: "" },
+      ],
+      itemGroups: [
+        { id: "grp-1", scope: "insurance", name: "Hus + Innbo", itemIds: ["i-2", "i-3"] },
+        { id: "grp-dead", scope: "insurance", name: "Ugyldig", itemIds: ["i-1", "missing-id"] },
+      ],
+      customSortOrders: {
+        insurance: ["grp-1", "i-1", "grp-dead", "missing-id"],
+      },
+      sortPreferences: {
+        insurance: "custom",
+      },
+    });
+
+    assert.equal(data.itemGroups?.length, 1);
+    assert.equal(data.itemGroups?.[0].id, "grp-1");
+    assert.deepEqual(data.customSortOrders?.insurance, ["grp-1", "i-1"]);
+    assert.equal(data.sortPreferences?.insurance, "custom");
+
+    // Deleting i-2 should dissolve grp-1 and remove it from customSortOrders
+    const afterDelete = pruneItemGroupsAndOrders({
+      ...data,
+      insurance: data.insurance.filter((x) => x.id !== "i-2"),
+    });
+    assert.equal(afterDelete.itemGroups?.length, 0);
+    assert.deepEqual(afterDelete.customSortOrders?.insurance, ["i-1"]);
+  });
+
+  it("suggests a smart shared name from common tokens", () => {
+    assert.equal(
+      suggestGroupName(["Husforsikring Storgata 12", "Innboforsikring Storgata 12"]),
+      "Storgata 12",
+    );
+    assert.equal(suggestGroupName(["Bilforsikring", "Reiseforsikring"]), "");
+  });
+});

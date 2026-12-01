@@ -24,14 +24,21 @@ import type {
   FormKind,
   Goal,
   Insurance,
+  ItemGroupScope,
   Person,
   PersonFilter,
   PersonSplit,
+  SortMode,
   Subscription,
   Tab,
 } from "../src/domain/types";
 import { workspaceKey } from "../src/domain/migrations";
 import { calculateBudget } from "../src/domain/budgetEngine";
+import {
+  createOrUpdateItemGroup,
+  dissolveItemGroup,
+  pruneItemGroupsAndOrders,
+} from "../src/domain/groupingEngine";
 import { getVisibleInsights } from "../src/domain/insightsEngine";
 import {
   addPersonWithAutoSelf,
@@ -535,6 +542,131 @@ export default function App() {
     });
   };
 
+  const handleSaveItemGroup = (draft: {
+    id?: string;
+    scope: ItemGroupScope;
+    name: string;
+    itemIds: string[];
+  }) => {
+    setData((prev) => {
+      snapshot(
+        draft.id
+          ? tr(`Oppdaterte «${draft.name}»`, `Updated “${draft.name}”`)
+          : tr(`Knyttet sammen «${draft.name}»`, `Linked “${draft.name}”`),
+        prev,
+      );
+      const nextGroups = createOrUpdateItemGroup(prev.itemGroups, draft);
+      const created = nextGroups.find(
+        (g) =>
+          g.scope === draft.scope &&
+          (draft.id ? g.id === draft.id : g.name === draft.name.trim()),
+      );
+      const existingOrder = prev.customSortOrders?.[draft.scope];
+      let nextOrders = prev.customSortOrders;
+      if (existingOrder?.length && created) {
+        const memberSet = new Set(created.itemIds);
+        const updatedOrder: string[] = [];
+        let inserted = false;
+        for (const key of existingOrder) {
+          if (key === created.id || memberSet.has(key)) {
+            if (!inserted) {
+              updatedOrder.push(created.id);
+              inserted = true;
+            }
+          } else {
+            updatedOrder.push(key);
+          }
+        }
+        if (!inserted) updatedOrder.push(created.id);
+        nextOrders = { ...prev.customSortOrders, [draft.scope]: updatedOrder };
+      }
+      return pruneItemGroupsAndOrders({
+        ...prev,
+        itemGroups: nextGroups,
+        customSortOrders: nextOrders,
+      });
+    });
+  };
+
+  const handleDissolveItemGroup = (groupId: string) => {
+    setData((prev) => {
+      const target = (prev.itemGroups || []).find((g) => g.id === groupId);
+      if (!target) return prev;
+      snapshot(
+        tr(`Løste opp «${target.name}»`, `Ungrouped “${target.name}”`),
+        prev,
+      );
+      const nextGroups = dissolveItemGroup(prev.itemGroups, groupId);
+      const existingOrder = prev.customSortOrders?.[target.scope];
+      let nextOrders = prev.customSortOrders;
+      if (existingOrder?.length) {
+        const expandedOrder: string[] = [];
+        for (const key of existingOrder) {
+          if (key === groupId) {
+            expandedOrder.push(...target.itemIds);
+          } else {
+            expandedOrder.push(key);
+          }
+        }
+        nextOrders = {
+          ...prev.customSortOrders,
+          [target.scope]: expandedOrder,
+        };
+      }
+      return pruneItemGroupsAndOrders({
+        ...prev,
+        itemGroups: nextGroups,
+        customSortOrders: nextOrders,
+      });
+    });
+  };
+
+  const handleChangeSortPreference = (
+    scope: ItemGroupScope,
+    mode: SortMode,
+    seedOrder?: string[],
+  ) => {
+    setData((prev) => {
+      const nextPrefs = { ...(prev.sortPreferences || {}), [scope]: mode };
+      const existingOrder = prev.customSortOrders?.[scope];
+      const shouldSeed =
+        mode === "custom" &&
+        seedOrder &&
+        seedOrder.length > 0 &&
+        (!existingOrder || existingOrder.length === 0);
+      return {
+        ...prev,
+        sortPreferences: nextPrefs,
+        customSortOrders: shouldSeed
+          ? { ...(prev.customSortOrders || {}), [scope]: seedOrder }
+          : prev.customSortOrders,
+      };
+    });
+  };
+
+  const handleUpdateCustomOrder = (
+    scope: ItemGroupScope,
+    nextOrder: string[],
+  ) => {
+    setData((prev) => ({
+      ...prev,
+      customSortOrders: {
+        ...(prev.customSortOrders || {}),
+        [scope]: nextOrder,
+      },
+    }));
+  };
+
+  const organizationProps = {
+    itemGroups: data.itemGroups,
+    customSortOrders: data.customSortOrders,
+    sortPreferences: data.sortPreferences,
+    onSaveGroup: handleSaveItemGroup,
+    onDissolveGroup: handleDissolveItemGroup,
+    onChangeSort: handleChangeSortPreference,
+    onUpdateCustomOrder: handleUpdateCustomOrder,
+  };
+
   const notifyIfHiddenByFilter = (splits: BudgetItem["splits"]) => {
     savedInFormRef.current = true;
     if (activePersonFilter === "all") return;
@@ -654,14 +786,18 @@ export default function App() {
                 ),
                 d,
               );
-              return kind === "insurance"
-                ? { ...d, insurance: d.insurance.filter((x) => x.id !== id) }
-                : kind === "subscription"
-                  ? {
-                      ...d,
-                      subscriptions: d.subscriptions.filter((x) => x.id !== id),
-                    }
-                  : { ...d, goals: d.goals.filter((x) => x.id !== id) };
+              return pruneItemGroupsAndOrders(
+                kind === "insurance"
+                  ? { ...d, insurance: d.insurance.filter((x) => x.id !== id) }
+                  : kind === "subscription"
+                    ? {
+                        ...d,
+                        subscriptions: d.subscriptions.filter(
+                          (x) => x.id !== id,
+                        ),
+                      }
+                    : { ...d, goals: d.goals.filter((x) => x.id !== id) },
+              );
             });
           },
         },
@@ -691,10 +827,10 @@ export default function App() {
               tr(`${displayTitle} ble slettet`, `${displayTitle} was deleted`),
               d,
             );
-            return {
+            return pruneItemGroupsAndOrders({
               ...d,
               incomes: d.incomes.filter((x) => x.id !== id),
-            };
+            });
           });
         },
       },
@@ -755,10 +891,10 @@ export default function App() {
               tr(`${displayTitle} ble slettet`, `${displayTitle} was deleted`),
               d,
             );
-            return {
+            return pruneItemGroupsAndOrders({
               ...d,
               expenses: d.expenses.filter((x) => x.id !== row.id),
-            };
+            });
           });
         },
       },
@@ -1263,6 +1399,7 @@ export default function App() {
                 onResetPersonFilter={() => setActivePersonFilter("all")}
                 data={data}
                 budget={budget}
+                organization={organizationProps}
                 openSectionRequest={budgetOpenRequest}
                 addIncome={() => openAdd("income")}
                 addExpense={() => openAdd("expense")}
@@ -1283,6 +1420,7 @@ export default function App() {
                 onResetPersonFilter={() => setActivePersonFilter("all")}
                 items={data.insurance}
                 people={data.people}
+                organization={organizationProps}
                 add={() => openAdd("insurance")}
                 del={(id, title) => remove("insurance", id, title)}
                 edit={(id) => openEdit("insurance", id)}
@@ -1295,6 +1433,7 @@ export default function App() {
                 onResetPersonFilter={() => setActivePersonFilter("all")}
                 goals={data.goals}
                 people={data.people}
+                organization={organizationProps}
                 add={() => openAdd("goal")}
                 del={(id, title) => remove("goal", id, title)}
                 edit={(id) => openEdit("goal", id)}
@@ -1330,6 +1469,7 @@ export default function App() {
                 onResetPersonFilter={() => setActivePersonFilter("all")}
                 items={data.subscriptions}
                 people={data.people}
+                organization={organizationProps}
                 add={() => openAdd("subscription")}
                 del={(id, title) => remove("subscription", id, title)}
                 edit={(id) => openEdit("subscription", id)}

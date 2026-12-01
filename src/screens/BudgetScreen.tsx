@@ -6,7 +6,10 @@ import type {
   BudgetRow,
   BudgetSummary,
   Icon,
+  ItemGroup,
+  ItemGroupScope,
   PersonFilter,
+  SortMode,
   Tab,
 } from "../domain/types";
 import { getIncomesForMonthFiltered } from "../domain/budgetEngine";
@@ -17,17 +20,25 @@ import {
   insIcon,
   subIcon,
 } from "../domain/catalogs";
+import { buildDisplayEntries, moveOrderKey } from "../domain/groupingEngine";
 import { countText, formatShortMonth, kr } from "../domain/formatters";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
   formatFilteredShareHint,
+  getPersonSortKey,
   isSharedItem,
 } from "../domain/statisticsEngine";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
-import { EmptyState, MonthNavigator } from "../components/Common";
+import { EmptyState, MonthNavigator, SortControl } from "../components/Common";
 import { GestureBudgetLine } from "../components/GestureBudgetLine";
+import { GroupLinkModal } from "../components/GroupLinkModal";
+import {
+  LinkedGroupCard,
+  ReorderItemWrapper,
+  type OrganizationProps,
+} from "../components/LinkedGroupCard";
 import {
   BudgetDetailModal,
   type SelectedBudgetDetail,
@@ -41,6 +52,7 @@ export function BudgetScreen({
   onResetPersonFilter,
   data,
   budget,
+  organization,
   openSectionRequest,
   addIncome,
   addExpense,
@@ -60,6 +72,7 @@ export function BudgetScreen({
   onResetPersonFilter: () => void;
   data: AppData;
   budget: BudgetSummary;
+  organization: OrganizationProps;
   openSectionRequest?: {
     section: "income" | "expense" | "saving";
     token: number;
@@ -488,6 +501,10 @@ export function BudgetScreen({
             />
           ) : (
             <BudgetGroups
+              scope="income"
+              organization={organization}
+              showPersonSort={data.people.length > 0}
+              kind="amount"
               annual={annual}
               editMode={editSections.income}
               openRowId={openSwipeRowId}
@@ -517,6 +534,7 @@ export function BudgetScreen({
                   name: displayName,
                   sub: subParts.join(" • "),
                   category: x.category,
+                  personKey: getPersonSortKey(x.splits, data.people),
                   monthly: x.monthly * (share / 100),
                   isOneTime,
                   icon: incomeIcon(x.category),
@@ -607,6 +625,10 @@ export function BudgetScreen({
             />
           ) : (
             <BudgetGroups
+              scope="expense"
+              organization={organization}
+              showPersonSort={data.people.length > 0}
+              kind="cost"
               annual={annual}
               editMode={editSections.expense}
               openRowId={openSwipeRowId}
@@ -644,6 +666,7 @@ export function BudgetScreen({
                   name: trCat(x.name),
                   sub: subParts.join(" • "),
                   category: x.category,
+                  personKey: getPersonSortKey(x.splits, data.people),
                   monthly: x.monthly * (share / 100),
                   isOneTime,
                   icon: rowIcon,
@@ -734,6 +757,10 @@ export function BudgetScreen({
             />
           ) : (
             <BudgetGroups
+              scope="goal"
+              organization={organization}
+              showPersonSort={data.people.length > 0}
+              kind="amount"
               annual={annual}
               editMode={editSections.saving}
               openRowId={openSwipeRowId}
@@ -747,9 +774,11 @@ export function BudgetScreen({
                 );
                 return {
                   id: x.id,
+                  linkId: x.sourceId || x.id,
                   name: trCat(x.name),
                   sub: shareHint || peopleTag || "",
                   category: x.category,
+                  personKey: getPersonSortKey(x.splits, data.people),
                   monthly: x.monthly * (share / 100),
                   icon: linkedGoal ? goalIcon(linkedGoal) : ("flag-outline" as Icon),
                   onPress: () =>
@@ -1071,9 +1100,12 @@ function BudgetHero({
 
 type BudgetGroupRow = {
   id: string;
+  /** Canonical ID used for ItemGroup & customSortOrders (defaults to id; saving rows pass goal.id). */
+  linkId?: string;
   name: string;
   sub?: string;
   category: string;
+  personKey?: string;
   monthly: number;
   isOneTime?: boolean;
   icon: Icon;
@@ -1084,73 +1116,340 @@ type BudgetGroupRow = {
 
 function BudgetGroups({
   rows,
+  scope,
+  organization,
+  showPersonSort = false,
+  kind = "cost",
   annual,
   editMode = false,
   openRowId,
   onOpenRow,
 }: {
   rows: BudgetGroupRow[];
+  scope: ItemGroupScope;
+  organization: OrganizationProps;
+  showPersonSort?: boolean;
+  kind?: "cost" | "amount";
   annual: boolean;
   editMode?: boolean;
   openRowId?: string | null;
   onOpenRow?: (id: string | null) => void;
 }) {
   const { tr, trCat, locale } = useI18n();
+  const [reordering, setReordering] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<ItemGroup | null>(null);
+
+  const sort: SortMode = organization.sortPreferences?.[scope] ?? "cost-desc";
+
+  useEffect(() => {
+    if (!showPersonSort && sort === "person-asc") {
+      organization.onChangeSort(scope, "cost-desc");
+    }
+  }, [showPersonSort, sort, scope]);
+
+  useEffect(() => {
+    if (sort !== "custom" && reordering) {
+      setReordering(false);
+    }
+  }, [sort, reordering]);
+
   const mult = annual ? 12 : 1;
   const rowValue = (row: BudgetGroupRow) =>
     row.isOneTime ? row.monthly : row.monthly * mult;
+  const rowLinkId = (row: BudgetGroupRow) => row.linkId || row.id;
+
+  const displayEntries = useMemo(
+    () =>
+      buildDisplayEntries({
+        items: rows,
+        groups: organization.itemGroups,
+        scope,
+        sort,
+        customOrder: organization.customSortOrders?.[scope],
+        getId: rowLinkId,
+        getValue: rowValue,
+        getCategory: (r) => trCat(r.category),
+        getPerson: (r) => r.personKey || "zzz",
+        locale,
+      }),
+    [
+      rows,
+      organization.itemGroups,
+      organization.customSortOrders,
+      scope,
+      sort,
+      locale,
+      trCat,
+      annual,
+    ],
+  );
+
+  const entryKeys = useMemo(
+    () => displayEntries.map((e) => e.key),
+    [displayEntries],
+  );
+
+  const groupNameByItemId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const g of organization.itemGroups || []) {
+      if (g.scope !== scope) continue;
+      for (const id of g.itemIds) map.set(id, g.name);
+    }
+    return map;
+  }, [organization.itemGroups, scope]);
+
+  const linkCandidates = useMemo(
+    () =>
+      rows.map((r) => ({
+        id: rowLinkId(r),
+        title: r.name,
+        subtitle: trCat(r.category),
+        amount: rowValue(r),
+        existingGroupName: groupNameByItemId.get(rowLinkId(r)),
+      })),
+    [rows, annual, trCat, groupNameByItemId],
+  );
+
+  const handleSortChange = (nextMode: SortMode) => {
+    organization.onChangeSort(
+      scope,
+      nextMode,
+      nextMode === "custom" ? entryKeys : undefined,
+    );
+    if (nextMode === "custom") {
+      setReordering(true);
+    } else {
+      setReordering(false);
+    }
+  };
+
+  const handleMoveEntry = (key: string, direction: "up" | "down") => {
+    const nextOrder = moveOrderKey(entryKeys, key, direction);
+    organization.onUpdateCustomOrder(scope, nextOrder);
+  };
+
+  const renderLine = (x: BudgetGroupRow) => (
+    <GestureBudgetLine
+      key={x.id}
+      rowId={x.id}
+      openRowId={openRowId}
+      onOpenRow={onOpenRow}
+      editMode={editMode}
+      icon={x.icon}
+      name={x.name}
+      sub={x.sub || ""}
+      value={rowValue(x)}
+      isOneTime={x.isOneTime}
+      period={
+        x.isOneTime
+          ? tr("engang", "once")
+          : annual
+            ? tr("år", "yr")
+            : tr("mnd", "mo")
+      }
+      onPress={x.onPress}
+      onEdit={x.onEdit}
+      onDelete={x.onDelete}
+    />
+  );
+
+  const flatMode = sort === "custom";
+  const linkedGroupEntries = displayEntries.filter((e) => e.kind === "group");
+  const ungroupedRows = displayEntries
+    .filter((e): e is Extract<typeof e, { kind: "single" }> => e.kind === "single")
+    .map((e) => e.item);
+
   const totals = new Map<string, number>();
-  rows.forEach((x) =>
+  ungroupedRows.forEach((x) =>
     totals.set(x.category, (totals.get(x.category) || 0) + rowValue(x)),
   );
-  const groups = [...totals.keys()].sort(
-    (a, b) =>
+  const localeCode = locale === "en" ? "en" : "nb";
+  const categoryGroups = [...totals.keys()].sort((a, b) => {
+    if (sort === "category-asc") {
+      return trCat(a).localeCompare(trCat(b), localeCode);
+    }
+    if (sort === "category-desc") {
+      return trCat(b).localeCompare(trCat(a), localeCode);
+    }
+    if (sort === "cost-asc") {
+      return (
+        (totals.get(a) || 0) - (totals.get(b) || 0) ||
+        trCat(a).localeCompare(trCat(b), localeCode)
+      );
+    }
+    return (
       (totals.get(b) || 0) - (totals.get(a) || 0) ||
-      trCat(a).localeCompare(trCat(b), locale === "en" ? "en" : "nb"),
-  );
+      trCat(a).localeCompare(trCat(b), localeCode)
+    );
+  });
 
   return (
     <View style={S.accordion}>
-      {groups.map((category) => {
-        const items = rows
-          .filter((x) => x.category === category)
-          .sort((a, b) => rowValue(b) - rowValue(a));
-        const total = totals.get(category) || 0;
-        return (
-          <View key={category} style={S.budgetGroup}>
-            <View style={S.budgetGroupHead}>
-              <Text style={S.budgetGroupTitle}>{trCat(category)}</Text>
-              <Text style={S.budgetGroupTotal}>
-                {kr(Math.round(total))}/{annual ? tr("år", "yr") : tr("mnd", "mo")}
-              </Text>
-            </View>
-            {items.map((x) => (
-              <GestureBudgetLine
-                key={x.id}
-                rowId={x.id}
-                openRowId={openRowId}
-                onOpenRow={onOpenRow}
-                editMode={editMode}
-                icon={x.icon}
-                name={x.name}
-                sub={x.sub || ""}
-                value={rowValue(x)}
-                isOneTime={x.isOneTime}
-                period={
-                  x.isOneTime
-                    ? tr("engang", "once")
-                    : annual
-                      ? tr("år", "yr")
-                      : tr("mnd", "mo")
+      {rows.length > 1 ? (
+        <SortControl
+          value={sort}
+          setValue={handleSortChange}
+          showPersonSort={showPersonSort}
+          kind={kind}
+          onLinkItems={() => {
+            setEditingGroup(null);
+            setLinkModalOpen(true);
+          }}
+          reordering={reordering}
+          onToggleReorder={() => setReordering((v) => !v)}
+        />
+      ) : null}
+
+      {flatMode ? (
+        displayEntries.map((entry, idx) => {
+          const canMoveUp = idx > 0;
+          const canMoveDown = idx < displayEntries.length - 1;
+
+          if (entry.kind === "group") {
+            const expanded = Boolean(expandedGroups[entry.group.id]);
+            return (
+              <LinkedGroupCard
+                key={entry.group.id}
+                name={entry.group.name}
+                memberNames={entry.items.map((m) => m.name)}
+                totalAmount={entry.sortValue}
+                period={annual ? tr("år", "yr") : tr("mnd", "mo")}
+                expanded={expanded}
+                onToggleExpand={() =>
+                  setExpandedGroups((prev) => ({
+                    ...prev,
+                    [entry.group.id]: !prev[entry.group.id],
+                  }))
                 }
-                onPress={x.onPress}
-                onEdit={x.onEdit}
-                onDelete={x.onDelete}
-              />
-            ))}
-          </View>
-        );
-      })}
+                onEditGroup={() => {
+                  setEditingGroup(entry.group);
+                  setLinkModalOpen(true);
+                }}
+                onDissolveGroup={() =>
+                  organization.onDissolveGroup(entry.group.id)
+                }
+                reordering={reordering}
+                canMoveUp={canMoveUp}
+                canMoveDown={canMoveDown}
+                onMoveUp={() => handleMoveEntry(entry.key, "up")}
+                onMoveDown={() => handleMoveEntry(entry.key, "down")}
+              >
+                {entry.items.map(renderLine)}
+              </LinkedGroupCard>
+            );
+          }
+
+          return (
+            <ReorderItemWrapper
+              key={entry.key}
+              reordering={reordering}
+              canMoveUp={canMoveUp}
+              canMoveDown={canMoveDown}
+              onMoveUp={() => handleMoveEntry(entry.key, "up")}
+              onMoveDown={() => handleMoveEntry(entry.key, "down")}
+            >
+              {renderLine(entry.item)}
+            </ReorderItemWrapper>
+          );
+        })
+      ) : (
+        <>
+          {linkedGroupEntries.length > 0 ? (
+            <View style={S.budgetGroup}>
+              <View style={S.budgetGroupHead}>
+                <Text style={S.budgetGroupTitle}>
+                  {tr("Knyttede poster", "Linked groups")}
+                </Text>
+                <Text style={S.budgetGroupTotal}>
+                  {kr(
+                    Math.round(
+                      linkedGroupEntries.reduce((s, e) => s + e.sortValue, 0),
+                    ),
+                  )}
+                  /{annual ? tr("år", "yr") : tr("mnd", "mo")}
+                </Text>
+              </View>
+              {linkedGroupEntries.map((entry) => {
+                if (entry.kind !== "group") return null;
+                const expanded = Boolean(expandedGroups[entry.group.id]);
+                return (
+                  <LinkedGroupCard
+                    key={entry.group.id}
+                    name={entry.group.name}
+                    memberNames={entry.items.map((m) => m.name)}
+                    totalAmount={entry.sortValue}
+                    period={annual ? tr("år", "yr") : tr("mnd", "mo")}
+                    expanded={expanded}
+                    onToggleExpand={() =>
+                      setExpandedGroups((prev) => ({
+                        ...prev,
+                        [entry.group.id]: !prev[entry.group.id],
+                      }))
+                    }
+                    onEditGroup={() => {
+                      setEditingGroup(entry.group);
+                      setLinkModalOpen(true);
+                    }}
+                    onDissolveGroup={() =>
+                      organization.onDissolveGroup(entry.group.id)
+                    }
+                  >
+                    {entry.items.map(renderLine)}
+                  </LinkedGroupCard>
+                );
+              })}
+            </View>
+          ) : null}
+
+          {categoryGroups.map((category) => {
+            const items = ungroupedRows
+              .filter((x) => x.category === category)
+              .sort((a, b) => {
+                if (sort === "person-asc") {
+                  return (
+                    (a.personKey || "zzz").localeCompare(
+                      b.personKey || "zzz",
+                      localeCode,
+                    ) || rowValue(b) - rowValue(a)
+                  );
+                }
+                return sort === "cost-asc"
+                  ? rowValue(a) - rowValue(b)
+                  : rowValue(b) - rowValue(a);
+              });
+            const total = totals.get(category) || 0;
+            return (
+              <View key={category} style={S.budgetGroup}>
+                <View style={S.budgetGroupHead}>
+                  <Text style={S.budgetGroupTitle}>{trCat(category)}</Text>
+                  <Text style={S.budgetGroupTotal}>
+                    {kr(Math.round(total))}/
+                    {annual ? tr("år", "yr") : tr("mnd", "mo")}
+                  </Text>
+                </View>
+                {items.map(renderLine)}
+              </View>
+            );
+          })}
+        </>
+      )}
+
+      <GroupLinkModal
+        visible={linkModalOpen}
+        close={() => {
+          setLinkModalOpen(false);
+          setEditingGroup(null);
+        }}
+        editingGroup={editingGroup}
+        candidates={linkCandidates}
+        annual={annual}
+        onSave={(draft) => organization.onSaveGroup({ ...draft, scope })}
+        onDissolve={organization.onDissolveGroup}
+      />
     </View>
   );
 }

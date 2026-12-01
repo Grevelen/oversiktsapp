@@ -264,6 +264,7 @@ export function translateSortOption(
   kind: "cost" | "amount" = "cost",
 ): string {
   if (locale === "en") {
+    if (mode === "custom") return "Custom order";
     if (mode === "cost-desc")
       return kind === "amount" ? "Amount: high–low" : "Cost: high–low";
     if (mode === "cost-asc")
@@ -272,6 +273,7 @@ export function translateSortOption(
     if (mode === "category-desc") return "Category: Z–A";
     return "Person: A–Z";
   }
+  if (mode === "custom") return "Egen rekkefølge";
   if (mode === "cost-desc")
     return kind === "amount" ? "Beløp: høy–lav" : "Kostnad: høy–lav";
   if (mode === "cost-asc")

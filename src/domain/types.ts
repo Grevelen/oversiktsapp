@@ -39,7 +39,27 @@ export type SortMode =
   | "cost-asc"
   | "category-asc"
   | "category-desc"
-  | "person-asc";
+  | "person-asc"
+  | "custom";
+
+export type ItemGroupScope =
+  | "insurance"
+  | "subscription"
+  | "goal"
+  | "income"
+  | "expense";
+
+export type ItemGroup = {
+  id: string;
+  scope: ItemGroupScope;
+  name: string;
+  /** Ordered list of item IDs belonging to this linked group. */
+  itemIds: string[];
+};
+
+export type CustomSortOrders = Partial<Record<ItemGroupScope, string[]>>;
+
+export type PreferredSortModes = Partial<Record<ItemGroupScope, SortMode>>;
 
 export type PersonFilter = "all" | "shared" | string;
 
@@ -155,6 +175,9 @@ export type AppData = {
   incomes: BudgetItem[];
   expenses: BudgetItem[];
   customCategories?: CustomCategories;
+  itemGroups?: ItemGroup[];
+  customSortOrders?: CustomSortOrders;
+  sortPreferences?: PreferredSortModes;
   dismissedInsights?: string[];
   skippedSetup?: string[];
   onboardingComplete?: boolean;

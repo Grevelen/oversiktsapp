@@ -1,0 +1,425 @@
+import type {
+  AppData,
+  AppLocale,
+  CustomSortOrders,
+  ItemGroup,
+  ItemGroupScope,
+  PreferredSortModes,
+  SortMode,
+} from "./types";
+import { uid } from "./formatters";
+
+export const VALID_GROUP_SCOPES: ItemGroupScope[] = [
+  "insurance",
+  "subscription",
+  "goal",
+  "income",
+  "expense",
+];
+
+const VALID_SCOPE_SET = new Set<ItemGroupScope>(VALID_GROUP_SCOPES);
+
+const VALID_SORT_SET = new Set<SortMode>([
+  "cost-desc",
+  "cost-asc",
+  "category-asc",
+  "category-desc",
+  "person-asc",
+  "custom",
+]);
+
+export type DisplayEntry<T> =
+  | {
+      kind: "single";
+      key: string;
+      item: T;
+      sortValue: number;
+      sortCategory: string;
+      sortPerson: string;
+    }
+  | {
+      kind: "group";
+      key: string;
+      group: ItemGroup;
+      items: T[];
+      sortValue: number;
+      sortCategory: string;
+      sortPerson: string;
+    };
+
+export function normalizeItemGroups(
+  raw: unknown,
+  validIdsByScope?: Partial<Record<ItemGroupScope, Set<string>>>,
+): ItemGroup[] {
+  if (!Array.isArray(raw)) return [];
+  const usedIdsByScope = new Map<ItemGroupScope, Set<string>>();
+  const seenGroupIds = new Set<string>();
+  const result: ItemGroup[] = [];
+
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const g = entry as Partial<ItemGroup>;
+    if (
+      typeof g.id !== "string" ||
+      !g.id.trim() ||
+      seenGroupIds.has(g.id) ||
+      typeof g.scope !== "string" ||
+      !VALID_SCOPE_SET.has(g.scope as ItemGroupScope) ||
+      typeof g.name !== "string" ||
+      !Array.isArray(g.itemIds)
+    ) {
+      continue;
+    }
+
+    const scope = g.scope as ItemGroupScope;
+    const name = g.name.trim();
+    if (!name) continue;
+
+    const validSet = validIdsByScope?.[scope];
+    if (!usedIdsByScope.has(scope)) usedIdsByScope.set(scope, new Set());
+    const used = usedIdsByScope.get(scope)!;
+
+    const cleanIds: string[] = [];
+    for (const id of g.itemIds) {
+      if (typeof id !== "string" || !id.trim()) continue;
+      if (validSet && !validSet.has(id)) continue;
+      if (used.has(id) || cleanIds.includes(id)) continue;
+      cleanIds.push(id);
+    }
+
+    if (cleanIds.length < 2) continue;
+
+    cleanIds.forEach((id) => used.add(id));
+    seenGroupIds.add(g.id);
+    result.push({
+      id: g.id,
+      scope,
+      name,
+      itemIds: cleanIds,
+    });
+  }
+
+  return result;
+}
+
+export function normalizeCustomSortOrders(raw: unknown): CustomSortOrders {
+  if (!raw || typeof raw !== "object") return {};
+  const obj = raw as Record<string, unknown>;
+  const out: CustomSortOrders = {};
+  for (const scope of VALID_GROUP_SCOPES) {
+    const list = obj[scope];
+    if (!Array.isArray(list)) continue;
+    const seen = new Set<string>();
+    const clean: string[] = [];
+    for (const entry of list) {
+      if (typeof entry !== "string" || !entry.trim() || seen.has(entry)) continue;
+      seen.add(entry);
+      clean.push(entry);
+    }
+    if (clean.length > 0) {
+      out[scope] = clean;
+    }
+  }
+  return out;
+}
+
+export function normalizeSortPreferences(raw: unknown): PreferredSortModes {
+  if (!raw || typeof raw !== "object") return {};
+  const obj = raw as Record<string, unknown>;
+  const out: PreferredSortModes = {};
+  for (const scope of VALID_GROUP_SCOPES) {
+    const val = obj[scope];
+    if (typeof val === "string" && VALID_SORT_SET.has(val as SortMode)) {
+      out[scope] = val as SortMode;
+    }
+  }
+  return out;
+}
+
+export function getValidIdsByScope(
+  data: Pick<AppData, "insurance" | "subscriptions" | "goals" | "incomes" | "expenses">,
+): Record<ItemGroupScope, Set<string>> {
+  const insuranceIds = new Set(data.insurance.map((x) => x.id));
+  const subscriptionIds = new Set(data.subscriptions.map((x) => x.id));
+  const goalIds = new Set(data.goals.map((x) => x.id));
+  const incomeIds = new Set(data.incomes.map((x) => x.id));
+  const expenseIds = new Set<string>([
+    ...data.expenses.map((x) => x.id),
+    ...data.insurance.map((x) => `bi-${x.id}`),
+    ...data.subscriptions.map((x) => `bs-${x.id}`),
+  ]);
+
+  return {
+    insurance: insuranceIds,
+    subscription: subscriptionIds,
+    goal: goalIds,
+    income: incomeIds,
+    expense: expenseIds,
+  };
+}
+
+export function pruneItemGroupsAndOrders(data: AppData): AppData {
+  const validByScope = getValidIdsByScope(data);
+  const itemGroups = normalizeItemGroups(data.itemGroups, validByScope);
+
+  const validGroupIdsByScope: Record<ItemGroupScope, Set<string>> = {
+    insurance: new Set(),
+    subscription: new Set(),
+    goal: new Set(),
+    income: new Set(),
+    expense: new Set(),
+  };
+  for (const g of itemGroups) {
+    validGroupIdsByScope[g.scope].add(g.id);
+  }
+
+  const rawOrders = normalizeCustomSortOrders(data.customSortOrders);
+  const cleanedOrders: CustomSortOrders = {};
+  for (const scope of VALID_GROUP_SCOPES) {
+    const list = rawOrders[scope];
+    if (!list?.length) continue;
+    const kept = list.filter(
+      (key) =>
+        validByScope[scope].has(key) || validGroupIdsByScope[scope].has(key),
+    );
+    if (kept.length > 0) {
+      cleanedOrders[scope] = kept;
+    }
+  }
+
+  return {
+    ...data,
+    itemGroups,
+    customSortOrders: cleanedOrders,
+  };
+}
+
+export function createOrUpdateItemGroup(
+  currentGroups: ItemGroup[] | undefined,
+  draft: {
+    id?: string;
+    scope: ItemGroupScope;
+    name: string;
+    itemIds: string[];
+  },
+): ItemGroup[] {
+  const cleanName = draft.name.trim();
+  const uniqueIds = [...new Set(draft.itemIds.filter(Boolean))];
+  const base = currentGroups || [];
+
+  if (!cleanName || uniqueIds.length < 2) {
+    return draft.id ? base.filter((g) => g.id !== draft.id) : base;
+  }
+
+  const assignedSet = new Set(uniqueIds);
+  const groupId = draft.id || uid("grp");
+
+  // Remove selected items from any other groups in the same scope, and drop groups that fall below 2 items
+  const updatedOthers = base
+    .filter((g) => g.id !== groupId)
+    .map((g) => {
+      if (g.scope !== draft.scope) return g;
+      const remaining = g.itemIds.filter((id) => !assignedSet.has(id));
+      return { ...g, itemIds: remaining };
+    })
+    .filter((g) => g.itemIds.length >= 2);
+
+  const nextGroup: ItemGroup = {
+    id: groupId,
+    scope: draft.scope,
+    name: cleanName,
+    itemIds: uniqueIds,
+  };
+
+  if (draft.id) {
+    const existingIndex = base.findIndex((g) => g.id === draft.id);
+    if (existingIndex >= 0) {
+      const result: ItemGroup[] = [];
+      let inserted = false;
+      for (const g of base) {
+        if (g.id === draft.id) {
+          result.push(nextGroup);
+          inserted = true;
+        } else {
+          const kept = updatedOthers.find((u) => u.id === g.id);
+          if (kept) result.push(kept);
+        }
+      }
+      if (!inserted) result.push(nextGroup);
+      return result;
+    }
+  }
+
+  return [...updatedOthers, nextGroup];
+}
+
+export function dissolveItemGroup(
+  currentGroups: ItemGroup[] | undefined,
+  groupId: string,
+): ItemGroup[] {
+  return (currentGroups || []).filter((g) => g.id !== groupId);
+}
+
+export function removeItemFromGroup(
+  currentGroups: ItemGroup[] | undefined,
+  groupId: string,
+  itemId: string,
+): ItemGroup[] {
+  return (currentGroups || [])
+    .map((g) =>
+      g.id === groupId
+        ? { ...g, itemIds: g.itemIds.filter((id) => id !== itemId) }
+        : g,
+    )
+    .filter((g) => g.itemIds.length >= 2);
+}
+
+export function moveOrderKey(
+  currentKeys: string[],
+  key: string,
+  direction: "up" | "down",
+): string[] {
+  const index = currentKeys.indexOf(key);
+  if (index < 0) return currentKeys;
+  const target = direction === "up" ? index - 1 : index + 1;
+  if (target < 0 || target >= currentKeys.length) return currentKeys;
+  const next = [...currentKeys];
+  const [moved] = next.splice(index, 1);
+  next.splice(target, 0, moved);
+  return next;
+}
+
+export function buildDisplayEntries<T>(params: {
+  items: T[];
+  groups: ItemGroup[] | undefined;
+  scope: ItemGroupScope;
+  sort: SortMode;
+  customOrder?: string[];
+  getId: (item: T) => string;
+  getValue: (item: T) => number;
+  getCategory: (item: T) => string;
+  getPerson: (item: T) => string;
+  locale: AppLocale;
+}): DisplayEntry<T>[] {
+  const {
+    items,
+    groups,
+    scope,
+    sort,
+    customOrder,
+    getId,
+    getValue,
+    getCategory,
+    getPerson,
+    locale,
+  } = params;
+
+  const byId = new Map<string, T>();
+  for (const item of items) {
+    byId.set(getId(item), item);
+  }
+
+  const scopeGroups = (groups || []).filter((g) => g.scope === scope);
+  const groupedItemIds = new Set<string>();
+  const entries: DisplayEntry<T>[] = [];
+
+  for (const group of scopeGroups) {
+    const visibleMembers = group.itemIds
+      .map((id) => byId.get(id))
+      .filter((x): x is T => x !== undefined);
+
+    if (visibleMembers.length >= 2) {
+      visibleMembers.forEach((m) => groupedItemIds.add(getId(m)));
+      const sortValue = visibleMembers.reduce(
+        (sum, m) => sum + getValue(m),
+        0,
+      );
+      entries.push({
+        kind: "group",
+        key: group.id,
+        group,
+        items: visibleMembers,
+        sortValue,
+        sortCategory: group.name,
+        sortPerson: getPerson(visibleMembers[0]),
+      });
+    }
+  }
+
+  for (const item of items) {
+    const id = getId(item);
+    if (groupedItemIds.has(id)) continue;
+    entries.push({
+      kind: "single",
+      key: id,
+      item,
+      sortValue: getValue(item),
+      sortCategory: getCategory(item),
+      sortPerson: getPerson(item),
+    });
+  }
+
+  const localeCode = locale === "en" ? "en" : "nb";
+
+  if (sort === "custom") {
+    const orderIndex = new Map<string, number>();
+    (customOrder || []).forEach((k, idx) => orderIndex.set(k, idx));
+    return [...entries].sort((a, b) => {
+      const idxA = orderIndex.has(a.key)
+        ? orderIndex.get(a.key)!
+        : Number.MAX_SAFE_INTEGER;
+      const idxB = orderIndex.has(b.key)
+        ? orderIndex.get(b.key)!
+        : Number.MAX_SAFE_INTEGER;
+      if (idxA !== idxB) return idxA - idxB;
+      return b.sortValue - a.sortValue;
+    });
+  }
+
+  return [...entries].sort((a, b) => {
+    if (sort === "person-asc") {
+      return (
+        a.sortPerson.localeCompare(b.sortPerson, localeCode) ||
+        b.sortValue - a.sortValue
+      );
+    }
+    if (sort === "category-asc") {
+      return (
+        a.sortCategory.localeCompare(b.sortCategory, localeCode) ||
+        b.sortValue - a.sortValue
+      );
+    }
+    if (sort === "category-desc") {
+      return (
+        b.sortCategory.localeCompare(a.sortCategory, localeCode) ||
+        b.sortValue - a.sortValue
+      );
+    }
+    if (sort === "cost-asc") {
+      return a.sortValue - b.sortValue;
+    }
+    return b.sortValue - a.sortValue;
+  });
+}
+
+export function suggestGroupName(names: string[]): string {
+  const cleaned = names.map((n) => n.trim()).filter(Boolean);
+  if (cleaned.length < 2) return "";
+
+  // Look for a shared trailing token (e.g. "Husforsikring Storgata 12" + "Innboforsikring Storgata 12" -> "Storgata 12")
+  const tokenLists = cleaned.map((n) => n.split(/\s+/));
+  const firstTokens = tokenLists[0];
+  const sharedTokens = firstTokens.filter((token) => {
+    if (token.length < 2) return false;
+    const low = token.toLocaleLowerCase("nb-NO");
+    return tokenLists.every((list) =>
+      list.some((t) => t.toLocaleLowerCase("nb-NO") === low),
+    );
+  });
+
+  if (sharedTokens.length > 0) {
+    return sharedTokens.join(" ");
+  }
+
+  return "";
+}
