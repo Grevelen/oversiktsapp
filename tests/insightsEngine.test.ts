@@ -146,7 +146,7 @@ describe("insightsEngine", () => {
     );
     assert.equal(
       nbInsights.find((x) => x.id === "buffer-missing")?.title,
-      "Opprett en driftsbuffer",
+      "Ingen driftsbuffer registrert",
     );
     assert.equal(
       enInsights.find((x) => x.id === "income-missing")?.title,
@@ -154,7 +154,7 @@ describe("insightsEngine", () => {
     );
     assert.equal(
       enInsights.find((x) => x.id === "buffer-missing")?.title,
-      "Create an operating reserve",
+      "No operating reserve recorded",
     );
     // Tax check does not fire before revenue is recorded
     assert.ok(!nbInsights.some((x) => x.id === "business-tax-missing"));

@@ -540,47 +540,49 @@ export function OverviewScreen({
         go={go}
         annual={annual}
       />
-      <Pressable
-        onPress={() => {
-          setInsightsOpen((value) => !value);
-        }}
-        style={({ pressed }) => [S.insightsToggle, pressed && S.pressedSoft]}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: insightsOpen }}
-      >
-        <View style={S.insightsToggleLeft}>
-          <Ionicons
-            name={hasUrgentInsight ? "alert-circle-outline" : "bulb-outline"}
-            size={18}
-            color={hasUrgentInsight ? C.red : C.green}
-          />
-          <Text style={S.insightsToggleText}>
-            {tr("Økonomisk innsikt", "Financial insights")}
-          </Text>
-          {insights.length > 0 ? (
-            <View
-              style={[
-                S.insightsBadge,
-                hasUrgentInsight && S.insightsBadgeAlert,
-              ]}
-            >
-              <Text
+      {insights.length > 0 || dismissedCount > 0 ? (
+        <Pressable
+          onPress={() => {
+            setInsightsOpen((value) => !value);
+          }}
+          style={({ pressed }) => [S.bentoActionRow, pressed && S.pressedSoft]}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: insightsOpen }}
+        >
+          <View style={S.insightsToggleLeft}>
+            <Ionicons
+              name={hasUrgentInsight ? "alert-circle-outline" : "bulb-outline"}
+              size={18}
+              color={hasUrgentInsight ? C.red : C.green}
+            />
+            <Text style={S.insightsToggleText}>
+              {tr("Økonomisk innsikt", "Financial insights")}
+            </Text>
+            {insights.length > 0 ? (
+              <View
                 style={[
-                  S.insightsBadgeText,
-                  hasUrgentInsight && S.insightsBadgeTextAlert,
+                  S.insightsBadge,
+                  hasUrgentInsight && S.insightsBadgeAlert,
                 ]}
               >
-                {insights.length}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-        <Ionicons
-          name={insightsOpen ? "chevron-up" : "chevron-down"}
-          size={18}
-          color={C.green}
-        />
-      </Pressable>
+                <Text
+                  style={[
+                    S.insightsBadgeText,
+                    hasUrgentInsight && S.insightsBadgeTextAlert,
+                  ]}
+                >
+                  {insights.length}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <Ionicons
+            name={insightsOpen ? "chevron-up" : "chevron-down"}
+            size={18}
+            color={C.green}
+          />
+        </Pressable>
+      ) : null}
       {insightsOpen ? (
         <>
           {first ? (
@@ -597,9 +599,9 @@ export function OverviewScreen({
                       </Text>
                       <Text style={S.insightKind}>
                         {first.kind === "action"
-                          ? tr("HANDLING", "ACTION")
+                          ? tr("MERKNAD", "NOTE")
                           : first.kind === "positive"
-                            ? tr("POSITIVT", "POSITIVE")
+                            ? tr("STATUS", "STATUS")
                             : tr("OBSERVASJON", "OBSERVATION")}
                       </Text>
                     </View>
@@ -660,8 +662,8 @@ export function OverviewScreen({
                         />
                         <Text style={S.reviewedButtonText}>
                           {isBusiness
-                            ? tr("Opprett driftsbuffer", "Create reserve")
-                            : tr("Opprett sparemål", "Create goal")}
+                            ? tr("Legg til driftsbuffer", "Add reserve")
+                            : tr("Legg til sparemål", "Add goal")}
                         </Text>
                       </Pressable>
                     </>
@@ -763,9 +765,9 @@ export function OverviewScreen({
                             <Text style={S.cardTitle}>{r.title}</Text>
                             <Text style={S.insightKind}>
                               {r.kind === "action"
-                                ? tr("HANDLING", "ACTION")
+                                ? tr("MERKNAD", "NOTE")
                                 : r.kind === "positive"
-                                  ? tr("POSITIVT", "POSITIVE")
+                                  ? tr("STATUS", "STATUS")
                                   : tr("OBSERVASJON", "OBSERVATION")}
                             </Text>
                           </View>
@@ -844,6 +846,28 @@ export function OverviewScreen({
           ) : null}
         </>
       ) : null}
+      <View style={S.overviewSectionHead}>
+        <Text style={S.sectionTitle}>{dashboard.sectionTitle}</Text>
+        <Pressable
+          onPress={() => setCustomizeOpen(true)}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={tr("Tilpass oversikten", "Customize overview")}
+          style={({ pressed }) => [
+            S.overviewCustomizeBtn,
+            pressed && S.pressedSoft,
+          ]}
+        >
+          <Ionicons name="options-outline" size={14} color={C.green} />
+          <Text style={S.overviewCustomizeBtnText}>
+            {tr("Tilpass", "Customize")}
+          </Text>
+        </Pressable>
+      </View>
+      <OverviewBentoGrid
+        cards={dashboard.cards}
+        onAction={handleDashboardAction}
+      />
       <Pressable
         onPress={openStatistics}
         accessibilityRole="button"
@@ -851,7 +875,7 @@ export function OverviewScreen({
           "Åpne statistikk og fordeling",
           "Open statistics and breakdown",
         )}
-        style={({ pressed }) => [S.insightsToggle, pressed && S.pressedSoft]}
+        style={({ pressed }) => [S.bentoActionRow, pressed && S.pressedSoft]}
       >
         <View style={S.insightsToggleLeft}>
           <Ionicons name="bar-chart-outline" size={18} color={C.green} />
@@ -869,33 +893,6 @@ export function OverviewScreen({
           <Ionicons name="chevron-forward" size={18} color={C.green} />
         </View>
       </Pressable>
-      <View style={S.overviewSectionHead}>
-        <Text style={S.sectionTitle}>{dashboard.sectionTitle}</Text>
-        <Pressable
-          onPress={() => setCustomizeOpen(true)}
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel={tr("Tilpass ark på forsiden", "Customize overview sheets")}
-          style={({ pressed }) => [
-            S.overviewCustomizeBtn,
-            pressed && S.pressedSoft,
-          ]}
-        >
-          <Ionicons name="options-outline" size={14} color={C.green} />
-          <Text style={S.overviewCustomizeBtnText}>
-            {tr("Tilpass", "Customize")}
-          </Text>
-        </Pressable>
-      </View>
-      <View style={S.overviewSheetList}>
-        {dashboard.cards.map((card) => (
-          <OverviewSheetCard
-            key={card.id}
-            card={card}
-            onAction={handleDashboardAction}
-          />
-        ))}
-      </View>
       <OverviewCustomizeModal
         visible={customizeOpen}
         onClose={() => setCustomizeOpen(false)}
@@ -910,284 +907,520 @@ export function OverviewScreen({
   );
 }
 
-function OverviewSheetCard({
+function OverviewBentoGrid({
+  cards,
+  onAction,
+}: {
+  cards: OverviewSheetCardModel[];
+  onAction: (action: OverviewCardAction) => void;
+}) {
+  if (cards.length === 0) return null;
+
+  if (cards.length === 1) {
+    return (
+      <View style={S.bentoGrid}>
+        <OverviewBentoTile
+          card={cards[0]}
+          variant="wide"
+          onAction={onAction}
+        />
+      </View>
+    );
+  }
+
+  if (cards.length === 2) {
+    return (
+      <View style={S.bentoGrid}>
+        <View style={S.bentoRow}>
+          <OverviewBentoTile
+            card={cards[0]}
+            variant="compact"
+            onAction={onAction}
+          />
+          <OverviewBentoTile
+            card={cards[1]}
+            variant="compact"
+            onAction={onAction}
+          />
+        </View>
+      </View>
+    );
+  }
+
+  // 3+ cards: Asymmetric Bento hero block (1 dominant 2-row cell left + 2 stacked compact cells right)
+  // followed by balanced 2-column rows (or a clean full-width tile if 1 card remains).
+  const [dominant, topRight, bottomRight, ...rest] = cards;
+  const trailingRows: OverviewSheetCardModel[][] = [];
+  for (let i = 0; i < rest.length; i += 2) {
+    trailingRows.push(rest.slice(i, i + 2));
+  }
+
+  return (
+    <View style={S.bentoGrid}>
+      <View style={S.bentoRow}>
+        <OverviewBentoTile
+          card={dominant}
+          variant="dominant"
+          onAction={onAction}
+        />
+        <View style={S.bentoStackCol}>
+          <OverviewBentoTile
+            card={topRight}
+            variant="compact"
+            onAction={onAction}
+          />
+          <OverviewBentoTile
+            card={bottomRight}
+            variant="compact"
+            onAction={onAction}
+          />
+        </View>
+      </View>
+      {trailingRows.map((row) =>
+        row.length === 1 ? (
+          <OverviewBentoTile
+            key={row[0].id}
+            card={row[0]}
+            variant="wide"
+            onAction={onAction}
+          />
+        ) : (
+          <View key={`${row[0].id}-${row[1].id}`} style={S.bentoRow}>
+            <OverviewBentoTile
+              card={row[0]}
+              variant="compact"
+              onAction={onAction}
+            />
+            <OverviewBentoTile
+              card={row[1]}
+              variant="compact"
+              onAction={onAction}
+            />
+          </View>
+        ),
+      )}
+    </View>
+  );
+}
+
+function OverviewBentoTile({
   card,
+  variant,
   onAction,
 }: {
   card: OverviewSheetCardModel;
+  variant: "dominant" | "compact" | "wide";
   onAction: (action: OverviewCardAction) => void;
 }) {
+  const { bento } = card;
+  const hasAlertDot =
+    card.badge?.tone === "warning" || card.badge?.tone === "danger";
+  const alertDotColor =
+    card.badge?.tone === "danger" ? C.red : C.amber;
+
+  const primaryColorStyle =
+    bento.primaryTone === "positive"
+      ? S.overviewSheetHeadlinePositive
+      : bento.primaryTone === "danger"
+        ? S.overviewSheetHeadlineDanger
+        : undefined;
+
+  const metaToneStyle =
+    bento.metaTone === "positive"
+      ? S.overviewPulseBadgeTextPositive
+      : bento.metaTone === "warning"
+        ? S.overviewPulseBadgeTextWarning
+        : bento.metaTone === "danger"
+          ? S.overviewPulseBadgeTextDanger
+          : undefined;
+
+  if (variant === "wide") {
+    const hasBars = Boolean(card.bars && card.bars.length > 0);
+    const hasStacked = Boolean(card.stackedBar && card.stackedBar.length > 0);
+    const hasFacts = Boolean(card.facts && card.facts.length > 0);
+
+    return (
+      <Pressable
+        onPress={() => onAction(card.action)}
+        accessibilityRole="button"
+        accessibilityLabel={`${card.title}: ${bento.primary}`}
+        style={({ pressed }) => [
+          S.bentoTile,
+          S.bentoTileWide,
+          pressed && S.pressedSoft,
+        ]}
+      >
+        <View style={S.bentoTileTop}>
+          <View style={S.bentoTileTopLeft}>
+            <View style={S.bentoIcon}>
+              <Ionicons name={card.icon} size={16} color={C.green} />
+            </View>
+            <Text numberOfLines={1} style={S.bentoWideTitle}>
+              {card.title}
+            </Text>
+          </View>
+          <View style={S.bentoTileTopRight}>
+            {card.badge ? (
+              <View
+                style={[
+                  S.overviewPulseBadge,
+                  card.badge.tone === "positive" && S.overviewPulseBadgePositive,
+                  card.badge.tone === "warning" && S.overviewPulseBadgeWarning,
+                  card.badge.tone === "danger" && S.overviewPulseBadgeDanger,
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    S.overviewPulseBadgeText,
+                    card.badge.tone === "positive" &&
+                      S.overviewPulseBadgeTextPositive,
+                    card.badge.tone === "warning" &&
+                      S.overviewPulseBadgeTextWarning,
+                    card.badge.tone === "danger" &&
+                      S.overviewPulseBadgeTextDanger,
+                  ]}
+                >
+                  {card.badge.text}
+                </Text>
+              </View>
+            ) : null}
+            <Ionicons name="chevron-forward" size={15} color={C.muted} />
+          </View>
+        </View>
+
+        <View style={S.bentoWideBody}>
+          {hasBars ? (
+            <>
+              <View style={S.bentoStackedBar}>
+                {card.bars!.slice(0, 4).map((bar) => (
+                  <View
+                    key={bar.key}
+                    style={[
+                      S.overviewPulseBarSeg,
+                      {
+                        flex: Math.max(4, bar.pct),
+                        backgroundColor: bar.color,
+                      },
+                    ]}
+                  />
+                ))}
+              </View>
+              <View style={S.bentoWideChips}>
+                {card.bars!.slice(0, 3).map((bar) => (
+                  <View key={bar.key} style={S.bentoWideChip}>
+                    <View
+                      style={[
+                        S.overviewPulseDot,
+                        { backgroundColor: bar.color },
+                      ]}
+                    />
+                    <Text numberOfLines={1} style={S.bentoWideChipText}>
+                      {bar.label}{" "}
+                      <Text style={S.bentoWideChipVal}>{bar.valueText}</Text>
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </>
+          ) : hasStacked ? (
+            <>
+              <View style={S.bentoPrimaryRow}>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  style={[S.bentoPrimary, primaryColorStyle]}
+                >
+                  {bento.primary}
+                </Text>
+                {bento.primaryUnit ? (
+                  <Text style={S.bentoPrimaryUnit}>{bento.primaryUnit}</Text>
+                ) : null}
+              </View>
+              <View style={S.bentoStackedBar}>
+                {card.stackedBar!.map((seg) =>
+                  seg.flex > 0 ? (
+                    <View
+                      key={seg.key}
+                      style={[
+                        S.overviewPulseBarSeg,
+                        { flex: seg.flex, backgroundColor: seg.color },
+                      ]}
+                    />
+                  ) : null,
+                )}
+              </View>
+              <View style={S.bentoWideChips}>
+                {card.stackedBar!.map((seg) => (
+                  <View key={seg.key} style={S.bentoWideChip}>
+                    <View
+                      style={[
+                        S.overviewPulseDot,
+                        { backgroundColor: seg.color },
+                      ]}
+                    />
+                    <Text numberOfLines={1} style={S.bentoWideChipText}>
+                      {seg.label}{" "}
+                      <Text style={S.bentoWideChipVal}>{seg.valueText}</Text>
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </>
+          ) : (
+            <>
+              <View style={S.bentoPrimaryRow}>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  style={[S.bentoPrimary, primaryColorStyle]}
+                >
+                  {bento.primary}
+                </Text>
+                {bento.primaryUnit ? (
+                  <Text style={S.bentoPrimaryUnit}>{bento.primaryUnit}</Text>
+                ) : null}
+              </View>
+              {hasFacts ? (
+                <View style={S.bentoWideChips}>
+                  {card.facts!.slice(0, 3).map((fact) => (
+                    <View key={fact.key} style={S.bentoWideChip}>
+                      {fact.dotColor ? (
+                        <View
+                          style={[
+                            S.overviewPulseDot,
+                            { backgroundColor: fact.dotColor },
+                          ]}
+                        />
+                      ) : null}
+                      <Text numberOfLines={1} style={S.bentoWideChipText}>
+                        {fact.label}{" "}
+                        <Text style={S.bentoWideChipVal}>{fact.value}</Text>
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : bento.meta ? (
+                <Text numberOfLines={1} style={[S.bentoMeta, metaToneStyle]}>
+                  {bento.meta}
+                </Text>
+              ) : null}
+            </>
+          )}
+        </View>
+      </Pressable>
+    );
+  }
+
+  if (variant === "dominant") {
+    return (
+      <Pressable
+        onPress={() => onAction(card.action)}
+        accessibilityRole="button"
+        accessibilityLabel={`${card.title}: ${bento.primary}`}
+        style={({ pressed }) => [
+          S.bentoTile,
+          S.bentoTileDominant,
+          pressed && S.pressedSoft,
+        ]}
+      >
+        <View>
+          <View style={S.bentoTileTop}>
+            <View style={[S.bentoIcon, S.bentoIconDominant]}>
+              <Ionicons name={card.icon} size={18} color={C.green} />
+            </View>
+            <View style={S.bentoTileTopRight}>
+              {hasAlertDot ? (
+                <View
+                  style={[
+                    S.bentoStatusDot,
+                    { backgroundColor: alertDotColor },
+                  ]}
+                />
+              ) : null}
+              <Ionicons name="chevron-forward" size={15} color={C.muted} />
+            </View>
+          </View>
+
+          <Text numberOfLines={1} style={[S.bentoLabel, S.bentoLabelDominant]}>
+            {card.title}
+          </Text>
+          <View style={S.bentoPrimaryRow}>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.68}
+              style={[S.bentoPrimary, S.bentoPrimaryDominant, primaryColorStyle]}
+            >
+              {bento.primary}
+            </Text>
+            {bento.primaryUnit ? (
+              <Text style={S.bentoPrimaryUnit}>{bento.primaryUnit}</Text>
+            ) : null}
+          </View>
+          {bento.meta ? (
+            <Text numberOfLines={1} style={[S.bentoMeta, metaToneStyle]}>
+              {bento.meta}
+            </Text>
+          ) : null}
+        </View>
+
+        <View style={S.bentoDominantFoot}>
+          {card.stackedBar && card.stackedBar.length > 0 ? (
+            <>
+              <View style={S.bentoStackedBar}>
+                {card.stackedBar.map((seg) =>
+                  seg.flex > 0 ? (
+                    <View
+                      key={seg.key}
+                      style={[
+                        S.overviewPulseBarSeg,
+                        { flex: seg.flex, backgroundColor: seg.color },
+                      ]}
+                    />
+                  ) : null,
+                )}
+              </View>
+              <View style={S.bentoStackedLegend}>
+                {card.stackedBar.map((seg) => (
+                  <View key={seg.key} style={S.bentoStackedLegendRow}>
+                    <View style={S.bentoStackedLegendLeft}>
+                      <View
+                        style={[
+                          S.overviewPulseDot,
+                          { backgroundColor: seg.color },
+                        ]}
+                      />
+                      <Text
+                        numberOfLines={1}
+                        style={S.bentoStackedLegendLabel}
+                      >
+                        {seg.label}
+                      </Text>
+                    </View>
+                    <Text numberOfLines={1} style={S.bentoStackedLegendVal}>
+                      {seg.valueText}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </>
+          ) : card.bars && card.bars.length > 0 ? (
+            <View style={S.bentoStackedLegend}>
+              {card.bars.slice(0, 2).map((bar) => (
+                <View key={bar.key} style={S.bentoStackedLegendRow}>
+                  <View style={S.bentoStackedLegendLeft}>
+                    <View
+                      style={[
+                        S.overviewPulseDot,
+                        { backgroundColor: bar.color },
+                      ]}
+                    />
+                    <Text numberOfLines={1} style={S.bentoStackedLegendLabel}>
+                      {bar.label}
+                    </Text>
+                  </View>
+                  <Text numberOfLines={1} style={S.bentoStackedLegendVal}>
+                    {bar.pct}%
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : card.facts && card.facts.length > 0 ? (
+            <View style={S.bentoStackedLegend}>
+              {card.facts.slice(0, 2).map((fact) => (
+                <View key={fact.key} style={S.bentoStackedLegendRow}>
+                  <Text numberOfLines={1} style={S.bentoStackedLegendLabel}>
+                    {fact.label}
+                  </Text>
+                  <Text numberOfLines={1} style={S.bentoStackedLegendVal}>
+                    {fact.value}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : bento.progressPct !== undefined ? (
+            <View style={S.bentoMiniTrack}>
+              <View
+                style={[
+                  S.bentoMiniFill,
+                  {
+                    width: `${Math.min(100, Math.max(4, bento.progressPct))}%`,
+                    backgroundColor: bento.progressColor ?? C.green,
+                  },
+                ]}
+              />
+            </View>
+          ) : null}
+        </View>
+      </Pressable>
+    );
+  }
+
+  // Compact 1-row tile
   return (
     <Pressable
       onPress={() => onAction(card.action)}
       accessibilityRole="button"
-      accessibilityLabel={`${card.title}${card.headline ? `: ${card.headline}` : ""}`}
-      style={({ pressed }) => [S.overviewSheetCard, pressed && S.pressedSoft]}
+      accessibilityLabel={`${card.title}: ${bento.primary}`}
+      style={({ pressed }) => [
+        S.bentoTile,
+        S.bentoTileCompact,
+        pressed && S.pressedSoft,
+      ]}
     >
-      <View style={S.overviewSheetHead}>
-        <View style={S.overviewSheetHeadLeft}>
-          <View style={S.overviewSheetIcon}>
-            <Ionicons name={card.icon} size={18} color={C.green} />
+      <View>
+        <View style={S.bentoTileTop}>
+          <View style={S.bentoIcon}>
+            <Ionicons name={card.icon} size={15} color={C.green} />
           </View>
-          <View style={S.overviewSheetTitleWrap}>
-            <Text numberOfLines={1} style={S.overviewSheetKicker}>
-              {card.kicker}
-            </Text>
-            <Text style={S.overviewSheetTitle}>{card.title}</Text>
+          <View style={S.bentoTileTopRight}>
+            {hasAlertDot ? (
+              <View
+                style={[S.bentoStatusDot, { backgroundColor: alertDotColor }]}
+              />
+            ) : null}
+            <Ionicons name="chevron-forward" size={14} color={C.muted} />
           </View>
         </View>
-        {card.badge ? (
-          <View
-            style={[
-              S.overviewPulseBadge,
-              card.badge.tone === "positive" && S.overviewPulseBadgePositive,
-              card.badge.tone === "warning" && S.overviewPulseBadgeWarning,
-              card.badge.tone === "danger" && S.overviewPulseBadgeDanger,
-            ]}
-          >
-            <Text
-              numberOfLines={1}
-              style={[
-                S.overviewPulseBadgeText,
-                card.badge.tone === "positive" &&
-                  S.overviewPulseBadgeTextPositive,
-                card.badge.tone === "warning" &&
-                  S.overviewPulseBadgeTextWarning,
-                card.badge.tone === "danger" && S.overviewPulseBadgeTextDanger,
-              ]}
-            >
-              {card.badge.text}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-
-      {card.headline ? (
-        <View style={S.overviewSheetHeadlineWrap}>
+        <Text numberOfLines={1} style={S.bentoLabel}>
+          {card.title}
+        </Text>
+        <View style={S.bentoPrimaryRow}>
           <Text
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.72}
-            style={[
-              S.overviewSheetHeadline,
-              card.headlineTone === "positive" &&
-                S.overviewSheetHeadlinePositive,
-              card.headlineTone === "danger" && S.overviewSheetHeadlineDanger,
-            ]}
+            style={[S.bentoPrimary, primaryColorStyle]}
           >
-            {card.headline}
+            {bento.primary}
           </Text>
-          {card.headlineSub ? (
-            <Text style={S.overviewSheetHeadlineSub}>{card.headlineSub}</Text>
+          {bento.primaryUnit ? (
+            <Text style={S.bentoPrimaryUnit}>{bento.primaryUnit}</Text>
           ) : null}
         </View>
-      ) : null}
-
-      {card.stackedBar && card.stackedBar.length > 0 ? (
-        <>
-          <View style={S.overviewPulseBar}>
-            {card.stackedBar.map((seg) =>
-              seg.flex > 0 ? (
-                <View
-                  key={seg.key}
-                  style={[
-                    S.overviewPulseBarSeg,
-                    { flex: seg.flex, backgroundColor: seg.color },
-                  ]}
-                />
-              ) : null,
-            )}
-          </View>
-          <View style={S.overviewPulseStats}>
-            {card.stackedBar.map((seg) => (
-              <View key={seg.key} style={S.overviewPulseStatCol}>
-                <View style={S.overviewPulseStatLabelRow}>
-                  <View
-                    style={[
-                      S.overviewPulseDot,
-                      { backgroundColor: seg.color },
-                    ]}
-                  />
-                  <Text numberOfLines={1} style={S.overviewPulseStatLabel}>
-                    {seg.label}
-                  </Text>
-                </View>
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.72}
-                  style={S.overviewPulseStatValue}
-                >
-                  {seg.valueText}
-                </Text>
-              </View>
-            ))}
-          </View>
-        </>
-      ) : null}
-
-      {card.bars && card.bars.length > 0 ? (
-        <View style={S.overviewSheetBars}>
-          {card.bars.map((bar) => (
-            <View key={bar.key} style={S.overviewSheetBarRow}>
-              <View style={S.overviewSheetBarTop}>
-                <View style={S.overviewSheetBarLeft}>
-                  <View
-                    style={[
-                      S.overviewPulseDot,
-                      { backgroundColor: bar.color },
-                    ]}
-                  />
-                  <Text numberOfLines={1} style={S.overviewSheetBarLabel}>
-                    {bar.label}
-                  </Text>
-                </View>
-                <View style={S.overviewSheetBarRight}>
-                  <Text numberOfLines={1} style={S.overviewSheetBarVal}>
-                    {bar.valueText}
-                  </Text>
-                  {bar.statusBadge ? (
-                    <View
-                      style={[
-                        S.overviewSheetMiniStatus,
-                        bar.statusBadge.tone === "positive" &&
-                          S.overviewPulseBadgePositive,
-                        bar.statusBadge.tone === "warning" &&
-                          S.overviewPulseBadgeWarning,
-                        bar.statusBadge.tone === "danger" &&
-                          S.overviewPulseBadgeDanger,
-                      ]}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          S.overviewSheetMiniStatusText,
-                          bar.statusBadge.tone === "positive" &&
-                            S.overviewPulseBadgeTextPositive,
-                          bar.statusBadge.tone === "warning" &&
-                            S.overviewPulseBadgeTextWarning,
-                          bar.statusBadge.tone === "danger" &&
-                            S.overviewPulseBadgeTextDanger,
-                        ]}
-                      >
-                        {bar.statusBadge.text}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-              </View>
-              <View style={S.overviewSheetTrack}>
-                <View
-                  style={[
-                    S.overviewSheetFill,
-                    {
-                      width: `${Math.min(100, Math.max(2, bar.pct))}%`,
-                      backgroundColor: bar.color,
-                    },
-                  ]}
-                />
-              </View>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      {card.facts && card.facts.length > 0 ? (
-        <View style={S.overviewSheetFacts}>
-          {card.facts.map((fact) => (
-            <View key={fact.key} style={S.overviewSheetFactRow}>
-              <View style={S.overviewSheetFactLeft}>
-                {fact.dotColor ? (
-                  <View
-                    style={[
-                      S.overviewPulseDot,
-                      { backgroundColor: fact.dotColor },
-                    ]}
-                  />
-                ) : null}
-                <Text numberOfLines={1} style={S.overviewSheetFactLabel}>
-                  {fact.label}
-                </Text>
-              </View>
-              <Text
-                numberOfLines={1}
-                style={[
-                  S.overviewSheetFactValue,
-                  fact.tone === "positive" && S.overviewPulseBadgeTextPositive,
-                  fact.tone === "warning" && S.overviewPulseBadgeTextWarning,
-                  fact.tone === "danger" && S.overviewPulseBadgeTextDanger,
-                ]}
-              >
-                {fact.value}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      {card.callout ? (
-        <View
-          style={[
-            S.overviewSheetCallout,
-            card.callout.tone === "positive" && S.overviewSheetCalloutPositive,
-            card.callout.tone === "warning" && S.overviewSheetCalloutWarning,
-            card.callout.tone === "danger" && S.overviewSheetCalloutDanger,
-          ]}
-        >
-          <Ionicons
-            name={card.callout.icon}
-            size={15}
-            color={
-              card.callout.tone === "positive"
-                ? C.green
-                : card.callout.tone === "warning"
-                  ? C.amber
-                  : card.callout.tone === "danger"
-                    ? C.red
-                    : C.sub
-            }
-            style={{ marginTop: 1 }}
-          />
-          <Text
-            style={[
-              S.overviewSheetCalloutText,
-              card.callout.tone === "positive" &&
-                S.overviewSheetCalloutTextPositive,
-              card.callout.tone === "warning" &&
-                S.overviewSheetCalloutTextWarning,
-              card.callout.tone === "danger" &&
-                S.overviewSheetCalloutTextDanger,
-            ]}
-          >
-            {card.callout.text}
+        {bento.meta ? (
+          <Text numberOfLines={1} style={[S.bentoMeta, metaToneStyle]}>
+            {bento.meta}
           </Text>
-        </View>
-      ) : null}
-
-      <View style={S.overviewSheetFooter}>
-        <View style={S.overviewSheetFooterLink}>
-          <Text style={S.overviewSheetFooterLinkText}>{card.actionLabel}</Text>
-          <Ionicons name="chevron-forward" size={14} color={C.green} />
-        </View>
-        {card.secondaryAction ? (
-          <Pressable
-            onPress={(e) => {
-              e.stopPropagation();
-              onAction(card.secondaryAction!.action);
-            }}
-            hitSlop={8}
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              S.overviewSheetFooterSecondary,
-              pressed && S.pressedSoft,
-            ]}
-          >
-            <Text style={S.overviewSheetFooterSecondaryText}>
-              {card.secondaryAction.label}
-            </Text>
-          </Pressable>
         ) : null}
       </View>
+
+      {bento.progressPct !== undefined && bento.progressPct > 0 ? (
+        <View style={S.bentoMiniTrack}>
+          <View
+            style={[
+              S.bentoMiniFill,
+              {
+                width: `${Math.min(100, Math.max(4, bento.progressPct))}%`,
+                backgroundColor: bento.progressColor ?? C.green,
+              },
+            ]}
+          />
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -1243,7 +1476,7 @@ function OverviewCustomizeModal({
           <SheetHandle />
           <View style={S.sortSheetHead}>
             <Text style={S.sortSheetTitle}>
-              {tr("Tilpass ark", "Customize sheets")}
+              {tr("Tilpass oversikten", "Customize overview")}
             </Text>
             <Pressable
               onPress={onClose}
@@ -1256,16 +1489,16 @@ function OverviewCustomizeModal({
           </View>
           <Text style={S.overviewCustomizeSub}>
             {tr(
-              "Velg hvilke ark du vil se på forsiden, og endre rekkefølgen. Minst ett ark må være aktivt.",
-              "Choose which sheets to show on the home screen and reorder them. At least one sheet must stay active.",
+              "Velg hvilke fliser du vil se på forsiden, og endre rekkefølgen. Den første flisen vises som hovedflis.",
+              "Choose which tiles to show on the home screen and reorder them. The first tile is shown as the main tile.",
             )}
           </Text>
 
           <ScrollView showsVerticalScrollIndicator={false}>
             <Text style={S.overviewCustomizeGroupLabel}>
               {tr(
-                `AKTIVE ARK (${activeEntries.length})`,
-                `ACTIVE SHEETS (${activeEntries.length})`,
+                `AKTIVE FLISER (${activeEntries.length})`,
+                `ACTIVE TILES (${activeEntries.length})`,
               )}
             </Text>
             {activeEntries.map((entry, idx) => {
@@ -1338,7 +1571,7 @@ function OverviewCustomizeModal({
             {inactiveEntries.length > 0 ? (
               <>
                 <Text style={S.overviewCustomizeGroupLabel}>
-                  {tr("FLERE ARK DU KAN LEGGE TIL", "MORE SHEETS TO ADD")}
+                  {tr("FLERE FLISER DU KAN LEGGE TIL", "MORE TILES TO ADD")}
                 </Text>
                 {inactiveEntries.map((entry) => {
                   const title = isEn ? entry.titleEn : entry.titleNb;

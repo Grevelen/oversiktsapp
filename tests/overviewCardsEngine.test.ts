@@ -118,16 +118,21 @@ describe("overviewCardsEngine (full-width customizable sheets)", () => {
     assert.equal(dashboard.isCustomized, false);
     assert.equal(dashboard.cards.length, 4);
 
-    // 1. Weekly safe-to-spend
+    // 1. Weekly surplus (non-advisory wording + Bento preview)
     const weekly = dashboard.cards[0];
     assert.equal(weekly.id, "weekly-safe-spend");
+    assert.equal(weekly.title, "Per uke");
+    assert.ok(weekly.bento.primary.length > 0);
+    assert.equal(weekly.bento.primaryUnit, "/ uke");
     assert.ok(weekly.headline?.includes("/ uke"));
     assert.ok(weekly.headlineSub?.includes("per dag"));
     assert.equal(weekly.stackedBar?.length, 3);
 
-    // 2. Money leaks + duplicate warning
+    // 2. Top spending + duplicate notice
     const leaks = dashboard.cards[1];
     assert.equal(leaks.id, "money-leaks");
+    assert.equal(leaks.title, "Største poster");
+    assert.equal(leaks.bento.primary, "Bolig");
     assert.ok((leaks.bars?.length ?? 0) >= 2);
     assert.equal(leaks.callout?.tone, "warning");
     assert.match(leaks.callout?.text ?? "", /Mulig duplikat.*Spotify/);
@@ -135,6 +140,7 @@ describe("overviewCardsEngine (full-width customizable sheets)", () => {
     // 3. Goals on track (1 behind plan, buffer covers 3 months)
     const goals = dashboard.cards[2];
     assert.equal(goals.id, "goals-on-track");
+    assert.equal(goals.title, "Sparing og mål");
     assert.equal(goals.badge?.tone, "warning");
     assert.match(goals.badge?.text ?? "", /1 bak plan/);
     assert.match(goals.headlineSub ?? "", /Buffer dekker 3 mnd/);
@@ -142,9 +148,29 @@ describe("overviewCardsEngine (full-width customizable sheets)", () => {
     // 4. Proportional expense split (60% Alex / 40% Kim)
     const split = dashboard.cards[3];
     assert.equal(split.id, "expense-split");
+    assert.equal(split.title, "Fordeling");
     assert.equal(split.callout?.tone, "positive");
     assert.match(split.callout?.text ?? "", /Alex 60 %/);
     assert.match(split.callout?.text ?? "", /Kim 40 %/);
+
+    // Solo personal budget swaps expense-split -> fixed-baseline automatically when not customized
+    const soloData = migrateAppData({
+      onboardingComplete: true,
+      budgetType: "personal",
+      people: [],
+      incomes: [{ id: "i1", name: "Lønn", category: "Arbeid", monthly: 45000 }],
+      expenses: [{ id: "e1", name: "Husleie", category: "Bolig", monthly: 14000 }],
+    });
+    const soloDash = buildOverviewDashboard({
+      data: soloData,
+      budget: calculateBudget(soloData, monthKey),
+      monthKey,
+      annual: false,
+      personFilter: "all",
+      locale: "nb",
+      now,
+    });
+    assert.equal(soloDash.cards[3].id, "fixed-baseline");
   });
 
   it("renders the 4 default business sheets: result, break-even/runway, owner payout, and state money", () => {

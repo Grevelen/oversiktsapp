@@ -1057,7 +1057,10 @@ function GoalCard({
                     color: C.green,
                   }}
                 >
-                  {tr("Forslag ut fra budsjettet", "Suggestion from your budget")}
+                  {tr(
+                    "Regneeksempler fra budsjettet",
+                    "Examples from your budget",
+                  )}
                 </Text>
               </View>
               <Text
@@ -1069,8 +1072,8 @@ function GoalCard({
                 }}
               >
                 {tr(
-                  `Du har ${kr(Math.round(monthlySurplus))}/mnd til overs i budsjettet.`,
-                  `You have ${kr(Math.round(monthlySurplus))}/mo left over in your budget.`,
+                  `Registrert til overs: ${kr(Math.round(monthlySurplus))}/mnd.`,
+                  `Recorded surplus: ${kr(Math.round(monthlySurplus))}/mo.`,
                 )}
               </Text>
               <View
@@ -1093,10 +1096,11 @@ function GoalCard({
                         {
                           paddingHorizontal: 10,
                           paddingVertical: 6,
-                          borderRadius: 999,
+                          borderRadius: 12,
                           backgroundColor: active ? C.green : C.white,
                           borderWidth: 1,
                           borderColor: active ? C.green : C.line,
+                          alignItems: "center",
                         },
                         pressed && S.pressedSubtle,
                       ]}
@@ -1106,9 +1110,21 @@ function GoalCard({
                           fontSize: 12,
                           fontWeight: "800",
                           color: active ? C.white : C.ink,
+                          fontVariant: ["tabular-nums"],
                         }}
                       >
                         {kr(opt.monthly)}/{tr("mnd", "mo")}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 10,
+                          fontWeight: "700",
+                          color: active ? "rgba(255,255,255,0.82)" : C.muted,
+                          marginTop: 1,
+                          fontVariant: ["tabular-nums"],
+                        }}
+                      >
+                        {fmtPct(opt.shareOfSurplusPct, locale)}
                       </Text>
                     </Pressable>
                   );
@@ -1124,12 +1140,12 @@ function GoalCard({
               >
                 {activeSuggestion.monthsToGoal !== null
                   ? tr(
-                      `Med ${kr(activeSuggestion.monthly)}/mnd når du målet på ca. ${durationText(activeSuggestion.monthsToGoal, locale)}.`,
-                      `At ${kr(activeSuggestion.monthly)}/mo you will reach the goal in about ${durationText(activeSuggestion.monthsToGoal, locale)}.`,
+                      `Med ${kr(activeSuggestion.monthly)}/mnd utgjør innbetalingene målbeløpet på ca. ${durationText(activeSuggestion.monthsToGoal, locale)} (uten renter/avkastning).`,
+                      `At ${kr(activeSuggestion.monthly)}/mo, contributions reach the target in about ${durationText(activeSuggestion.monthsToGoal, locale)} (excluding interest/returns).`,
                     )
                   : tr(
-                      `Tilsvarer ${fmtPct(activeSuggestion.shareOfSurplusPct, locale)} av det som er til overs hver måned.`,
-                      `Equals ${fmtPct(activeSuggestion.shareOfSurplusPct, locale)} of your remaining monthly surplus.`,
+                      `Tilsvarer ${fmtPct(activeSuggestion.shareOfSurplusPct, locale)} av registrert overskudd per måned.`,
+                      `Equals ${fmtPct(activeSuggestion.shareOfSurplusPct, locale)} of your recorded monthly surplus.`,
                     )}
               </Text>
               <Pressable
@@ -1145,14 +1161,32 @@ function GoalCard({
                   {isBusiness
                     ? tr(
                         `Sett fast avsetning til ${kr(activeSuggestion.monthly)}/mnd`,
-                        `Set transfer to ${kr(activeSuggestion.monthly)}/mo`,
+                        `Set monthly transfer to ${kr(activeSuggestion.monthly)}/mo`,
                       )
                     : tr(
                         `Sett fast sparing til ${kr(activeSuggestion.monthly)}/mnd`,
-                        `Set saving to ${kr(activeSuggestion.monthly)}/mo`,
+                        `Set monthly saving to ${kr(activeSuggestion.monthly)}/mo`,
                       )}
                 </Text>
               </Pressable>
+              <Text
+                style={{
+                  fontSize: 10.5,
+                  color: C.muted,
+                  marginTop: 7,
+                  lineHeight: 15,
+                }}
+              >
+                {goal.category === "Fond"
+                  ? tr(
+                      "Kun regneeksempel basert på dine tall. Fondsverdier svinger — avkastning, risiko og gebyrer er ikke medregnet.",
+                      "Calculation example based on your figures only. Fund values fluctuate — returns, risk, and fees are not included.",
+                    )
+                  : tr(
+                      "Regneeksempel basert kun på tallene du har lagt inn. Du velger beløp selv.",
+                      "Calculation example based solely on the figures you entered. You choose the amount yourself.",
+                    )}
+              </Text>
             </View>
           ) : (
             <View style={S.goalForecast}>

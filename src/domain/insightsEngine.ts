@@ -875,16 +875,16 @@ export function buildInsights(
     recs.push({
       id: "buffer-missing",
       title: isBusiness
-        ? tr("Opprett en driftsbuffer", "Create an operating reserve")
-        : tr("Opprett en buffer", "Create an emergency fund"),
+        ? tr("Ingen driftsbuffer registrert", "No operating reserve recorded")
+        : tr("Ingen buffer registrert", "No emergency fund recorded"),
       detail: isBusiness
         ? tr(
-            "En driftsbuffer gjør det enklere å følge likviditetsreserven til uforutsette kostnader.",
-            "An operating reserve makes it easier to track liquidity set aside for unexpected costs.",
+            "Ingen sparepost er registrert i kategorien Buffer ennå. En egen post gjør det enklere å følge oppsparte reserver.",
+            "No reserve is recorded in the Buffer category yet. Adding one makes it easier to track funds set aside.",
           )
         : tr(
-            "En buffer gjør det enklere å følge oppsparte midler til uforutsette utgifter.",
-            "An emergency fund makes it easier to track savings for unexpected expenses.",
+            "Ingen sparepost er registrert i kategorien Buffer ennå. En egen post gjør det enklere å følge oppsparte midler.",
+            "No savings entry is recorded in the Buffer category yet. Adding one makes it easier to track funds set aside.",
           ),
       icon: "wallet-outline",
       target: "Sparing",
