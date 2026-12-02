@@ -35,7 +35,10 @@ import { workspaceKey } from "../../domain/migrations";
 import { equalSplits, normalizeSplits } from "../../domain/peopleEngine";
 import { getSelectedFilterIds } from "../../domain/statisticsEngine";
 import { goalUsesTargetDate } from "../../domain/budgetEngine";
-import { upsertBalanceSnapshot } from "../../domain/savingsHistoryEngine";
+import {
+  isTaxableIncomeCategory,
+  upsertBalanceSnapshot,
+} from "../../domain/savingsHistoryEngine";
 import {
   getExpenseGroups,
   getIncomeGroups,
@@ -811,7 +814,10 @@ export function ItemFormModal({
       const incomeName = canonicalCategory || "Inntekt";
       const parsedGross = num(fields.grossAmount || "");
       const parsedTax = Math.min(100, Math.max(0, num(fields.taxRate || "")));
-      const saveGross = !bt || bt !== "business" ? incomeUseGross && parsedGross > 0 : false;
+      const isTaxable =
+        bt !== "business" &&
+        isTaxableIncomeCategory(canonicalCategory, fields.category);
+      const saveGross = isTaxable && incomeUseGross && parsedGross > 0;
 
       saveIncome(
         {

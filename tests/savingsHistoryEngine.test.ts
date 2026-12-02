@@ -6,6 +6,7 @@ import {
   calculateNetFromGross,
   calculateSavingsSuggestions,
   computeBalanceTrend,
+  isTaxableIncomeCategory,
   normalizeBalanceHistory,
   removeBalanceSnapshot,
   upsertBalanceSnapshot,
@@ -148,6 +149,25 @@ describe("calculateNetFromGross — gross salary & tax rate", () => {
     assert.equal(calculateNetFromGross(50000, -10).net, 50000);
     assert.equal(calculateNetFromGross(50000, 140).net, 0);
     assert.equal(calculateNetFromGross(0, 30).net, 0);
+  });
+
+  it("identifies taxable income categories and excludes tax-free ones", () => {
+    assert.equal(isTaxableIncomeCategory("Lønn"), true);
+    assert.equal(isTaxableIncomeCategory("Bonus"), true);
+    assert.equal(isTaxableIncomeCategory("Foreldrepenger"), true);
+    assert.equal(isTaxableIncomeCategory("Alderspensjon"), true);
+    assert.equal(isTaxableIncomeCategory("Utbytte"), true);
+    assert.equal(isTaxableIncomeCategory(undefined, "Fastlønn"), true);
+
+    assert.equal(isTaxableIncomeCategory("Barnetrygd"), false);
+    assert.equal(isTaxableIncomeCategory("Barnebidrag"), false);
+    assert.equal(isTaxableIncomeCategory("Stipend"), false);
+    assert.equal(isTaxableIncomeCategory("Studielån"), false);
+    assert.equal(isTaxableIncomeCategory("Gave / arv"), false);
+    assert.equal(isTaxableIncomeCategory("Skattepenger"), false);
+    assert.equal(isTaxableIncomeCategory("Kjøregodtgjørelse / utlegg"), false);
+    assert.equal(isTaxableIncomeCategory("Bostøtte"), false);
+    assert.equal(isTaxableIncomeCategory(""), false);
   });
 });
 

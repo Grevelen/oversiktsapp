@@ -169,6 +169,84 @@ export function buildCombinedSavingsHistory(
   });
 }
 
+export const TAXABLE_INCOME_CATEGORIES = new Set<string>([
+  // Arbeid
+  "Lønn",
+  "Overtid / tillegg",
+  "Feriepenger",
+  "Bonus",
+  "Honorar",
+  // Bedrift og næring
+  "Salgsinntekt",
+  "Fakturert oppdrag",
+  "Næringsinntekt",
+  // Trygd og pensjon (skattepliktige ytelser)
+  "Sykepenger",
+  "AAP / arbeidsavklaring",
+  "Uføretrygd",
+  "Dagpenger",
+  "Alderspensjon",
+  "AFP / tjenestepensjon",
+  // Familie (skattepliktig)
+  "Foreldrepenger",
+  // Kapital og eiendom
+  "Leieinntekt",
+  "Renteinntekt",
+  "Utbytte",
+  "Aksje- / fondssalg",
+]);
+
+const TAXABLE_INCOME_KEYWORDS = [
+  "lonn",
+  "salary",
+  "wage",
+  "overtid",
+  "overtime",
+  "feriepenger",
+  "holiday pay",
+  "bonus",
+  "honorar",
+  "fee",
+  "sykepenger",
+  "sick pay",
+  "uforetrygd",
+  "disability",
+  "dagpenger",
+  "unemployment",
+  "pensjon",
+  "pension",
+  "foreldrepenger",
+  "parental",
+  "utbytte",
+  "dividend",
+  "renteinntekt",
+  "interest income",
+  "leieinntekt",
+  "rental income",
+  "naringsinntekt",
+  "business income",
+];
+
+const foldIncomeText = (value: string): string =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(/ø/g, "o")
+    .replace(/æ/g, "ae")
+    .replace(/å/g, "a");
+
+export function isTaxableIncomeCategory(
+  canonicalCategory?: string | null,
+  rawCategory?: string | null,
+): boolean {
+  if (canonicalCategory && TAXABLE_INCOME_CATEGORIES.has(canonicalCategory)) {
+    return true;
+  }
+  const candidate = foldIncomeText(rawCategory || canonicalCategory || "");
+  if (!candidate) return false;
+  return TAXABLE_INCOME_KEYWORDS.some((kw) => candidate.includes(kw));
+}
+
 export function calculateNetFromGross(
   gross: number,
   taxRate: number,

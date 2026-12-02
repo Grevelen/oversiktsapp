@@ -25,7 +25,10 @@ import {
   kr,
   num,
 } from "../../domain/formatters";
-import { calculateNetFromGross } from "../../domain/savingsHistoryEngine";
+import {
+  calculateNetFromGross,
+  isTaxableIncomeCategory,
+} from "../../domain/savingsHistoryEngine";
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
@@ -94,6 +97,9 @@ export function IncomeForm({
     !isBusiness &&
     (exactMatch?.label === "Lønn" ||
       normalizeCategoryText(fields.category || "") === "lonn");
+  const isTaxableIncome =
+    !isBusiness &&
+    isTaxableIncomeCategory(exactMatch?.label, fields.category);
 
   const periodChoices = isSalary
     ? ([
@@ -184,7 +190,7 @@ export function IncomeForm({
         label={
           isBusiness
             ? tr("Beløp (eks. mva)", "Amount (excl. VAT)")
-            : useGrossTax
+            : isTaxableIncome && useGrossTax
               ? tr("Beregnet utbetalt (netto)", "Calculated net payout")
               : isSalary
                 ? tr("Utbetalt beløp", "Net amount")
@@ -205,7 +211,7 @@ export function IncomeForm({
         inputRef={amountInputRef}
         onFocus={onInputFocus}
       />
-      {!isBusiness ? (
+      {isTaxableIncome ? (
         <View style={{ marginTop: -2, marginBottom: 12 }}>
           <View
             style={{
@@ -278,7 +284,9 @@ export function IncomeForm({
                   color: useGrossTax ? C.green : C.sub,
                 }}
               >
-                {tr("Fra bruttolønn", "From gross")}
+                {isSalary
+                  ? tr("Fra bruttolønn", "From gross salary")
+                  : tr("Fra brutto", "From gross")}
               </Text>
             </Pressable>
           </View>
