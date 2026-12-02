@@ -846,20 +846,16 @@ export function OverviewScreen({
           ) : null}
         </>
       ) : null}
-      <View style={S.overviewSectionHead}>
-        <Text style={S.sectionTitle}>{dashboard.sectionTitle}</Text>
+      <View style={S.bentoSectionHead}>
+        <Text style={S.bentoSectionTitle}>{dashboard.sectionTitle}</Text>
         <Pressable
           onPress={() => setCustomizeOpen(true)}
-          hitSlop={6}
+          hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel={tr("Tilpass oversikten", "Customize overview")}
-          style={({ pressed }) => [
-            S.overviewCustomizeBtn,
-            pressed && S.pressedSoft,
-          ]}
+          style={({ pressed }) => [pressed && S.pressedSubtle]}
         >
-          <Ionicons name="options-outline" size={14} color={C.green} />
-          <Text style={S.overviewCustomizeBtnText}>
+          <Text style={S.bentoSectionAction}>
             {tr("Tilpass", "Customize")}
           </Text>
         </Pressable>
@@ -868,6 +864,11 @@ export function OverviewScreen({
         cards={dashboard.cards}
         onAction={handleDashboardAction}
       />
+      <View style={S.bentoSectionHead}>
+        <Text style={S.bentoSectionTitle}>
+          {tr("Fordeling og analyse", "Breakdown & analytics")}
+        </Text>
+      </View>
       <Pressable
         onPress={openStatistics}
         accessibilityRole="button"
@@ -878,7 +879,7 @@ export function OverviewScreen({
         style={({ pressed }) => [S.bentoActionRow, pressed && S.pressedSoft]}
       >
         <View style={S.insightsToggleLeft}>
-          <Ionicons name="bar-chart-outline" size={18} color={C.green} />
+          <Ionicons name="bar-chart-outline" size={19} color={C.green} />
           <Text style={S.insightsToggleText}>
             {tr("Statistikk og fordeling", "Statistics & breakdown")}
           </Text>
@@ -890,7 +891,7 @@ export function OverviewScreen({
               style={[S.personDot, { backgroundColor: p.color }]}
             />
           ))}
-          <Ionicons name="chevron-forward" size={18} color={C.green} />
+          <Ionicons name="chevron-forward" size={18} color={C.muted} />
         </View>
       </Pressable>
       <OverviewCustomizeModal
@@ -904,6 +905,109 @@ export function OverviewScreen({
         onReset={handleResetOverviewCards}
       />
     </>
+  );
+}
+
+const BENTO_ACCENT: Record<OverviewCardId, string> = {
+  "weekly-safe-spend": "#0C624E",
+  "money-leaks": "#A8453C",
+  "goals-on-track": "#2E5E8C",
+  "expense-split": "#2B7A78",
+  "upcoming-renewals": "#95610F",
+  "loan-breakdown": "#A8453C",
+  "fixed-baseline": "#5B6661",
+  "insurance-subs": "#6B4C7A",
+  "business-result": "#0C624E",
+  "break-even-runway": "#2E5E8C",
+  "owner-payout": "#0C624E",
+  "state-money": "#95610F",
+  departments: "#2B7A78",
+  "software-saas": "#6B4C7A",
+  "payroll-cogs": "#A8453C",
+};
+
+function BentoRingChart({
+  segments,
+  centerValue,
+  centerSub,
+}: {
+  segments: { value: number; color: string }[];
+  centerValue: string;
+  centerSub?: string;
+}) {
+  const TOTAL_SLOTS = 36;
+  const active = segments.filter((s) => s.value > 0);
+  const slotColors: string[] = [];
+
+  if (active.length === 0) {
+    for (let i = 0; i < TOTAL_SLOTS; i++) slotColors.push(C.track);
+  } else if (active.length === 1) {
+    const filled = Math.max(
+      2,
+      Math.min(TOTAL_SLOTS, Math.round((active[0].value / 100) * TOTAL_SLOTS)),
+    );
+    for (let i = 0; i < TOTAL_SLOTS; i++) {
+      slotColors.push(i < filled ? active[0].color : C.track);
+    }
+  } else {
+    // Allocate slots proportionally with a crisp 1-slot breathing gap between arcs
+    const gapSlots = active.length;
+    const usableSlots = TOTAL_SLOTS - gapSlots;
+    const sum = active.reduce((acc, s) => acc + s.value, 0) || 1;
+    const counts = active.map((s) =>
+      Math.max(2, Math.round((s.value / sum) * usableSlots)),
+    );
+    let diff = counts.reduce((a, b) => a + b, 0) - usableSlots;
+    while (diff > 0) {
+      let maxIdx = 0;
+      for (let i = 1; i < counts.length; i++) {
+        if (counts[i] > counts[maxIdx]) maxIdx = i;
+      }
+      if (counts[maxIdx] <= 2) break;
+      counts[maxIdx] -= 1;
+      diff -= 1;
+    }
+    while (diff < 0) {
+      counts[0] += 1;
+      diff += 1;
+    }
+    for (let i = 0; i < active.length; i++) {
+      for (let k = 0; k < counts[i]; k++) slotColors.push(active[i].color);
+      slotColors.push("transparent");
+    }
+    while (slotColors.length < TOTAL_SLOTS) slotColors.push("transparent");
+  }
+
+  return (
+    <View style={S.bentoRingWrap}>
+      {slotColors.slice(0, TOTAL_SLOTS).map((color, idx) => (
+        <View
+          key={idx}
+          style={[
+            S.bentoRingSeg,
+            {
+              backgroundColor: color,
+              transform: [{ rotate: `${idx * 10}deg` }, { translateY: -36 }],
+            },
+          ]}
+        />
+      ))}
+      <View style={S.bentoRingCenter}>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+          style={S.bentoRingValue}
+        >
+          {centerValue}
+        </Text>
+        {centerSub ? (
+          <Text numberOfLines={1} style={S.bentoRingSub}>
+            {centerSub}
+          </Text>
+        ) : null}
+      </View>
+    </View>
   );
 }
 
@@ -921,62 +1025,31 @@ function OverviewBentoGrid({
       <View style={S.bentoGrid}>
         <OverviewBentoTile
           card={cards[0]}
-          variant="wide"
+          variant="featured"
           onAction={onAction}
         />
       </View>
     );
   }
 
-  if (cards.length === 2) {
-    return (
-      <View style={S.bentoGrid}>
-        <View style={S.bentoRow}>
-          <OverviewBentoTile
-            card={cards[0]}
-            variant="compact"
-            onAction={onAction}
-          />
-          <OverviewBentoTile
-            card={cards[1]}
-            variant="compact"
-            onAction={onAction}
-          />
-        </View>
-      </View>
-    );
-  }
-
-  // 3+ cards: Asymmetric Bento hero block (1 dominant 2-row cell left + 2 stacked compact cells right)
-  // followed by balanced 2-column rows (or a clean full-width tile if 1 card remains).
-  const [dominant, topRight, bottomRight, ...rest] = cards;
-  const trailingRows: OverviewSheetCardModel[][] = [];
+  // Apple Health-inspired rhythm:
+  // 1) Top full-width featured Bento card (score/headline + legend + radial ring)
+  // 2) Balanced pairs of spacious square Bento tiles (2 side-by-side)
+  // 3) Clean full-width Bento card if an odd tile remains at the end
+  const [featured, ...rest] = cards;
+  const rows: OverviewSheetCardModel[][] = [];
   for (let i = 0; i < rest.length; i += 2) {
-    trailingRows.push(rest.slice(i, i + 2));
+    rows.push(rest.slice(i, i + 2));
   }
 
   return (
     <View style={S.bentoGrid}>
-      <View style={S.bentoRow}>
-        <OverviewBentoTile
-          card={dominant}
-          variant="dominant"
-          onAction={onAction}
-        />
-        <View style={S.bentoStackCol}>
-          <OverviewBentoTile
-            card={topRight}
-            variant="compact"
-            onAction={onAction}
-          />
-          <OverviewBentoTile
-            card={bottomRight}
-            variant="compact"
-            onAction={onAction}
-          />
-        </View>
-      </View>
-      {trailingRows.map((row) =>
+      <OverviewBentoTile
+        card={featured}
+        variant="featured"
+        onAction={onAction}
+      />
+      {rows.map((row) =>
         row.length === 1 ? (
           <OverviewBentoTile
             key={row[0].id}
@@ -988,12 +1061,12 @@ function OverviewBentoGrid({
           <View key={`${row[0].id}-${row[1].id}`} style={S.bentoRow}>
             <OverviewBentoTile
               card={row[0]}
-              variant="compact"
+              variant="square"
               onAction={onAction}
             />
             <OverviewBentoTile
               card={row[1]}
-              variant="compact"
+              variant="square"
               onAction={onAction}
             />
           </View>
@@ -1009,21 +1082,22 @@ function OverviewBentoTile({
   onAction,
 }: {
   card: OverviewSheetCardModel;
-  variant: "dominant" | "compact" | "wide";
+  variant: "featured" | "square" | "wide";
   onAction: (action: OverviewCardAction) => void;
 }) {
+  const { tr } = useI18n();
   const { bento } = card;
+  const accent = BENTO_ACCENT[card.id] ?? C.green;
   const hasAlertDot =
     card.badge?.tone === "warning" || card.badge?.tone === "danger";
-  const alertDotColor =
-    card.badge?.tone === "danger" ? C.red : C.amber;
+  const alertDotColor = card.badge?.tone === "danger" ? C.red : C.amber;
 
-  const primaryColorStyle =
-    bento.primaryTone === "positive"
-      ? S.overviewSheetHeadlinePositive
-      : bento.primaryTone === "danger"
-        ? S.overviewSheetHeadlineDanger
-        : undefined;
+  const primaryColor =
+    bento.primaryTone === "danger"
+      ? C.red
+      : variant === "square"
+        ? accent
+        : C.ink;
 
   const metaToneStyle =
     bento.metaTone === "positive"
@@ -1033,6 +1107,170 @@ function OverviewBentoTile({
         : bento.metaTone === "danger"
           ? S.overviewPulseBadgeTextDanger
           : undefined;
+
+  if (variant === "featured") {
+    const hasStacked = Boolean(card.stackedBar && card.stackedBar.length > 0);
+    const hasBars = Boolean(card.bars && card.bars.length > 0);
+    const hasFacts = Boolean(card.facts && card.facts.length > 0);
+
+    let ringSegments: { value: number; color: string }[] | null = null;
+    let ringCenter = "";
+    let ringSub: string | undefined;
+
+    if (hasStacked) {
+      ringSegments = card.stackedBar!.map((s) => ({
+        value: s.flex,
+        color: s.color,
+      }));
+      const lastSeg = card.stackedBar![card.stackedBar!.length - 1];
+      ringCenter = lastSeg.valueText;
+      ringSub =
+        card.id === "business-result"
+          ? tr("fri", "free")
+          : card.id === "loan-breakdown"
+            ? tr("avdrag", "equity")
+            : tr("overs", "left");
+    } else if (hasBars) {
+      ringSegments = card.bars!.slice(0, 3).map((b) => ({
+        value: Math.max(4, b.pct),
+        color: b.color,
+      }));
+      ringCenter = `${card.bars![0].pct} %`;
+      ringSub = card.bars![0].label.slice(0, 9);
+    } else if (bento.progressPct !== undefined && bento.progressPct > 0) {
+      ringSegments = [
+        { value: bento.progressPct, color: bento.progressColor ?? accent },
+      ];
+      ringCenter = `${Math.round(bento.progressPct)} %`;
+    }
+
+    const noteText =
+      card.headlineSub ||
+      (card.callout ? card.callout.text : undefined) ||
+      bento.meta;
+
+    return (
+      <Pressable
+        onPress={() => onAction(card.action)}
+        accessibilityRole="button"
+        accessibilityLabel={`${card.title}: ${bento.primary}`}
+        style={({ pressed }) => [
+          S.bentoTile,
+          S.bentoTileFeatured,
+          pressed && S.pressedSoft,
+        ]}
+      >
+        <View style={S.bentoTileTop}>
+          <View style={S.bentoTileTopLeft}>
+            <Ionicons name={card.icon} size={17} color={accent} />
+            <Text
+              numberOfLines={1}
+              style={[
+                S.bentoTileTitle,
+                S.bentoTileTitleFeatured,
+                { color: accent },
+              ]}
+            >
+              {card.title}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={17} color={C.muted} />
+        </View>
+
+        <View style={S.bentoFeaturedBody}>
+          <View style={S.bentoFeaturedLeft}>
+            <View style={S.bentoPrimaryRow}>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.68}
+                style={[
+                  S.bentoPrimaryFeatured,
+                  bento.primaryTone === "danger" && { color: C.red },
+                ]}
+              >
+                {bento.primary}
+              </Text>
+              {bento.primaryUnit ? (
+                <Text style={S.bentoPrimaryUnit}>{bento.primaryUnit}</Text>
+              ) : null}
+            </View>
+
+            {hasStacked ? (
+              <View style={S.bentoFeaturedLegend}>
+                {card.stackedBar!.map((seg) => (
+                  <View key={seg.key} style={S.bentoFeaturedLegendRow}>
+                    <View
+                      style={[
+                        S.bentoLegendDot,
+                        { backgroundColor: seg.color },
+                      ]}
+                    />
+                    <Text numberOfLines={1} style={S.bentoFeaturedLegendText}>
+                      {seg.label}:{" "}
+                      <Text style={S.bentoFeaturedLegendVal}>
+                        {seg.valueText}
+                      </Text>
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : hasBars ? (
+              <View style={S.bentoFeaturedLegend}>
+                {card.bars!.slice(0, 3).map((bar) => (
+                  <View key={bar.key} style={S.bentoFeaturedLegendRow}>
+                    <View
+                      style={[
+                        S.bentoLegendDot,
+                        { backgroundColor: bar.color },
+                      ]}
+                    />
+                    <Text numberOfLines={1} style={S.bentoFeaturedLegendText}>
+                      {bar.label}:{" "}
+                      <Text style={S.bentoFeaturedLegendVal}>
+                        {bar.valueText}
+                      </Text>
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : hasFacts ? (
+              <View style={S.bentoFeaturedLegend}>
+                {card.facts!.slice(0, 3).map((fact) => (
+                  <View key={fact.key} style={S.bentoFeaturedLegendRow}>
+                    <View
+                      style={[
+                        S.bentoLegendDot,
+                        { backgroundColor: fact.dotColor ?? accent },
+                      ]}
+                    />
+                    <Text numberOfLines={1} style={S.bentoFeaturedLegendText}>
+                      {fact.label}:{" "}
+                      <Text style={S.bentoFeaturedLegendVal}>{fact.value}</Text>
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </View>
+
+          {ringSegments ? (
+            <BentoRingChart
+              segments={ringSegments}
+              centerValue={ringCenter}
+              centerSub={ringSub}
+            />
+          ) : null}
+        </View>
+
+        {noteText ? (
+          <Text numberOfLines={2} style={S.bentoFeaturedNote}>
+            {noteText}
+          </Text>
+        ) : null}
+      </Pressable>
+    );
+  }
 
   if (variant === "wide") {
     const hasBars = Boolean(card.bars && card.bars.length > 0);
@@ -1052,10 +1290,11 @@ function OverviewBentoTile({
       >
         <View style={S.bentoTileTop}>
           <View style={S.bentoTileTopLeft}>
-            <View style={S.bentoIcon}>
-              <Ionicons name={card.icon} size={16} color={C.green} />
-            </View>
-            <Text numberOfLines={1} style={S.bentoWideTitle}>
+            <Ionicons name={card.icon} size={16} color={accent} />
+            <Text
+              numberOfLines={1}
+              style={[S.bentoTileTitle, { color: accent }]}
+            >
               {card.title}
             </Text>
           </View>
@@ -1085,19 +1324,19 @@ function OverviewBentoTile({
                 </Text>
               </View>
             ) : null}
-            <Ionicons name="chevron-forward" size={15} color={C.muted} />
+            <Ionicons name="chevron-forward" size={16} color={C.muted} />
           </View>
         </View>
 
         <View style={S.bentoWideBody}>
           {hasBars ? (
             <>
-              <View style={S.bentoStackedBar}>
+              <View style={S.bentoWideBar}>
                 {card.bars!.slice(0, 4).map((bar) => (
                   <View
                     key={bar.key}
                     style={[
-                      S.overviewPulseBarSeg,
+                      S.bentoChunkySeg,
                       {
                         flex: Math.max(4, bar.pct),
                         backgroundColor: bar.color,
@@ -1111,7 +1350,7 @@ function OverviewBentoTile({
                   <View key={bar.key} style={S.bentoWideChip}>
                     <View
                       style={[
-                        S.overviewPulseDot,
+                        S.bentoLegendDot,
                         { backgroundColor: bar.color },
                       ]}
                     />
@@ -1130,7 +1369,10 @@ function OverviewBentoTile({
                   numberOfLines={1}
                   adjustsFontSizeToFit
                   minimumFontScale={0.75}
-                  style={[S.bentoPrimary, primaryColorStyle]}
+                  style={[
+                    S.bentoPrimaryWide,
+                    bento.primaryTone === "danger" && { color: C.red },
+                  ]}
                 >
                   {bento.primary}
                 </Text>
@@ -1138,13 +1380,13 @@ function OverviewBentoTile({
                   <Text style={S.bentoPrimaryUnit}>{bento.primaryUnit}</Text>
                 ) : null}
               </View>
-              <View style={S.bentoStackedBar}>
+              <View style={S.bentoWideBar}>
                 {card.stackedBar!.map((seg) =>
                   seg.flex > 0 ? (
                     <View
                       key={seg.key}
                       style={[
-                        S.overviewPulseBarSeg,
+                        S.bentoChunkySeg,
                         { flex: seg.flex, backgroundColor: seg.color },
                       ]}
                     />
@@ -1156,7 +1398,7 @@ function OverviewBentoTile({
                   <View key={seg.key} style={S.bentoWideChip}>
                     <View
                       style={[
-                        S.overviewPulseDot,
+                        S.bentoLegendDot,
                         { backgroundColor: seg.color },
                       ]}
                     />
@@ -1175,7 +1417,10 @@ function OverviewBentoTile({
                   numberOfLines={1}
                   adjustsFontSizeToFit
                   minimumFontScale={0.75}
-                  style={[S.bentoPrimary, primaryColorStyle]}
+                  style={[
+                    S.bentoPrimaryWide,
+                    bento.primaryTone === "danger" && { color: C.red },
+                  ]}
                 >
                   {bento.primary}
                 </Text>
@@ -1190,7 +1435,7 @@ function OverviewBentoTile({
                       {fact.dotColor ? (
                         <View
                           style={[
-                            S.overviewPulseDot,
+                            S.bentoLegendDot,
                             { backgroundColor: fact.dotColor },
                           ]}
                         />
@@ -1203,7 +1448,7 @@ function OverviewBentoTile({
                   ))}
                 </View>
               ) : bento.meta ? (
-                <Text numberOfLines={1} style={[S.bentoMeta, metaToneStyle]}>
+                <Text numberOfLines={1} style={[S.bentoSquareMeta, metaToneStyle]}>
                   {bento.meta}
                 </Text>
               ) : null}
@@ -1214,152 +1459,12 @@ function OverviewBentoTile({
     );
   }
 
-  if (variant === "dominant") {
-    return (
-      <Pressable
-        onPress={() => onAction(card.action)}
-        accessibilityRole="button"
-        accessibilityLabel={`${card.title}: ${bento.primary}`}
-        style={({ pressed }) => [
-          S.bentoTile,
-          S.bentoTileDominant,
-          pressed && S.pressedSoft,
-        ]}
-      >
-        <View>
-          <View style={S.bentoTileTop}>
-            <View style={[S.bentoIcon, S.bentoIconDominant]}>
-              <Ionicons name={card.icon} size={18} color={C.green} />
-            </View>
-            <View style={S.bentoTileTopRight}>
-              {hasAlertDot ? (
-                <View
-                  style={[
-                    S.bentoStatusDot,
-                    { backgroundColor: alertDotColor },
-                  ]}
-                />
-              ) : null}
-              <Ionicons name="chevron-forward" size={15} color={C.muted} />
-            </View>
-          </View>
+  // Spacious square Bento tile (2 side-by-side, Apple Health Sleep/Vitals style)
+  const isIndividualBands =
+    card.id === "goals-on-track" || card.id === "break-even-runway";
+  const hasBars = Boolean(card.bars && card.bars.length > 0);
+  const hasStacked = Boolean(card.stackedBar && card.stackedBar.length > 0);
 
-          <Text numberOfLines={1} style={[S.bentoLabel, S.bentoLabelDominant]}>
-            {card.title}
-          </Text>
-          <View style={S.bentoPrimaryRow}>
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.68}
-              style={[S.bentoPrimary, S.bentoPrimaryDominant, primaryColorStyle]}
-            >
-              {bento.primary}
-            </Text>
-            {bento.primaryUnit ? (
-              <Text style={S.bentoPrimaryUnit}>{bento.primaryUnit}</Text>
-            ) : null}
-          </View>
-          {bento.meta ? (
-            <Text numberOfLines={1} style={[S.bentoMeta, metaToneStyle]}>
-              {bento.meta}
-            </Text>
-          ) : null}
-        </View>
-
-        <View style={S.bentoDominantFoot}>
-          {card.stackedBar && card.stackedBar.length > 0 ? (
-            <>
-              <View style={S.bentoStackedBar}>
-                {card.stackedBar.map((seg) =>
-                  seg.flex > 0 ? (
-                    <View
-                      key={seg.key}
-                      style={[
-                        S.overviewPulseBarSeg,
-                        { flex: seg.flex, backgroundColor: seg.color },
-                      ]}
-                    />
-                  ) : null,
-                )}
-              </View>
-              <View style={S.bentoStackedLegend}>
-                {card.stackedBar.map((seg) => (
-                  <View key={seg.key} style={S.bentoStackedLegendRow}>
-                    <View style={S.bentoStackedLegendLeft}>
-                      <View
-                        style={[
-                          S.overviewPulseDot,
-                          { backgroundColor: seg.color },
-                        ]}
-                      />
-                      <Text
-                        numberOfLines={1}
-                        style={S.bentoStackedLegendLabel}
-                      >
-                        {seg.label}
-                      </Text>
-                    </View>
-                    <Text numberOfLines={1} style={S.bentoStackedLegendVal}>
-                      {seg.valueText}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            </>
-          ) : card.bars && card.bars.length > 0 ? (
-            <View style={S.bentoStackedLegend}>
-              {card.bars.slice(0, 2).map((bar) => (
-                <View key={bar.key} style={S.bentoStackedLegendRow}>
-                  <View style={S.bentoStackedLegendLeft}>
-                    <View
-                      style={[
-                        S.overviewPulseDot,
-                        { backgroundColor: bar.color },
-                      ]}
-                    />
-                    <Text numberOfLines={1} style={S.bentoStackedLegendLabel}>
-                      {bar.label}
-                    </Text>
-                  </View>
-                  <Text numberOfLines={1} style={S.bentoStackedLegendVal}>
-                    {bar.pct}%
-                  </Text>
-                </View>
-              ))}
-            </View>
-          ) : card.facts && card.facts.length > 0 ? (
-            <View style={S.bentoStackedLegend}>
-              {card.facts.slice(0, 2).map((fact) => (
-                <View key={fact.key} style={S.bentoStackedLegendRow}>
-                  <Text numberOfLines={1} style={S.bentoStackedLegendLabel}>
-                    {fact.label}
-                  </Text>
-                  <Text numberOfLines={1} style={S.bentoStackedLegendVal}>
-                    {fact.value}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          ) : bento.progressPct !== undefined ? (
-            <View style={S.bentoMiniTrack}>
-              <View
-                style={[
-                  S.bentoMiniFill,
-                  {
-                    width: `${Math.min(100, Math.max(4, bento.progressPct))}%`,
-                    backgroundColor: bento.progressColor ?? C.green,
-                  },
-                ]}
-              />
-            </View>
-          ) : null}
-        </View>
-      </Pressable>
-    );
-  }
-
-  // Compact 1-row tile
   return (
     <Pressable
       onPress={() => onAction(card.action)}
@@ -1367,60 +1472,111 @@ function OverviewBentoTile({
       accessibilityLabel={`${card.title}: ${bento.primary}`}
       style={({ pressed }) => [
         S.bentoTile,
-        S.bentoTileCompact,
+        S.bentoTileSquare,
         pressed && S.pressedSoft,
       ]}
     >
-      <View>
-        <View style={S.bentoTileTop}>
-          <View style={S.bentoIcon}>
-            <Ionicons name={card.icon} size={15} color={C.green} />
-          </View>
-          <View style={S.bentoTileTopRight}>
-            {hasAlertDot ? (
-              <View
-                style={[S.bentoStatusDot, { backgroundColor: alertDotColor }]}
-              />
-            ) : null}
-            <Ionicons name="chevron-forward" size={14} color={C.muted} />
-          </View>
-        </View>
-        <Text numberOfLines={1} style={S.bentoLabel}>
+      <View style={S.bentoTileTop}>
+        <Text
+          numberOfLines={1}
+          style={[S.bentoTileTitle, { color: accent }]}
+        >
           {card.title}
         </Text>
-        <View style={S.bentoPrimaryRow}>
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.72}
-            style={[S.bentoPrimary, primaryColorStyle]}
-          >
-            {bento.primary}
-          </Text>
-          {bento.primaryUnit ? (
-            <Text style={S.bentoPrimaryUnit}>{bento.primaryUnit}</Text>
+        <View style={S.bentoTileTopRight}>
+          {hasAlertDot ? (
+            <View
+              style={[S.bentoStatusDot, { backgroundColor: alertDotColor }]}
+            />
           ) : null}
+          <Ionicons name="chevron-forward" size={15} color={C.muted} />
         </View>
+      </View>
+
+      <View style={S.bentoSquareVisual}>
+        {hasBars && isIndividualBands ? (
+          <>
+            {card.bars!.slice(0, 2).map((bar) => (
+              <View key={bar.key} style={S.bentoBandTrack}>
+                <View
+                  style={[
+                    S.bentoBandFill,
+                    {
+                      width: `${Math.min(100, Math.max(14, bar.pct))}%`,
+                      backgroundColor: bar.color,
+                    },
+                  ]}
+                >
+                  <View style={S.bentoBandPip} />
+                </View>
+              </View>
+            ))}
+          </>
+        ) : hasBars ? (
+          <View style={S.bentoChunkyBar}>
+            {card.bars!.slice(0, 3).map((bar) => (
+              <View
+                key={bar.key}
+                style={[
+                  S.bentoChunkySeg,
+                  {
+                    flex: Math.max(6, bar.pct),
+                    backgroundColor: bar.color,
+                  },
+                ]}
+              />
+            ))}
+          </View>
+        ) : hasStacked ? (
+          <View style={S.bentoChunkyBar}>
+            {card.stackedBar!.map((seg) =>
+              seg.flex > 0 ? (
+                <View
+                  key={seg.key}
+                  style={[
+                    S.bentoChunkySeg,
+                    { flex: seg.flex, backgroundColor: seg.color },
+                  ]}
+                />
+              ) : null,
+            )}
+          </View>
+        ) : bento.progressPct !== undefined && bento.progressPct > 0 ? (
+          <View style={S.bentoBandTrack}>
+            <View
+              style={[
+                S.bentoBandFill,
+                {
+                  width: `${Math.min(100, Math.max(14, bento.progressPct))}%`,
+                  backgroundColor: bento.progressColor ?? accent,
+                },
+              ]}
+            >
+              <View style={S.bentoBandPip} />
+            </View>
+          </View>
+        ) : null}
+
         {bento.meta ? (
-          <Text numberOfLines={1} style={[S.bentoMeta, metaToneStyle]}>
+          <Text numberOfLines={1} style={[S.bentoSquareMeta, metaToneStyle]}>
             {bento.meta}
           </Text>
         ) : null}
       </View>
 
-      {bento.progressPct !== undefined && bento.progressPct > 0 ? (
-        <View style={S.bentoMiniTrack}>
-          <View
-            style={[
-              S.bentoMiniFill,
-              {
-                width: `${Math.min(100, Math.max(4, bento.progressPct))}%`,
-                backgroundColor: bento.progressColor ?? C.green,
-              },
-            ]}
-          />
-        </View>
-      ) : null}
+      <View style={S.bentoPrimaryRow}>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+          style={[S.bentoPrimarySquare, { color: primaryColor }]}
+        >
+          {bento.primary}
+        </Text>
+        {bento.primaryUnit ? (
+          <Text style={S.bentoPrimaryUnit}>{bento.primaryUnit}</Text>
+        ) : null}
+      </View>
     </Pressable>
   );
 }
