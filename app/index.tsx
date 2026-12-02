@@ -1550,6 +1550,27 @@ export default function App() {
                 }}
                 openQuickAdd={() => setQuickAddOpen(true)}
                 openAdd={openAdd}
+                onSetGoalMonthly={(id, monthly) => {
+                  setData((d) => {
+                    const targetGoal = d.goals.find((g) => g.id === id);
+                    const goalLabel = targetGoal
+                      ? translateCategory(targetGoal.name, activeLocale)
+                      : tr("sparing", "savings");
+                    snapshot(
+                      tr(
+                        `Satte fast sparing på ${goalLabel} til ${kr(monthly)}/mnd`,
+                        `Set monthly saving for ${goalLabel} to ${kr(monthly)}/mo`,
+                      ),
+                      d,
+                    );
+                    return {
+                      ...d,
+                      goals: d.goals.map((g) =>
+                        g.id === id ? { ...g, monthly: Math.max(0, monthly) } : g,
+                      ),
+                    };
+                  });
+                }}
                 onJoinWithCode={openJoinWithCodeFromOnboarding}
                 onOpenImport={() => setImportOpen(true)}
                 go={navigateTab}

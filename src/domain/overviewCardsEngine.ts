@@ -126,12 +126,7 @@ export type OverviewDashboardModel = {
 };
 
 export const DEFAULT_OVERVIEW_CARDS: Record<BudgetType, OverviewCardId[]> = {
-  personal: [
-    "weekly-safe-spend",
-    "money-leaks",
-    "goals-on-track",
-    "expense-split",
-  ],
+  personal: ["money-leaks", "goals-on-track", "expense-split"],
   business: [
     "business-result",
     "break-even-runway",
@@ -146,28 +141,20 @@ export const OVERVIEW_CARD_CATALOG: Record<
 > = {
   personal: [
     {
-      id: "weekly-safe-spend",
-      icon: "wallet-outline",
-      titleNb: "Per uke",
-      titleEn: "Per week",
-      descNb: "Registrert overskudd delt på uker og dager etter utgifter og sparing.",
-      descEn: "Recorded surplus divided by weeks and days after expenses and savings.",
-    },
-    {
       id: "money-leaks",
-      icon: "search-outline",
-      titleNb: "Største poster",
-      titleEn: "Top spending",
-      descNb: "Største utgiftskategorier, årskostnad på abonnement og mulige duplikater.",
-      descEn: "Top expense categories, annual subscription costs, and possible duplicates.",
+      icon: "pie-chart-outline",
+      titleNb: "Hvor går pengene?",
+      titleEn: "Where does your money go?",
+      descNb: "Utgiftskategorier, andeler og mulige duplikater i budsjettet.",
+      descEn: "Expense categories, shares, and possible duplicates in your budget.",
     },
     {
       id: "goals-on-track",
       icon: "flag-outline",
       titleNb: "Sparing og mål",
       titleEn: "Savings & goals",
-      descNb: "Oppspart totalt, buffer og fremdrift mot egne sparemål.",
-      descEn: "Total saved, buffer coverage, and progress toward your goals.",
+      descNb: "Oppspart totalt, fremdrift og regneeksempler fra budsjettet.",
+      descEn: "Total saved, progress, and calculation examples from your budget.",
     },
     {
       id: "expense-split",
@@ -176,6 +163,14 @@ export const OVERVIEW_CARD_CATALOG: Record<
       titleEn: "Expense split",
       descNb: "Registrert fordeling per person og beregning etter inntektsandel.",
       descEn: "Recorded share per person and calculation by income share.",
+    },
+    {
+      id: "weekly-safe-spend",
+      icon: "wallet-outline",
+      titleNb: "Per uke",
+      titleEn: "Per week",
+      descNb: "Registrert overskudd delt på uker og dager etter utgifter og sparing.",
+      descEn: "Recorded surplus divided by weeks and days after expenses and savings.",
     },
     {
       id: "upcoming-renewals",
@@ -654,17 +649,17 @@ export function buildOverviewDashboard({
       }
 
       case "money-leaks": {
-        const topCategories = stats.categories.slice(0, 3);
+        const allCategories = stats.categories;
         const annualSubs = totalSubscriptionsMonthly * 12;
         const annualIns = totalInsuranceMonthly * 12;
         const topDup = stats.duplicates[0];
 
-        if (topCategories.length === 0) {
+        if (allCategories.length === 0) {
           return {
             id: cardId,
             icon: "pie-chart-outline",
-            kicker: tr("UTGIFTER", "SPENDING"),
-            title: tr("Største poster", "Top spending"),
+            kicker: tr("KATEGORIER", "CATEGORIES"),
+            title: tr("Hvor går pengene?", "Where does your money go?"),
             bento: {
               primary: "—",
               meta: tr("Ingen utgifter ennå", "No expenses yet"),
@@ -682,7 +677,7 @@ export function buildOverviewDashboard({
           };
         }
 
-        const topCat = topCategories[0];
+        const topCat = allCategories[0];
         const topCatLabel = translateCategory(topCat.name, locale);
         const facts: OverviewFactRow[] = [];
         if (activeSubscriptions.length > 0) {
@@ -711,8 +706,9 @@ export function buildOverviewDashboard({
         return {
           id: cardId,
           icon: "pie-chart-outline",
-          kicker: tr("UTGIFTER", "SPENDING"),
-          title: tr("Største poster", "Top spending"),
+          kicker: tr("KATEGORIER", "CATEGORIES"),
+          title: tr("Hvor går pengene?", "Where does your money go?"),
+          headline: `${kr(Math.round(totals.expense))}${unit}`,
           badge: topDup
             ? {
                 text: tr(
@@ -737,11 +733,11 @@ export function buildOverviewDashboard({
             progressPct: Math.min(100, Math.max(4, topCat.pct)),
             progressColor: topCat.color,
           },
-          bars: topCategories.map((cat) => ({
+          bars: allCategories.map((cat) => ({
             key: cat.name,
             label: translateCategory(cat.name, locale),
             valueText: `${kr(Math.round(cat.amount))} · ${fmtPct(cat.pct, locale)}`,
-            pct: Math.min(100, Math.max(4, cat.pct)),
+            pct: Math.min(100, Math.max(2, cat.pct)),
             color: cat.color,
           })),
           facts: facts.length > 0 ? facts : undefined,

@@ -7,13 +7,15 @@ import type {
   BudgetSummary,
   BudgetType,
   FormKind,
+  Goal,
   Insight,
   OverviewCardId,
   PersonFilter,
   Tab,
 } from "../domain/types";
+import { calculateGoalMetrics } from "../domain/budgetEngine";
 import { resolveBudgetType } from "../domain/catalogs";
-import { kr } from "../domain/formatters";
+import { durationText, fmtPct, kr } from "../domain/formatters";
 import {
   buildOverviewDashboard,
   DEFAULT_OVERVIEW_CARDS,
@@ -21,7 +23,10 @@ import {
   type OverviewCardAction,
   type OverviewSheetCardModel,
 } from "../domain/overviewCardsEngine";
+import { calculateSavingsSuggestions } from "../domain/savingsHistoryEngine";
+import { getBudgetShareForPerson } from "../domain/statisticsEngine";
 import { useI18n } from "../i18n";
+import { translateCategory } from "../i18n/translations";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import { MonthNavigator, SheetHandle, Stat } from "../components/Common";
@@ -45,6 +50,7 @@ export function OverviewScreen({
   openPeople,
   openQuickAdd,
   openAdd,
+  onSetGoalMonthly,
   onJoinWithCode,
   onOpenImport,
   go,
@@ -66,6 +72,7 @@ export function OverviewScreen({
   openPeople: () => void;
   openQuickAdd: () => void;
   openAdd: (kind: Exclude<FormKind, null>) => void;
+  onSetGoalMonthly?: (id: string, monthly: number) => void;
   onJoinWithCode: () => void;
   onOpenImport: () => void;
   go: (t: Tab) => void;
@@ -540,6 +547,60 @@ export function OverviewScreen({
         go={go}
         annual={annual}
       />
+      <View style={S.bentoSectionHead}>
+        <Text style={S.bentoSectionTitle}>{dashboard.sectionTitle}</Text>
+        <Pressable
+          onPress={() => setCustomizeOpen(true)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={tr("Tilpass oversikten", "Customize overview")}
+          style={({ pressed }) => [pressed && S.pressedSubtle]}
+        >
+          <Text style={S.bentoSectionAction}>
+            {tr("Tilpass", "Customize")}
+          </Text>
+        </Pressable>
+      </View>
+      <OverviewBentoGrid
+        cards={dashboard.cards}
+        data={data}
+        budget={budget}
+        personFilter={personFilter}
+        isBusiness={isBusiness}
+        onAction={handleDashboardAction}
+        onSetGoalMonthly={onSetGoalMonthly}
+        onAddGoal={() => openAdd("goal")}
+      />
+      <View style={S.bentoSectionHead}>
+        <Text style={S.bentoSectionTitle}>
+          {tr("Innsikt", "Insights")}
+        </Text>
+      </View>
+      <Pressable
+        onPress={openStatistics}
+        accessibilityRole="button"
+        accessibilityLabel={tr(
+          "Åpne statistikk og fordeling",
+          "Open statistics and breakdown",
+        )}
+        style={({ pressed }) => [S.bentoActionRow, pressed && S.pressedSoft]}
+      >
+        <View style={S.insightsToggleLeft}>
+          <Ionicons name="bar-chart-outline" size={19} color={C.green} />
+          <Text style={S.insightsToggleText}>
+            {tr("Statistikk og fordeling", "Statistics & breakdown")}
+          </Text>
+        </View>
+        <View style={S.overviewPeopleDots}>
+          {data.people.slice(0, 4).map((p) => (
+            <View
+              key={p.id}
+              style={[S.personDot, { backgroundColor: p.color }]}
+            />
+          ))}
+          <Ionicons name="chevron-forward" size={18} color={C.muted} />
+        </View>
+      </Pressable>
       {insights.length > 0 || dismissedCount > 0 ? (
         <Pressable
           onPress={() => {
@@ -579,7 +640,7 @@ export function OverviewScreen({
           <Ionicons
             name={insightsOpen ? "chevron-up" : "chevron-down"}
             size={18}
-            color={C.green}
+            color={C.muted}
           />
         </Pressable>
       ) : null}
@@ -846,54 +907,6 @@ export function OverviewScreen({
           ) : null}
         </>
       ) : null}
-      <View style={S.bentoSectionHead}>
-        <Text style={S.bentoSectionTitle}>{dashboard.sectionTitle}</Text>
-        <Pressable
-          onPress={() => setCustomizeOpen(true)}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={tr("Tilpass oversikten", "Customize overview")}
-          style={({ pressed }) => [pressed && S.pressedSubtle]}
-        >
-          <Text style={S.bentoSectionAction}>
-            {tr("Tilpass", "Customize")}
-          </Text>
-        </Pressable>
-      </View>
-      <OverviewBentoGrid
-        cards={dashboard.cards}
-        onAction={handleDashboardAction}
-      />
-      <View style={S.bentoSectionHead}>
-        <Text style={S.bentoSectionTitle}>
-          {tr("Fordeling og analyse", "Breakdown & analytics")}
-        </Text>
-      </View>
-      <Pressable
-        onPress={openStatistics}
-        accessibilityRole="button"
-        accessibilityLabel={tr(
-          "Åpne statistikk og fordeling",
-          "Open statistics and breakdown",
-        )}
-        style={({ pressed }) => [S.bentoActionRow, pressed && S.pressedSoft]}
-      >
-        <View style={S.insightsToggleLeft}>
-          <Ionicons name="bar-chart-outline" size={19} color={C.green} />
-          <Text style={S.insightsToggleText}>
-            {tr("Statistikk og fordeling", "Statistics & breakdown")}
-          </Text>
-        </View>
-        <View style={S.overviewPeopleDots}>
-          {data.people.slice(0, 4).map((p) => (
-            <View
-              key={p.id}
-              style={[S.personDot, { backgroundColor: p.color }]}
-            />
-          ))}
-          <Ionicons name="chevron-forward" size={18} color={C.muted} />
-        </View>
-      </Pressable>
       <OverviewCustomizeModal
         visible={customizeOpen}
         onClose={() => setCustomizeOpen(false)}
@@ -910,7 +923,7 @@ export function OverviewScreen({
 
 const BENTO_ACCENT: Record<OverviewCardId, string> = {
   "weekly-safe-spend": "#0C624E",
-  "money-leaks": "#A8453C",
+  "money-leaks": "#0C624E",
   "goals-on-track": "#2E5E8C",
   "expense-split": "#2B7A78",
   "upcoming-renewals": "#95610F",
@@ -950,7 +963,6 @@ function BentoRingChart({
       slotColors.push(i < filled ? active[0].color : C.track);
     }
   } else {
-    // Allocate slots proportionally with a crisp 1-slot breathing gap between arcs
     const gapSlots = active.length;
     const usableSlots = TOTAL_SLOTS - gapSlots;
     const sum = active.reduce((acc, s) => acc + s.value, 0) || 1;
@@ -1011,67 +1023,667 @@ function BentoRingChart({
   );
 }
 
-function OverviewBentoGrid({
-  cards,
+function OverviewMoneyBreakdownCard({
+  card,
   onAction,
 }: {
-  cards: OverviewSheetCardModel[];
+  card: OverviewSheetCardModel;
   onAction: (action: OverviewCardAction) => void;
+}) {
+  const { tr } = useI18n();
+  const [showAll, setShowAll] = useState(false);
+  const categories = card.bars || [];
+  const visibleCategories = showAll ? categories : categories.slice(0, 5);
+  const topForBar = categories.slice(0, 5);
+  const otherPct = categories
+    .slice(5)
+    .reduce((acc, c) => acc + Math.max(1, c.pct), 0);
+
+  return (
+    <Pressable
+      onPress={() => onAction(card.action)}
+      accessibilityRole="button"
+      accessibilityLabel={`${card.title}${card.headline ? `: ${card.headline}` : ""}`}
+      style={({ pressed }) => [
+        S.bentoTile,
+        S.bentoTileFeatured,
+        pressed && S.pressedSoft,
+      ]}
+    >
+      <View style={S.bentoTileTop}>
+        <View style={S.bentoTileTopLeft}>
+          <Ionicons name={card.icon} size={17} color={C.green} />
+          <Text
+            numberOfLines={1}
+            style={[
+              S.bentoTileTitle,
+              S.bentoTileTitleFeatured,
+              { color: C.ink },
+            ]}
+          >
+            {card.title}
+          </Text>
+        </View>
+        <View style={S.bentoMoneyHeadRight}>
+          {card.headline ? (
+            <Text numberOfLines={1} style={S.bentoMoneyTotal}>
+              {card.headline}
+            </Text>
+          ) : null}
+          <Ionicons name="chevron-forward" size={16} color={C.muted} />
+        </View>
+      </View>
+
+      {categories.length === 0 ? (
+        <Text style={[S.bentoFeaturedNote, { marginTop: 12 }]}>
+          {card.callout?.text ||
+            tr(
+              "Registrer utgifter eller abonnement for å se fordelingen.",
+              "Add expenses or subscriptions to see the breakdown.",
+            )}
+        </Text>
+      ) : (
+        <>
+          <View style={S.bentoMoneyBar}>
+            {topForBar.map((cat) => (
+              <View
+                key={cat.key}
+                style={[
+                  S.stackedBarSeg,
+                  {
+                    flex: Math.max(2, cat.pct),
+                    backgroundColor: cat.color,
+                  },
+                ]}
+              />
+            ))}
+            {otherPct > 0 ? (
+              <View
+                style={[
+                  S.stackedBarSeg,
+                  { flex: Math.max(2, otherPct), backgroundColor: C.muted },
+                ]}
+              />
+            ) : null}
+          </View>
+
+          <View style={S.statsList}>
+            {visibleCategories.map((cat) => (
+              <View key={cat.key} style={S.statsCatRow}>
+                <View style={S.statsCatTop}>
+                  <View style={S.statsCatLeft}>
+                    <View
+                      style={[S.personDot, { backgroundColor: cat.color }]}
+                    />
+                    <Text numberOfLines={1} style={S.statsRowName}>
+                      {cat.label}
+                    </Text>
+                  </View>
+                  <Text style={S.statsRowValue}>{cat.valueText}</Text>
+                </View>
+                <View style={S.statsMiniTrack}>
+                  <View
+                    style={[
+                      S.statsMiniFill,
+                      {
+                        width: `${Math.min(100, Math.max(2, cat.pct))}%`,
+                        backgroundColor: cat.color,
+                      },
+                    ]}
+                  />
+                </View>
+              </View>
+            ))}
+          </View>
+
+          {categories.length > 5 ? (
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation();
+                setShowAll((v) => !v);
+              }}
+              hitSlop={6}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.statsMoreLink,
+                pressed && S.pressedSubtle,
+              ]}
+            >
+              <Text style={S.statsMoreLinkText}>
+                {showAll
+                  ? tr("Vis færre", "Show fewer")
+                  : tr(
+                      `Vis alle (${categories.length})`,
+                      `Show all (${categories.length})`,
+                    )}
+              </Text>
+              <Ionicons
+                name={showAll ? "chevron-up" : "chevron-down"}
+                size={15}
+                color={C.green}
+              />
+            </Pressable>
+          ) : null}
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+function OverviewSavingsBentoCard({
+  card,
+  data,
+  budget,
+  personFilter,
+  isBusiness,
+  onAction,
+  onSetGoalMonthly,
+  onAddGoal,
+}: {
+  card: OverviewSheetCardModel;
+  data: AppData;
+  budget: BudgetSummary;
+  personFilter: PersonFilter;
+  isBusiness: boolean;
+  onAction: (action: OverviewCardAction) => void;
+  onSetGoalMonthly?: (id: string, monthly: number) => void;
+  onAddGoal: () => void;
+}) {
+  const { tr, locale } = useI18n();
+  const accent = BENTO_ACCENT["goals-on-track"];
+  const monthlySurplus = Math.max(0, Math.round(budget.left));
+
+  const validPersonIds = useMemo(
+    () => new Set(data.people.map((p) => p.id)),
+    [data.people],
+  );
+
+  // Eligible goals with 0 kr/mo that are not already reached
+  const eligibleGoals = useMemo(() => {
+    const out: { goal: Goal; remaining: number; hasTarget: boolean; requiredMonthly: number | null }[] = [];
+    for (const goal of data.goals) {
+      const share =
+        getBudgetShareForPerson(goal.splits, personFilter, validPersonIds) /
+        100;
+      if (share <= 0) continue;
+      if (goal.monthly > 0) continue;
+      const metrics = calculateGoalMetrics(goal);
+      if (metrics.hasTarget && metrics.remaining <= 0) continue;
+      out.push({
+        goal,
+        remaining: metrics.remaining,
+        hasTarget: metrics.hasTarget,
+        requiredMonthly: metrics.requiredMonthly,
+      });
+    }
+    return out;
+  }, [data.goals, personFilter, validPersonIds]);
+
+  const [selectedGoalId, setSelectedGoalId] = useState<string | null>(null);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+
+  const activeEntry =
+    eligibleGoals.find((e) => e.goal.id === selectedGoalId) ??
+    eligibleGoals[0] ??
+    null;
+
+  const suggestions = useMemo(() => {
+    if (monthlySurplus < 100) return [];
+    if (activeEntry) {
+      return calculateSavingsSuggestions({
+        remaining: activeEntry.remaining,
+        hasTarget: activeEntry.hasTarget,
+        monthlySurplus,
+        requiredMonthly: activeEntry.requiredMonthly,
+      });
+    }
+    if (data.goals.length === 0) {
+      return calculateSavingsSuggestions({
+        remaining: 0,
+        hasTarget: false,
+        monthlySurplus,
+        requiredMonthly: null,
+      });
+    }
+    return [];
+  }, [activeEntry, data.goals.length, monthlySurplus]);
+
+  const activeSuggestionIdx =
+    selectedIdx !== null && selectedIdx >= 0 && selectedIdx < suggestions.length
+      ? selectedIdx
+      : suggestions.length >= 2
+        ? 1
+        : 0;
+  const activeSuggestion = suggestions[activeSuggestionIdx];
+
+  const showCalculator =
+    suggestions.length > 0 &&
+    Boolean(activeSuggestion) &&
+    (Boolean(activeEntry && onSetGoalMonthly) || data.goals.length === 0);
+
+  return (
+    <View style={[S.bentoTile, S.bentoTileFeatured]}>
+      <Pressable
+        onPress={() => onAction(card.action)}
+        accessibilityRole="button"
+        accessibilityLabel={`${card.title}: ${card.bento.primary}`}
+        style={({ pressed }) => [pressed && S.pressedSubtle]}
+      >
+        <View style={S.bentoTileTop}>
+          <View style={S.bentoTileTopLeft}>
+            <Ionicons name={card.icon} size={17} color={accent} />
+            <Text
+              numberOfLines={1}
+              style={[
+                S.bentoTileTitle,
+                S.bentoTileTitleFeatured,
+                { color: accent },
+              ]}
+            >
+              {card.title}
+            </Text>
+          </View>
+          <View style={S.bentoTileTopRight}>
+            {card.badge ? (
+              <View
+                style={[
+                  S.overviewPulseBadge,
+                  card.badge.tone === "positive" &&
+                    S.overviewPulseBadgePositive,
+                  card.badge.tone === "warning" && S.overviewPulseBadgeWarning,
+                  card.badge.tone === "danger" && S.overviewPulseBadgeDanger,
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    S.overviewPulseBadgeText,
+                    card.badge.tone === "positive" &&
+                      S.overviewPulseBadgeTextPositive,
+                    card.badge.tone === "warning" &&
+                      S.overviewPulseBadgeTextWarning,
+                    card.badge.tone === "danger" &&
+                      S.overviewPulseBadgeTextDanger,
+                  ]}
+                >
+                  {card.badge.text}
+                </Text>
+              </View>
+            ) : null}
+            <Ionicons name="chevron-forward" size={16} color={C.muted} />
+          </View>
+        </View>
+
+        <View style={S.bentoSavingsHeadStats}>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+            style={S.bentoPrimaryFeatured}
+          >
+            {card.headline || card.bento.primary}
+          </Text>
+          {card.headlineSub ? (
+            <Text style={S.bentoSavingsSub}>{card.headlineSub}</Text>
+          ) : null}
+        </View>
+
+        {card.bars && card.bars.length > 0 ? (
+          <View style={S.bentoSavingsGoalList}>
+            {card.bars.slice(0, 3).map((bar) => (
+              <View key={bar.key} style={S.statsCatRow}>
+                <View style={S.statsCatTop}>
+                  <View style={S.statsCatLeft}>
+                    <View
+                      style={[S.personDot, { backgroundColor: bar.color }]}
+                    />
+                    <Text numberOfLines={1} style={S.statsRowName}>
+                      {bar.label}
+                    </Text>
+                  </View>
+                  <View style={S.overviewSheetBarRight}>
+                    <Text numberOfLines={1} style={S.statsRowValue}>
+                      {bar.valueText}
+                    </Text>
+                    {bar.statusBadge ? (
+                      <View
+                        style={[
+                          S.overviewSheetMiniStatus,
+                          bar.statusBadge.tone === "positive" &&
+                            S.overviewPulseBadgePositive,
+                          bar.statusBadge.tone === "warning" &&
+                            S.overviewPulseBadgeWarning,
+                          bar.statusBadge.tone === "danger" &&
+                            S.overviewPulseBadgeDanger,
+                        ]}
+                      >
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            S.overviewSheetMiniStatusText,
+                            bar.statusBadge.tone === "positive" &&
+                              S.overviewPulseBadgeTextPositive,
+                            bar.statusBadge.tone === "warning" &&
+                              S.overviewPulseBadgeTextWarning,
+                            bar.statusBadge.tone === "danger" &&
+                              S.overviewPulseBadgeTextDanger,
+                          ]}
+                        >
+                          {bar.statusBadge.text}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+                <View style={S.statsMiniTrack}>
+                  <View
+                    style={[
+                      S.statsMiniFill,
+                      {
+                        width: `${Math.min(100, Math.max(2, bar.pct))}%`,
+                        backgroundColor: bar.color,
+                      },
+                    ]}
+                  />
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : card.callout ? (
+          <Text style={S.bentoSavingsSub}>{card.callout.text}</Text>
+        ) : null}
+      </Pressable>
+
+      {showCalculator && activeSuggestion ? (
+        <View style={S.bentoCalcBox}>
+          <View style={S.bentoCalcHead}>
+            <View style={S.bentoCalcHeadLeft}>
+              <Ionicons name="calculator-outline" size={16} color={C.green} />
+              <Text numberOfLines={1} style={S.bentoCalcTitle}>
+                {activeEntry && eligibleGoals.length === 1
+                  ? `${tr("Regneeksempler", "Examples")} · ${translateCategory(activeEntry.goal.name, locale)}`
+                  : tr(
+                      "Regneeksempler fra budsjettet",
+                      "Examples from your budget",
+                    )}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={S.bentoCalcSub}>
+            {tr(
+              `Registrert til overs: ${kr(monthlySurplus)}/mnd.`,
+              `Recorded surplus: ${kr(monthlySurplus)}/mo.`,
+            )}
+          </Text>
+
+          {eligibleGoals.length > 1 ? (
+            <View style={S.bentoCalcGoalTabs}>
+              {eligibleGoals.map((entry) => {
+                const isSelected = activeEntry?.goal.id === entry.goal.id;
+                return (
+                  <Pressable
+                    key={entry.goal.id}
+                    onPress={() => {
+                      setSelectedGoalId(entry.goal.id);
+                      setSelectedIdx(null);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                    style={({ pressed }) => [
+                      S.bentoCalcGoalTab,
+                      isSelected && S.bentoCalcGoalTabActive,
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        S.bentoCalcGoalTabText,
+                        isSelected && S.bentoCalcGoalTabTextActive,
+                      ]}
+                    >
+                      {translateCategory(entry.goal.name, locale)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+
+          <View style={S.bentoCalcChips}>
+            {suggestions.map((opt, idx) => {
+              const active = idx === activeSuggestionIdx;
+              return (
+                <Pressable
+                  key={opt.monthly}
+                  onPress={() => setSelectedIdx(idx)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={({ pressed }) => [
+                    S.bentoCalcChip,
+                    active && S.bentoCalcChipActive,
+                    pressed && S.pressedSubtle,
+                  ]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      S.bentoCalcChipAmt,
+                      active && S.bentoCalcChipAmtActive,
+                    ]}
+                  >
+                    {kr(opt.monthly)}/{tr("mnd", "mo")}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      S.bentoCalcChipPct,
+                      active && S.bentoCalcChipPctActive,
+                    ]}
+                  >
+                    {fmtPct(opt.shareOfSurplusPct, locale)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={S.bentoCalcSummary}>
+            {activeSuggestion.monthsToGoal !== null
+              ? tr(
+                  `Med ${kr(activeSuggestion.monthly)}/mnd utgjør innbetalingene målbeløpet på ca. ${durationText(activeSuggestion.monthsToGoal, locale)} (uten renter/avkastning).`,
+                  `At ${kr(activeSuggestion.monthly)}/mo, contributions reach the target in about ${durationText(activeSuggestion.monthsToGoal, locale)} (excluding interest/returns).`,
+                )
+              : tr(
+                  `Tilsvarer ${fmtPct(activeSuggestion.shareOfSurplusPct, locale)} av registrert overskudd per måned.`,
+                  `Equals ${fmtPct(activeSuggestion.shareOfSurplusPct, locale)} of your recorded monthly surplus.`,
+                )}
+          </Text>
+
+          {activeEntry && onSetGoalMonthly ? (
+            <Pressable
+              onPress={() =>
+                onSetGoalMonthly(activeEntry.goal.id, activeSuggestion.monthly)
+              }
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.primarySmall,
+                { marginTop: 10 },
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <Text style={S.primaryText}>
+                {isBusiness
+                  ? tr(
+                      `Sett fast avsetning til ${kr(activeSuggestion.monthly)}/mnd`,
+                      `Set monthly transfer to ${kr(activeSuggestion.monthly)}/mo`,
+                    )
+                  : tr(
+                      `Sett fast sparing til ${kr(activeSuggestion.monthly)}/mnd`,
+                      `Set monthly saving to ${kr(activeSuggestion.monthly)}/mo`,
+                    )}
+              </Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={onAddGoal}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.primarySmall,
+                { marginTop: 10 },
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <Text style={S.primaryText}>
+                {tr("Opprett sparemål", "Create savings goal")}
+              </Text>
+            </Pressable>
+          )}
+
+          <Text style={S.bentoCalcFootnote}>
+            {activeEntry?.goal.category === "Fond"
+              ? tr(
+                  "Kun regneeksempel basert på dine tall. Fondsverdier svinger — avkastning, risiko og gebyrer er ikke medregnet.",
+                  "Calculation example based on your figures only. Fund values fluctuate — returns, risk, and fees are not included.",
+                )
+              : tr(
+                  "Regneeksempel basert kun på tallene du har lagt inn. Du velger beløp selv.",
+                  "Calculation example based solely on the figures you entered. You choose the amount yourself.",
+                )}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function OverviewBentoGrid({
+  cards,
+  data,
+  budget,
+  personFilter,
+  isBusiness,
+  onAction,
+  onSetGoalMonthly,
+  onAddGoal,
+}: {
+  cards: OverviewSheetCardModel[];
+  data: AppData;
+  budget: BudgetSummary;
+  personFilter: PersonFilter;
+  isBusiness: boolean;
+  onAction: (action: OverviewCardAction) => void;
+  onSetGoalMonthly?: (id: string, monthly: number) => void;
+  onAddGoal: () => void;
 }) {
   if (cards.length === 0) return null;
 
-  if (cards.length === 1) {
-    return (
-      <View style={S.bentoGrid}>
-        <OverviewBentoTile
-          card={cards[0]}
-          variant="featured"
-          onAction={onAction}
-        />
-      </View>
-    );
-  }
+  // Group cards cleanly:
+  // - money-leaks ("Hvor går pengene?") and goals-on-track ("Sparing og mål") always span full width
+  // - First card spans full width (featured) if it isn't already a dedicated full-width card
+  // - Remaining cards pair into spacious 2-up square Bento rows (or full-width if odd)
+  const blocks: (
+    | { kind: "money"; card: OverviewSheetCardModel }
+    | { kind: "savings"; card: OverviewSheetCardModel }
+    | { kind: "featured"; card: OverviewSheetCardModel }
+    | { kind: "wide"; card: OverviewSheetCardModel }
+    | { kind: "pair"; left: OverviewSheetCardModel; right: OverviewSheetCardModel }
+  )[] = [];
 
-  // Apple Health-inspired rhythm:
-  // 1) Top full-width featured Bento card (score/headline + legend + radial ring)
-  // 2) Balanced pairs of spacious square Bento tiles (2 side-by-side)
-  // 3) Clean full-width Bento card if an odd tile remains at the end
-  const [featured, ...rest] = cards;
-  const rows: OverviewSheetCardModel[][] = [];
-  for (let i = 0; i < rest.length; i += 2) {
-    rows.push(rest.slice(i, i + 2));
-  }
+  let pendingSquares: OverviewSheetCardModel[] = [];
+  const flushSquares = () => {
+    for (let i = 0; i < pendingSquares.length; i += 2) {
+      if (i + 1 < pendingSquares.length) {
+        blocks.push({
+          kind: "pair",
+          left: pendingSquares[i],
+          right: pendingSquares[i + 1],
+        });
+      } else {
+        blocks.push({ kind: "wide", card: pendingSquares[i] });
+      }
+    }
+    pendingSquares = [];
+  };
+
+  cards.forEach((card, index) => {
+    if (card.id === "money-leaks") {
+      flushSquares();
+      blocks.push({ kind: "money", card });
+    } else if (card.id === "goals-on-track") {
+      flushSquares();
+      blocks.push({ kind: "savings", card });
+    } else if (index === 0) {
+      blocks.push({ kind: "featured", card });
+    } else {
+      pendingSquares.push(card);
+    }
+  });
+  flushSquares();
 
   return (
     <View style={S.bentoGrid}>
-      <OverviewBentoTile
-        card={featured}
-        variant="featured"
-        onAction={onAction}
-      />
-      {rows.map((row) =>
-        row.length === 1 ? (
-          <OverviewBentoTile
-            key={row[0].id}
-            card={row[0]}
-            variant="wide"
-            onAction={onAction}
-          />
-        ) : (
-          <View key={`${row[0].id}-${row[1].id}`} style={S.bentoRow}>
+      {blocks.map((block) => {
+        if (block.kind === "money") {
+          return (
+            <OverviewMoneyBreakdownCard
+              key={block.card.id}
+              card={block.card}
+              onAction={onAction}
+            />
+          );
+        }
+        if (block.kind === "savings") {
+          return (
+            <OverviewSavingsBentoCard
+              key={block.card.id}
+              card={block.card}
+              data={data}
+              budget={budget}
+              personFilter={personFilter}
+              isBusiness={isBusiness}
+              onAction={onAction}
+              onSetGoalMonthly={onSetGoalMonthly}
+              onAddGoal={onAddGoal}
+            />
+          );
+        }
+        if (block.kind === "featured") {
+          return (
             <OverviewBentoTile
-              card={row[0]}
+              key={block.card.id}
+              card={block.card}
+              variant="featured"
+              onAction={onAction}
+            />
+          );
+        }
+        if (block.kind === "wide") {
+          return (
+            <OverviewBentoTile
+              key={block.card.id}
+              card={block.card}
+              variant="wide"
+              onAction={onAction}
+            />
+          );
+        }
+        return (
+          <View key={`${block.left.id}-${block.right.id}`} style={S.bentoRow}>
+            <OverviewBentoTile
+              card={block.left}
               variant="square"
               onAction={onAction}
             />
             <OverviewBentoTile
-              card={row[1]}
+              card={block.right}
               variant="square"
               onAction={onAction}
             />
           </View>
-        ),
-      )}
+        );
+      })}
     </View>
   );
 }
@@ -1459,9 +2071,8 @@ function OverviewBentoTile({
     );
   }
 
-  // Spacious square Bento tile (2 side-by-side, Apple Health Sleep/Vitals style)
-  const isIndividualBands =
-    card.id === "goals-on-track" || card.id === "break-even-runway";
+  // Spacious square Bento tile (2 side-by-side)
+  const isIndividualBands = card.id === "break-even-runway";
   const hasBars = Boolean(card.bars && card.bars.length > 0);
   const hasStacked = Boolean(card.stackedBar && card.stackedBar.length > 0);
 
