@@ -344,6 +344,7 @@ export function SubscriptionsScreen({
                 >
                   <LinkedGroupCard
                     name={entry.group.name}
+                    icon={entry.group.icon}
                     memberNames={entry.items.map((m) => trCat(m.item.name))}
                     totalAmount={entry.sortValue * mult}
                     period={annual ? tr("år", "yr") : tr("mnd", "mo")}

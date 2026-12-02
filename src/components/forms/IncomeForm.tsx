@@ -18,7 +18,14 @@ import {
   matchCategoryInput,
   normalizeCategoryText,
 } from "../../domain/categoryMatcher";
-import { dateText } from "../../domain/formatters";
+import {
+  dateText,
+  fmtPct,
+  groupDigits,
+  kr,
+  num,
+} from "../../domain/formatters";
+import { calculateNetFromGross } from "../../domain/savingsHistoryEngine";
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
@@ -30,6 +37,9 @@ import { FormDateField } from "./FormDateField";
 export function IncomeForm({
   fields,
   setField,
+  mergeFields,
+  useGrossTax,
+  setUseGrossTax,
   incomeGroup,
   setIncomeGroup,
   incomePeriod,
@@ -46,6 +56,9 @@ export function IncomeForm({
 }: {
   fields: Record<string, string>;
   setField: (key: string, value: string) => void;
+  mergeFields: (patch: Record<string, string>) => void;
+  useGrossTax: boolean;
+  setUseGrossTax: (v: boolean) => void;
   incomeGroup: string | null;
   setIncomeGroup: (group: string | null) => void;
   incomePeriod: Period;
@@ -60,7 +73,7 @@ export function IncomeForm({
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
   personPicker?: ReactNode;
 }) {
-  const { tr, trCat } = useI18n();
+  const { tr, trCat, locale } = useI18n();
   const autoOpenedRef = useRef(false);
   const categoryInputRef = useRef<TextInputInstance>(null);
   const amountInputRef = useRef<TextInputInstance>(null);
@@ -119,24 +132,280 @@ export function IncomeForm({
     }
   };
 
+  const parsedGross = num(fields.grossAmount || "");
+  const parsedTaxRate = num(fields.taxRate || "");
+  const grossCalc = calculateNetFromGross(parsedGross, parsedTaxRate);
+
+  const handleGrossChange = (raw: string) => {
+    const formatted = groupDigits(raw);
+    const nextGross = num(formatted);
+    const nextTax = num(fields.taxRate || "");
+    if (nextGross > 0) {
+      const { net } = calculateNetFromGross(nextGross, nextTax);
+      mergeFields({
+        grossAmount: formatted,
+        monthly: net > 0 ? groupDigits(String(net)) : "",
+      });
+    } else {
+      mergeFields({ grossAmount: formatted, monthly: "" });
+    }
+  };
+
+  const handleTaxRateChange = (raw: string) => {
+    const clean = raw
+      .replace(/%/g, "")
+      .replace(/[^0-9.,]/g, "")
+      .slice(0, 5);
+    const nextTax = num(clean);
+    const nextGross = num(fields.grossAmount || "");
+    if (nextGross > 0) {
+      const { net } = calculateNetFromGross(nextGross, nextTax);
+      mergeFields({
+        taxRate: clean,
+        monthly: net > 0 ? groupDigits(String(net)) : "",
+      });
+    } else {
+      setField("taxRate", clean);
+    }
+  };
+
+  const periodUnitLabel =
+    incomePeriod === "year"
+      ? tr("år", "yr")
+      : incomePeriod === "quarter"
+        ? tr("kv.", "qtr")
+        : incomePeriod === "once"
+          ? ""
+          : tr("mnd", "mo");
+
   return (
     <>
       <AmountHeroField
         label={
           isBusiness
             ? tr("Beløp (eks. mva)", "Amount (excl. VAT)")
-            : isSalary
-              ? tr("Utbetalt beløp", "Net amount")
-              : tr("Beløp", "Amount")
+            : useGrossTax
+              ? tr("Beregnet utbetalt (netto)", "Calculated net payout")
+              : isSalary
+                ? tr("Utbetalt beløp", "Net amount")
+                : tr("Beløp", "Amount")
         }
         value={fields.monthly || ""}
-        onChangeText={(v) => setField("monthly", v)}
+        onChangeText={(v) => {
+          if (useGrossTax) {
+            setUseGrossTax(false);
+            mergeFields({ monthly: v, grossAmount: "", taxRate: "" });
+          } else {
+            setField("monthly", v);
+          }
+        }}
         period={incomePeriod}
         periodOptions={periodChoices}
         onSelectPeriod={setIncomePeriod}
         inputRef={amountInputRef}
         onFocus={onInputFocus}
       />
+      {!isBusiness ? (
+        <View style={{ marginTop: -2, marginBottom: 12 }}>
+          <View
+            style={{
+              flexDirection: "row",
+              backgroundColor: C.bg,
+              borderRadius: 13,
+              padding: 3,
+              gap: 4,
+              borderWidth: 1,
+              borderColor: C.cardHairline,
+            }}
+          >
+            <Pressable
+              onPress={() => setUseGrossTax(false)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: !useGrossTax }}
+              style={({ pressed }) => [
+                {
+                  flex: 1,
+                  paddingVertical: 8,
+                  paddingHorizontal: 10,
+                  borderRadius: 10,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: !useGrossTax ? C.white : "transparent",
+                },
+                pressed && S.pressedSubtle,
+              ]}
+            >
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: !useGrossTax ? "800" : "600",
+                  color: !useGrossTax ? C.green : C.sub,
+                }}
+              >
+                {tr("Netto (utbetalt)", "Net (take-home)")}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setUseGrossTax(true)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: useGrossTax }}
+              style={({ pressed }) => [
+                {
+                  flex: 1,
+                  flexDirection: "row",
+                  gap: 5,
+                  paddingVertical: 8,
+                  paddingHorizontal: 10,
+                  borderRadius: 10,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: useGrossTax ? C.white : "transparent",
+                },
+                pressed && S.pressedSubtle,
+              ]}
+            >
+              <Ionicons
+                name="calculator-outline"
+                size={14}
+                color={useGrossTax ? C.green : C.sub}
+              />
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: useGrossTax ? "800" : "600",
+                  color: useGrossTax ? C.green : C.sub,
+                }}
+              >
+                {tr("Fra bruttolønn", "From gross")}
+              </Text>
+            </Pressable>
+          </View>
+
+          {useGrossTax ? (
+            <View
+              style={[
+                S.personInfoCard,
+                { marginTop: 8, marginBottom: 0, padding: 12 },
+              ]}
+            >
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <View style={{ flex: 1.45 }}>
+                  <Text
+                    style={[
+                      S.formLabel,
+                      { marginTop: 0, marginBottom: 5, fontSize: 12 },
+                    ]}
+                  >
+                    {isSalary
+                      ? tr("Bruttolønn", "Gross salary")
+                      : tr("Bruttobeløp", "Gross amount")}
+                    {periodUnitLabel ? ` (/${periodUnitLabel})` : ""}
+                  </Text>
+                  <TextInput
+                    value={fields.grossAmount || ""}
+                    onChangeText={handleGrossChange}
+                    onFocus={onInputFocus}
+                    keyboardType="decimal-pad"
+                    returnKeyType="done"
+                    placeholder={
+                      incomePeriod === "year"
+                        ? tr("F.eks. 650 000", "E.g. 650,000")
+                        : tr("F.eks. 55 000", "E.g. 55,000")
+                    }
+                    placeholderTextColor={C.muted}
+                    style={[S.input, { marginBottom: 0 }]}
+                  />
+                </View>
+                <View style={{ flex: 0.95 }}>
+                  <Text
+                    style={[
+                      S.formLabel,
+                      { marginTop: 0, marginBottom: 5, fontSize: 12 },
+                    ]}
+                  >
+                    {tr("Skattesats", "Tax rate")}
+                  </Text>
+                  <View
+                    style={[
+                      S.input,
+                      {
+                        flexDirection: "row",
+                        alignItems: "center",
+                        paddingVertical: 0,
+                        paddingRight: 12,
+                        marginBottom: 0,
+                      },
+                    ]}
+                  >
+                    <TextInput
+                      value={fields.taxRate || ""}
+                      onChangeText={handleTaxRateChange}
+                      onFocus={onInputFocus}
+                      keyboardType="decimal-pad"
+                      returnKeyType="done"
+                      placeholder="32"
+                      placeholderTextColor={C.muted}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 13,
+                        fontSize: 15,
+                        color: C.ink,
+                      }}
+                    />
+                    <Text
+                      style={{
+                        fontSize: 15,
+                        fontWeight: "800",
+                        color: fields.taxRate?.trim() ? C.green : C.muted,
+                        marginLeft: 4,
+                      }}
+                    >
+                      %
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              {parsedGross > 0 ? (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    flexWrap: "wrap",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 6,
+                    marginTop: 10,
+                    paddingTop: 9,
+                    borderTopWidth: 1,
+                    borderTopColor: C.cardHairline,
+                  }}
+                >
+                  <Text style={{ fontSize: 12, color: C.sub }}>
+                    {tr("Skatt", "Tax")} (
+                    {fmtPct(grossCalc.clampedTaxRate, locale)}):{" "}
+                    <Text style={{ fontWeight: "700", color: C.ink }}>
+                      -{kr(grossCalc.taxAmount)}
+                    </Text>
+                  </Text>
+                  <Text style={{ fontSize: 12.5, fontWeight: "800", color: C.green }}>
+                    {tr("Netto", "Net")}: {kr(grossCalc.net)}
+                    {periodUnitLabel ? `/${periodUnitLabel}` : ""}
+                  </Text>
+                </View>
+              ) : (
+                <Text style={[S.cardSub, { marginTop: 8 }]}>
+                  {tr(
+                    "Skriv inn bruttolønn og skattesats, så beregnes utbetalt beløp automatisk.",
+                    "Enter gross amount and tax rate to calculate your net payout automatically.",
+                  )}
+                </Text>
+              )}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       {isBusiness ? (
         <Text style={[S.cardSub, { marginTop: -4, marginBottom: 8 }]}>
           {tr(

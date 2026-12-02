@@ -25,6 +25,7 @@ import type {
   CustomCategoryKind,
   FormKind,
   Goal,
+  Icon,
   Insurance,
   ItemGroupScope,
   Person,
@@ -37,6 +38,10 @@ import type {
 import { countAppDataItems, workspaceKey } from "../src/domain/migrations";
 import { normalizeTabForBudgetType } from "../src/domain/catalogs";
 import { calculateBudget } from "../src/domain/budgetEngine";
+import {
+  removeBalanceSnapshot,
+  upsertBalanceSnapshot,
+} from "../src/domain/savingsHistoryEngine";
 import {
   createOrUpdateItemGroup,
   dissolveItemGroup,
@@ -59,6 +64,7 @@ import { applyImportedItems } from "../src/domain/import/importApplier";
 import type { ImportDraftItem } from "../src/domain/import/importTypes";
 import {
   countText,
+  dateText,
   kr,
   setFormattingPreferences,
   toMonthKey,
@@ -605,6 +611,7 @@ export default function App() {
     id?: string;
     scope: ItemGroupScope;
     name: string;
+    icon?: Icon;
     itemIds: string[];
   }) => {
     setData((prev) => {
@@ -1631,6 +1638,7 @@ export default function App() {
                     ? budget.recurringExpense
                     : budget.expense
                 }
+                monthlySurplus={Math.max(0, Math.round(budget.left))}
                 organization={organizationProps}
                 add={() => openAdd("goal")}
                 del={(id, title) => remove("goal", id, title)}
@@ -1650,13 +1658,106 @@ export default function App() {
                       ),
                       d,
                     );
+                    const today = dateText(new Date());
+                    return {
+                      ...d,
+                      goals: d.goals.map((g) => {
+                        if (g.id !== id) return g;
+                        const nextSaved = Math.max(0, g.saved + amount);
+                        const updated = upsertBalanceSnapshot(
+                          g.balanceHistory,
+                          { date: today, amount: nextSaved },
+                        );
+                        return {
+                          ...g,
+                          saved: updated.latestSaved,
+                          balanceHistory: updated.history,
+                        };
+                      }),
+                    };
+                  });
+                }}
+                onSetMonthly={(id, monthly) => {
+                  setData((d) => {
+                    const targetGoal = d.goals.find((g) => g.id === id);
+                    const goalLabel = targetGoal
+                      ? translateCategory(targetGoal.name, activeLocale)
+                      : tr("sparing", "savings");
+                    snapshot(
+                      tr(
+                        `Satte fast sparing på ${goalLabel} til ${kr(monthly)}/mnd`,
+                        `Set monthly saving for ${goalLabel} to ${kr(monthly)}/mo`,
+                      ),
+                      d,
+                    );
                     return {
                       ...d,
                       goals: d.goals.map((g) =>
-                        g.id === id
-                          ? { ...g, saved: Math.max(0, g.saved + amount) }
-                          : g,
+                        g.id === id ? { ...g, monthly: Math.max(0, monthly) } : g,
                       ),
+                    };
+                  });
+                }}
+                onRecordBalance={(id, amount, date) => {
+                  setData((d) => {
+                    const targetGoal = d.goals.find((g) => g.id === id);
+                    const goalLabel = targetGoal
+                      ? translateCategory(targetGoal.name, activeLocale)
+                      : tr("sparing", "savings");
+                    snapshot(
+                      tr(
+                        `Oppdaterte beholdning på ${goalLabel} (${date})`,
+                        `Updated balance for ${goalLabel} (${date})`,
+                      ),
+                      d,
+                    );
+                    return {
+                      ...d,
+                      goals: d.goals.map((g) => {
+                        if (g.id !== id) return g;
+                        const updated = upsertBalanceSnapshot(
+                          g.balanceHistory,
+                          { date, amount },
+                        );
+                        return {
+                          ...g,
+                          saved: updated.latestSaved,
+                          balanceHistory: updated.history,
+                        };
+                      }),
+                    };
+                  });
+                }}
+                onDeleteBalanceSnapshot={(goalId, snapshotId) => {
+                  setData((d) => {
+                    const targetGoal = d.goals.find((g) => g.id === goalId);
+                    if (!targetGoal) return d;
+                    const goalLabel = translateCategory(
+                      targetGoal.name,
+                      activeLocale,
+                    );
+                    snapshot(
+                      tr(
+                        `Fjernet historikkpunkt fra ${goalLabel}`,
+                        `Removed balance entry from ${goalLabel}`,
+                      ),
+                      d,
+                    );
+                    return {
+                      ...d,
+                      goals: d.goals.map((g) => {
+                        if (g.id !== goalId) return g;
+                        const updated = removeBalanceSnapshot(
+                          g.balanceHistory,
+                          snapshotId,
+                          g.saved,
+                        );
+                        return {
+                          ...g,
+                          saved: updated.latestSaved,
+                          balanceHistory: updated.history,
+                        };
+                      }),
                     };
                   });
                 }}

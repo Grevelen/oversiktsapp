@@ -472,14 +472,45 @@ export function InsuranceForm({
           Boolean(fields.bonus?.trim()) ||
           (fields.name || "").toLowerCase().includes("bil") ||
           (fields.name || "").toLowerCase().includes("vehicle") ? (
-            <TextInput
-              value={fields.bonus || ""}
-              onChangeText={(v) => setField("bonus", v)}
-              onFocus={onInputFocus}
-              returnKeyType="done"
-              placeholder={tr("Bonus", "No-claims bonus")}
-              style={S.input}
-            />
+            <View
+              style={[
+                S.input,
+                {
+                  flexDirection: "row",
+                  alignItems: "center",
+                  paddingVertical: 0,
+                  paddingRight: 14,
+                },
+              ]}
+            >
+              <TextInput
+                value={fields.bonus || ""}
+                onChangeText={(v) =>
+                  setField("bonus", v.replace(/%/g, "").trimStart())
+                }
+                onFocus={onInputFocus}
+                keyboardType="decimal-pad"
+                returnKeyType="done"
+                placeholder={tr("Bonus (f.eks. 75)", "No-claims bonus (e.g. 75)")}
+                placeholderTextColor={C.muted}
+                style={{
+                  flex: 1,
+                  paddingVertical: 13,
+                  fontSize: 15,
+                  color: C.ink,
+                }}
+              />
+              <Text
+                style={{
+                  fontSize: 15,
+                  fontWeight: "800",
+                  color: fields.bonus?.trim() ? C.green : C.muted,
+                  marginLeft: 8,
+                }}
+              >
+                %
+              </Text>
+            </View>
           ) : null}
           <TextInput
             value={fields.coverageType || ""}

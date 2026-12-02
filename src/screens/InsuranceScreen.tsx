@@ -356,6 +356,7 @@ export function InsuranceScreen({
                 >
                   <LinkedGroupCard
                     name={entry.group.name}
+                    icon={entry.group.icon}
                     memberNames={entry.items.map((m) => trCat(m.item.type))}
                     totalAmount={entry.sortValue * mult}
                     period={annual ? tr("år", "yr") : tr("mnd", "mo")}
@@ -573,7 +574,13 @@ export function InsuranceScreen({
                     {selected.bonus ? (
                       <FactRow
                         label={tr("Bonus", "No-claims bonus")}
-                        value={selected.bonus}
+                        value={
+                          selected.bonus.includes("%")
+                            ? selected.bonus
+                            : locale === "en"
+                              ? `${selected.bonus.trim()}%`
+                              : `${selected.bonus.trim()} %`
+                        }
                       />
                     ) : null}
                     {selected.insuredValue ? (

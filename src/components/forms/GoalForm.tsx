@@ -17,7 +17,7 @@ import {
   resolveBudgetType,
 } from "../../domain/catalogs";
 import { goalUsesTargetDate } from "../../domain/budgetEngine";
-import { groupDigits } from "../../domain/formatters";
+import { dateText, groupDigits } from "../../domain/formatters";
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
@@ -33,6 +33,8 @@ export function GoalForm({
   setMoreOpen,
   showDate,
   setShowDate,
+  showBalanceDate,
+  setShowBalanceDate,
   budgetType = "personal",
   onInputFocus,
   personPicker,
@@ -45,6 +47,8 @@ export function GoalForm({
   setMoreOpen: (v: boolean) => void;
   showDate: boolean;
   setShowDate: (v: boolean) => void;
+  showBalanceDate: boolean;
+  setShowBalanceDate: (v: boolean) => void;
   budgetType?: BudgetType;
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
   personPicker?: ReactNode;
@@ -254,6 +258,21 @@ export function GoalForm({
             returnKeyType="done"
             style={S.input}
           />
+          {fields.saved?.trim() ? (
+            <FormDateField
+              label={tr("Dato for saldo", "Balance date")}
+              value={fields.balanceDate}
+              placeholder={dateText(new Date())}
+              accessibilityLabel={tr("Velg dato for saldo", "Choose balance date")}
+              open={showBalanceDate}
+              onOpen={() => {
+                setShowDate(false);
+                setShowBalanceDate(true);
+              }}
+              onClose={() => setShowBalanceDate(false)}
+              onChange={(d) => setField("balanceDate", d)}
+            />
+          ) : null}
         </>
       ) : null}
 
@@ -292,15 +311,35 @@ export function GoalForm({
           />
 
           {!isBusiness ? (
-            <TextInput
-              value={fields.saved || ""}
-              onChangeText={(v) => setField("saved", groupDigits(v))}
-              onFocus={onInputFocus}
-              placeholder={tr("Allerede spart", "Already saved")}
-              keyboardType="decimal-pad"
-              returnKeyType="done"
-              style={S.input}
-            />
+            <>
+              <TextInput
+                value={fields.saved || ""}
+                onChangeText={(v) => setField("saved", groupDigits(v))}
+                onFocus={onInputFocus}
+                placeholder={tr("Allerede spart / nåværende beholdning", "Already saved / current balance")}
+                keyboardType="decimal-pad"
+                returnKeyType="done"
+                style={S.input}
+              />
+              {fields.saved?.trim() ? (
+                <FormDateField
+                  label={tr("Dato for beholdning", "Balance date")}
+                  value={fields.balanceDate}
+                  placeholder={dateText(new Date())}
+                  accessibilityLabel={tr(
+                    "Velg dato for beholdning",
+                    "Choose balance date",
+                  )}
+                  open={showBalanceDate}
+                  onOpen={() => {
+                    setShowDate(false);
+                    setShowBalanceDate(true);
+                  }}
+                  onClose={() => setShowBalanceDate(false)}
+                  onChange={(d) => setField("balanceDate", d)}
+                />
+              ) : null}
+            </>
           ) : null}
 
           {goalUsesTargetDate(category) ? (
@@ -310,7 +349,10 @@ export function GoalForm({
               placeholder={tr("Velg måldato", "Choose target date")}
               accessibilityLabel={tr("Velg måldato", "Choose target date")}
               open={showDate}
-              onOpen={() => setShowDate(true)}
+              onOpen={() => {
+                setShowBalanceDate(false);
+                setShowDate(true);
+              }}
               onClose={() => setShowDate(false)}
               onChange={(d) => setField("date", d)}
             />

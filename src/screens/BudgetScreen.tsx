@@ -1487,6 +1487,7 @@ function BudgetGroups({
         >
           <LinkedGroupCard
             name={entry.group.name}
+            icon={entry.group.icon}
             memberNames={entry.items.map((m) => m.name)}
             totalAmount={entry.sortValue}
             period={annual ? tr("år", "yr") : tr("mnd", "mo")}

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type {
   CustomSortOrders,
+  Icon,
   ItemGroup,
   ItemGroupScope,
   PreferredSortModes,
@@ -22,6 +23,7 @@ export type OrganizationProps = {
     id?: string;
     scope: ItemGroupScope;
     name: string;
+    icon?: Icon;
     itemIds: string[];
   }) => void;
   onDissolveGroup: (groupId: string) => void;
@@ -39,6 +41,7 @@ export type OrganizationProps = {
 
 export function LinkedGroupCard({
   name,
+  icon,
   memberNames,
   totalAmount,
   period,
@@ -49,6 +52,7 @@ export function LinkedGroupCard({
   children,
 }: {
   name: string;
+  icon?: Icon;
   memberNames: string[];
   totalAmount: number;
   period: string;
@@ -82,7 +86,11 @@ export function LinkedGroupCard({
         ]}
       >
         <View style={styles.groupIcon}>
-          <Ionicons name="link-outline" size={18} color={C.green} />
+          <Ionicons
+            name={icon || "link-outline"}
+            size={18}
+            color={C.green}
+          />
         </View>
         <View style={[S.flex, { minWidth: 0 }]}>
           <View style={styles.titleRow}>

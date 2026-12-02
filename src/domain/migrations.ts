@@ -28,6 +28,7 @@ import {
   normalizeSortPreferences,
 } from "./groupingEngine";
 import { normalizeOverviewCards } from "./overviewCardsEngine";
+import { normalizeBalanceHistory } from "./savingsHistoryEngine";
 
 export const DATA_VERSION = 8;
 export const STORAGE_KEY = "@oversiktsapp/v061";
@@ -128,11 +129,27 @@ export function migrateAppData(input: unknown): AppData {
 
   const incomes = asArray<BudgetItem>(old.incomes).map((x) => {
     const registeredPeriod = x.registeredPeriod ?? "month";
+    const grossAmount =
+      typeof x.grossAmount === "number" &&
+      Number.isFinite(x.grossAmount) &&
+      x.grossAmount > 0
+        ? x.grossAmount
+        : undefined;
+    const taxRate =
+      grossAmount !== undefined &&
+      typeof x.taxRate === "number" &&
+      Number.isFinite(x.taxRate) &&
+      x.taxRate >= 0 &&
+      x.taxRate <= 100
+        ? x.taxRate
+        : undefined;
     return {
       ...x,
       monthly: x.monthly ?? 0,
       registeredAmount: x.registeredAmount ?? x.monthly ?? 0,
       registeredPeriod,
+      grossAmount,
+      taxRate,
       monthKey:
         registeredPeriod === "once"
           ? x.monthKey || monthKeyFromDateText(x.date || "") || toMonthKey()
@@ -180,6 +197,7 @@ export function migrateAppData(input: unknown): AppData {
     monthly: g.monthly ?? 0,
     category: g.category ?? "Sparemål",
     targetDate: g.targetDate ?? "",
+    balanceHistory: normalizeBalanceHistory(g.balanceHistory),
     splits: normalizeSplits(g.splits, validPersonIds),
   }));
 

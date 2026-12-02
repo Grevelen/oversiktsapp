@@ -2,12 +2,44 @@ import type {
   AppData,
   AppLocale,
   CustomSortOrders,
+  Icon,
   ItemGroup,
   ItemGroupScope,
   PreferredSortModes,
   SortMode,
 } from "./types";
 import { uid } from "./formatters";
+
+export const GROUP_ICON_CHOICES: Icon[] = [
+  "link-outline",
+  "home-outline",
+  "car-outline",
+  "shield-checkmark-outline",
+  "people-outline",
+  "heart-outline",
+  "paw-outline",
+  "airplane-outline",
+  "business-outline",
+  "briefcase-outline",
+  "wallet-outline",
+  "tv-outline",
+  "musical-notes-outline",
+  "flash-outline",
+  "school-outline",
+  "barbell-outline",
+  "cart-outline",
+  "medkit-outline",
+  "boat-outline",
+  "layers-outline",
+];
+
+const GROUP_ICON_SET = new Set<string>(GROUP_ICON_CHOICES);
+
+export function normalizeGroupIcon(icon: unknown): Icon | undefined {
+  return typeof icon === "string" && GROUP_ICON_SET.has(icon)
+    ? (icon as Icon)
+    : undefined;
+}
 
 export const VALID_GROUP_SCOPES: ItemGroupScope[] = [
   "insurance",
@@ -91,10 +123,12 @@ export function normalizeItemGroups(
 
     cleanIds.forEach((id) => used.add(id));
     seenGroupIds.add(g.id);
+    const icon = normalizeGroupIcon(g.icon);
     result.push({
       id: g.id,
       scope,
       name,
+      ...(icon ? { icon } : {}),
       itemIds: cleanIds,
     });
   }
@@ -200,6 +234,7 @@ export function createOrUpdateItemGroup(
     id?: string;
     scope: ItemGroupScope;
     name: string;
+    icon?: Icon;
     itemIds: string[];
   },
 ): ItemGroup[] {
@@ -224,10 +259,19 @@ export function createOrUpdateItemGroup(
     })
     .filter((g) => g.itemIds.length >= 2);
 
+  const existing = draft.id ? base.find((g) => g.id === draft.id) : undefined;
+  const resolvedIcon =
+    draft.icon !== undefined
+      ? normalizeGroupIcon(draft.icon)
+      : normalizeGroupIcon(existing?.icon);
+
   const nextGroup: ItemGroup = {
     id: groupId,
     scope: draft.scope,
     name: cleanName,
+    ...(resolvedIcon && resolvedIcon !== "link-outline"
+      ? { icon: resolvedIcon }
+      : {}),
     itemIds: uniqueIds,
   };
 
@@ -333,6 +377,7 @@ export function buildMergedGroupDraft(params: {
   id?: string;
   scope: ItemGroupScope;
   name: string;
+  icon?: Icon;
   itemIds: string[];
 } | null {
   const { source, target, scope, translateCategory } = params;
@@ -351,6 +396,7 @@ export function buildMergedGroupDraft(params: {
       id: target.group.id,
       scope,
       name: target.group.name,
+      icon: target.group.icon,
       itemIds: mergedIds,
     };
   }
@@ -360,6 +406,7 @@ export function buildMergedGroupDraft(params: {
       id: source.group.id,
       scope,
       name: source.group.name,
+      icon: source.group.icon,
       itemIds: [...new Set([...sourceIds, ...targetIds].filter(Boolean))],
     };
   }

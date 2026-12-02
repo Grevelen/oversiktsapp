@@ -12,9 +12,9 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { ItemGroup } from "../domain/types";
+import type { Icon, ItemGroup } from "../domain/types";
 import { countText, kr } from "../domain/formatters";
-import { suggestGroupName } from "../domain/groupingEngine";
+import { GROUP_ICON_CHOICES, suggestGroupName } from "../domain/groupingEngine";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
@@ -42,13 +42,19 @@ export function GroupLinkModal({
   editingGroup: ItemGroup | null;
   candidates: GroupLinkCandidate[];
   annual: boolean;
-  onSave: (draft: { id?: string; name: string; itemIds: string[] }) => void;
+  onSave: (draft: {
+    id?: string;
+    name: string;
+    icon?: Icon;
+    itemIds: string[];
+  }) => void;
   onDissolve?: (groupId: string) => void;
 }) {
   const { tr } = useI18n();
   const insets = useSafeAreaInsets();
   const [name, setName] = useState("");
   const [nameTouched, setNameTouched] = useState(false);
+  const [selectedIcon, setSelectedIcon] = useState<Icon>("link-outline");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -56,10 +62,12 @@ export function GroupLinkModal({
     if (editingGroup) {
       setName(editingGroup.name);
       setNameTouched(true);
+      setSelectedIcon(editingGroup.icon || "link-outline");
       setSelectedIds(editingGroup.itemIds);
     } else {
       setName("");
       setNameTouched(false);
+      setSelectedIcon("link-outline");
       setSelectedIds([]);
     }
   }, [visible, editingGroup]);
@@ -94,6 +102,7 @@ export function GroupLinkModal({
     onSave({
       id: editingGroup?.id,
       name: name.trim(),
+      icon: selectedIcon,
       itemIds: selectedIds,
     });
     close();
@@ -163,6 +172,41 @@ export function GroupLinkModal({
               style={styles.input}
               returnKeyType="done"
             />
+
+            <Text style={styles.label}>
+              {tr("Ikon", "Icon")}
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              style={styles.iconScroll}
+              contentContainerStyle={styles.iconRow}
+            >
+              {GROUP_ICON_CHOICES.map((iconName) => {
+                const active = selectedIcon === iconName;
+                return (
+                  <Pressable
+                    key={iconName}
+                    onPress={() => setSelectedIcon(iconName)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={tr("Velg gruppeikon", "Select group icon")}
+                    style={({ pressed }) => [
+                      styles.iconChoice,
+                      active && styles.iconChoiceOn,
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Ionicons
+                      name={iconName}
+                      size={18}
+                      color={active ? C.white : C.green}
+                    />
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
 
             <View style={styles.listHeaderRow}>
               <Text style={styles.label}>
@@ -307,7 +351,31 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     fontSize: 14.5,
     color: C.ink,
+    marginBottom: 12,
+  },
+  iconScroll: {
+    flexGrow: 0,
     marginBottom: 14,
+  },
+  iconRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 2,
+  },
+  iconChoice: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: C.pale,
+    borderWidth: 1.25,
+    borderColor: "transparent",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconChoiceOn: {
+    backgroundColor: C.green,
+    borderColor: C.green,
   },
   listHeaderRow: {
     flexDirection: "row",

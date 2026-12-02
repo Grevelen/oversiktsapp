@@ -35,6 +35,7 @@ import { workspaceKey } from "../../domain/migrations";
 import { equalSplits, normalizeSplits } from "../../domain/peopleEngine";
 import { getSelectedFilterIds } from "../../domain/statisticsEngine";
 import { goalUsesTargetDate } from "../../domain/budgetEngine";
+import { upsertBalanceSnapshot } from "../../domain/savingsHistoryEngine";
 import {
   getExpenseGroups,
   getIncomeGroups,
@@ -190,8 +191,10 @@ export function ItemFormModal({
   const [showInsuranceStartDate, setShowInsuranceStartDate] = useState(false);
   const [showInsuranceExpiryDate, setShowInsuranceExpiryDate] = useState(false);
   const [showGoalDate, setShowGoalDate] = useState(false);
+  const [showGoalBalanceDate, setShowGoalBalanceDate] = useState(false);
   const [showIncomeDate, setShowIncomeDate] = useState(false);
   const [showExpenseDate, setShowExpenseDate] = useState(false);
+  const [incomeUseGross, setIncomeUseGross] = useState(false);
   const [insuredValueUnit, setInsuredValueUnit] =
     useState<InsuredValueUnit>("kr");
   const [customInsuranceSelected, setCustomInsuranceSelected] = useState(false);
@@ -257,6 +260,11 @@ export function ItemFormModal({
     })();
 
     if (kind === "insurance") {
+      const cleanedBonus = i.bonus
+        ? /^\s*\d+([.,]\d+)?\s*%?\s*$/.test(i.bonus)
+          ? i.bonus.replace(/%/g, "").trim()
+          : i.bonus
+        : "";
       setFields({
         name: i.type ? toDisplayCat(i.type) : "",
         provider: i.provider === "Ikke registrert" ? "" : i.provider || "",
@@ -264,7 +272,7 @@ export function ItemFormModal({
           (i.registeredAmount ?? i.monthly)
             ? groupDigits(String(i.registeredAmount ?? i.monthly))
             : "",
-        bonus: i.bonus || "",
+        bonus: cleanedBonus,
         coverageType: i.coverageType || i.coverage || "",
         insuredValue: i.insuredValue || "",
         deductible: i.deductible || "",
@@ -284,12 +292,18 @@ export function ItemFormModal({
         note: i.note || "",
       });
     } else if (kind === "goal") {
+      const latestSnapDate =
+        Array.isArray(i.balanceHistory) && i.balanceHistory.length > 0
+          ? i.balanceHistory[i.balanceHistory.length - 1]?.date ||
+            dateText(new Date())
+          : dateText(new Date());
       setFields({
         name: i.name ? toDisplayCat(i.name) : "",
         monthly: i.monthly ? groupDigits(String(i.monthly)) : "",
         target: i.target ? groupDigits(String(i.target)) : "",
         saved: i.saved ? groupDigits(String(i.saved)) : "",
         date: i.targetDate || "",
+        balanceDate: latestSnapDate,
       });
     } else if (kind === "income") {
       setFields({
@@ -298,6 +312,11 @@ export function ItemFormModal({
         monthly:
           (i.registeredAmount ?? i.monthly)
             ? groupDigits(String(i.registeredAmount ?? i.monthly))
+            : "",
+        grossAmount: i.grossAmount ? groupDigits(String(i.grossAmount)) : "",
+        taxRate:
+          i.taxRate !== undefined
+            ? String(i.taxRate).replace(".", ",")
             : "",
         date: i.date || defaultOnceDate,
         note: i.note || "",
@@ -472,8 +491,13 @@ export function ItemFormModal({
     setShowInsuranceStartDate(false);
     setShowInsuranceExpiryDate(false);
     setShowGoalDate(false);
+    setShowGoalBalanceDate(false);
     setShowIncomeDate(false);
     setShowExpenseDate(false);
+    setIncomeUseGross(
+      kind === "income" &&
+        Boolean(i.grossAmount && i.grossAmount > 0 && i.taxRate !== undefined),
+    );
     setFormError("");
     setSavedNotice("");
     setPickerResetKey((k) => k + 1);
@@ -517,6 +541,7 @@ export function ItemFormModal({
 
   const hasUnsavedContent = Boolean(
     fields.monthly?.trim() ||
+      fields.grossAmount?.trim() ||
       fields.interest?.trim() ||
       fields.principal?.trim() ||
       fields.name?.trim() ||
@@ -572,7 +597,9 @@ export function ItemFormModal({
     setFields(
       kind === "income" || kind === "expense"
         ? { date: defaultOnceDate }
-        : {},
+        : kind === "goal"
+          ? { balanceDate: dateText(new Date()) }
+          : {},
     );
     setFormError("");
     setSavedNotice(
@@ -588,8 +615,10 @@ export function ItemFormModal({
     setShowInsuranceStartDate(false);
     setShowInsuranceExpiryDate(false);
     setShowGoalDate(false);
+    setShowGoalBalanceDate(false);
     setShowIncomeDate(false);
     setShowExpenseDate(false);
+    setIncomeUseGross(false);
     setPickerResetKey((k) => k + 1);
     const selectedFilterIds = activePersonFilter
       ? getSelectedFilterIds(activePersonFilter)
@@ -715,17 +744,40 @@ export function ItemFormModal({
       Keyboard.dismiss();
       const existingGoal = initial as Goal | undefined;
       const goalName = fields.name?.trim() || goalCategory;
+      const chosenBalanceDate = fields.balanceDate?.trim() || dateText(new Date());
+      const existingHistory = existingGoal?.balanceHistory;
+      const existingLatestDate =
+        existingHistory && existingHistory.length > 0
+          ? existingHistory[existingHistory.length - 1]?.date
+          : undefined;
+      const savedChanged = !editing || saved !== (existingGoal?.saved ?? 0);
+      const balanceDateChanged =
+        Boolean(fields.balanceDate?.trim()) &&
+        fields.balanceDate?.trim() !== existingLatestDate;
+
+      let nextHistory = existingHistory;
+      let nextSaved = saved;
+      if (saved > 0 && (savedChanged || (!existingHistory?.length && balanceDateChanged))) {
+        const updated = upsertBalanceSnapshot(existingHistory, {
+          date: chosenBalanceDate,
+          amount: saved,
+        });
+        nextHistory = updated.history;
+        nextSaved = updated.latestSaved;
+      }
+
       saveGoal(
         {
           name: goalName,
           target,
-          saved,
+          saved: nextSaved,
           targetDate: goalUsesTargetDate(goalCategory)
             ? fields.date || ""
             : "",
           category: goalCategory,
           monthly,
           imageUri: existingGoal?.imageUri,
+          balanceHistory: nextHistory,
           splits: normalizedSplits,
         },
         keepOpen,
@@ -757,6 +809,9 @@ export function ItemFormModal({
             (incomeGroup && incomeGroup !== "Annet" ? incomeGroup : "");
       const chosenDate = fields.date || dateText(new Date());
       const incomeName = canonicalCategory || "Inntekt";
+      const parsedGross = num(fields.grossAmount || "");
+      const parsedTax = Math.min(100, Math.max(0, num(fields.taxRate || "")));
+      const saveGross = !bt || bt !== "business" ? incomeUseGross && parsedGross > 0 : false;
 
       saveIncome(
         {
@@ -765,6 +820,8 @@ export function ItemFormModal({
           monthly: periodToMonthly(amount, incomePeriod),
           registeredAmount: amount,
           registeredPeriod: incomePeriod,
+          grossAmount: saveGross ? parsedGross : undefined,
+          taxRate: saveGross ? parsedTax : undefined,
           monthKey:
             incomePeriod === "once"
               ? monthKeyFromDateText(chosenDate) || activeMonthKey
@@ -1071,6 +1128,9 @@ export function ItemFormModal({
                   <IncomeForm
                     fields={fields}
                     setField={setField}
+                    mergeFields={mergeFields}
+                    useGrossTax={incomeUseGross}
+                    setUseGrossTax={setIncomeUseGross}
                     incomeGroup={incomeGroup}
                     setIncomeGroup={setIncomeGroup}
                     incomePeriod={incomePeriod}
@@ -1183,6 +1243,8 @@ export function ItemFormModal({
                     setMoreOpen={setMoreDetailsOpen}
                     showDate={showGoalDate}
                     setShowDate={setShowGoalDate}
+                    showBalanceDate={showGoalBalanceDate}
+                    setShowBalanceDate={setShowGoalBalanceDate}
                     budgetType={bt}
                     onInputFocus={onInputFocus}
                     personPicker={personPickerNode}

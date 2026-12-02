@@ -79,6 +79,8 @@ export type ItemGroup = {
   id: string;
   scope: ItemGroupScope;
   name: string;
+  /** Optional custom icon chosen for this linked group. */
+  icon?: Icon;
   /** Ordered list of item IDs belonging to this linked group. */
   itemIds: string[];
 };
@@ -150,6 +152,14 @@ export type Subscription = {
   splits?: PersonSplit[];
 };
 
+export type BalanceSnapshot = {
+  id: string;
+  /** dd.mm.yyyy date when this balance was recorded. */
+  date: string;
+  /** Total balance at this date. */
+  amount: number;
+};
+
 export type Goal = {
   id: string;
   name: string;
@@ -159,6 +169,7 @@ export type Goal = {
   category: GoalCategory;
   monthly: number;
   imageUri?: string;
+  balanceHistory?: BalanceSnapshot[];
   splits?: PersonSplit[];
 };
 
@@ -170,6 +181,10 @@ export type BudgetItem = {
   origin?: string;
   interest?: number;
   principal?: number;
+  /** Optional gross amount (in registeredPeriod) used to derive net income. */
+  grossAmount?: number;
+  /** Optional tax percentage (0-100) used to derive net income from grossAmount. */
+  taxRate?: number;
   registeredAmount?: number;
   registeredPeriod?: Period;
   monthKey?: string;

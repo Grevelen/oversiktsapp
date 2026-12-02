@@ -16,7 +16,20 @@ import type {
   SortMode,
 } from "../domain/types";
 import { calculateGoalMetrics } from "../domain/budgetEngine";
-import { fmtPct, groupDigits, kr, num } from "../domain/formatters";
+import {
+  dateText,
+  durationText,
+  fmtPct,
+  groupDigits,
+  kr,
+  num,
+} from "../domain/formatters";
+import {
+  buildCombinedSavingsHistory,
+  calculateSavingsSuggestions,
+  computeBalanceTrend,
+  sortBalanceHistory,
+} from "../domain/savingsHistoryEngine";
 import { GOAL_CATEGORIES, goalIcon } from "../domain/catalogs";
 import {
   buildDisplayEntries,
@@ -46,11 +59,13 @@ import {
   DraggableEntryItem,
   useDraggableEntries,
 } from "../components/DraggableEntryList";
+import { FormDateField } from "../components/forms/FormDateField";
 import { GroupLinkModal } from "../components/GroupLinkModal";
 import {
   LinkedGroupCard,
   type OrganizationProps,
 } from "../components/LinkedGroupCard";
+import { SavingsHistoryChart } from "../components/SavingsHistoryChart";
 
 const QUICK_DEPOSIT_PRESETS = [500, 1000, 2500, 5000];
 const BUSINESS_DEPOSIT_PRESETS = [5000, 10000, 25000, 50000];
@@ -62,11 +77,15 @@ export function SavingsScreen({
   goals,
   people,
   monthlyOperatingExpense = 0,
+  monthlySurplus = 0,
   organization,
   add,
   del,
   edit,
   update,
+  onSetMonthly,
+  onRecordBalance,
+  onDeleteBalanceSnapshot,
 }: {
   annual: boolean;
   personFilter: PersonFilter;
@@ -74,16 +93,21 @@ export function SavingsScreen({
   goals: Goal[];
   people: Person[];
   monthlyOperatingExpense?: number;
+  monthlySurplus?: number;
   organization: OrganizationProps;
   add: () => void;
   del: (id: string, title: string) => void;
   edit: (id: string) => void;
   update: (id: string, amount: number) => void;
+  onSetMonthly?: (id: string, monthly: number) => void;
+  onRecordBalance?: (id: string, amount: number, date: string) => void;
+  onDeleteBalanceSnapshot?: (goalId: string, snapshotId: string) => void;
 }) {
   const { tr, trCat, trGoalCat, locale, isBusiness } = useI18n();
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {},
   );
+  const [showCombinedChart, setShowCombinedChart] = useState(false);
   const [linkModalOpen, setLinkModalOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<ItemGroup | null>(null);
 
@@ -326,12 +350,22 @@ export function SavingsScreen({
       ? Math.round((bufferOnlySaved / monthlyOperatingExpense) * 10) / 10
       : null;
 
+  const combinedHistory = useMemo(
+    () => buildCombinedSavingsHistory(filteredGoals),
+    [filteredGoals],
+  );
+  const combinedTrend = useMemo(
+    () => computeBalanceTrend(combinedHistory),
+    [combinedHistory],
+  );
+
   const renderGoalCard = ({ goal: g, share }: { goal: Goal; share: number }) => (
     <GoalCard
       key={g.id}
       annual={annual}
       goal={g}
       share={share}
+      monthlySurplus={monthlySurplus}
       peopleTag={
         formatSplitsSummary(g.splits, people) ||
         (people.length > 0 && isSharedItem(g.splits, validPersonIds)
@@ -341,6 +375,15 @@ export function SavingsScreen({
       del={() => del(g.id, trCat(g.name))}
       edit={() => edit(g.id)}
       update={(n) => update(g.id, n)}
+      onSetMonthly={onSetMonthly ? (m) => onSetMonthly(g.id, m) : undefined}
+      onRecordBalance={
+        onRecordBalance ? (amt, dt) => onRecordBalance(g.id, amt, dt) : undefined
+      }
+      onDeleteBalanceSnapshot={
+        onDeleteBalanceSnapshot
+          ? (snapId) => onDeleteBalanceSnapshot(g.id, snapId)
+          : undefined
+      }
     />
   );
 
@@ -457,6 +500,53 @@ export function SavingsScreen({
               {kr(Math.round(freeReserveSaved))}
             </Text>
           </View>
+        </View>
+      ) : null}
+
+      {combinedHistory.length >= 2 ? (
+        <View style={{ marginTop: 10 }}>
+          <Pressable
+            onPress={() => setShowCombinedChart((v) => !v)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showCombinedChart }}
+            style={({ pressed }) => [
+              S.extraToggle,
+              { marginTop: 0, backgroundColor: C.surface },
+              pressed && S.pressedSubtle,
+            ]}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+              <Ionicons name="trending-up-outline" size={17} color={C.green} />
+              <Text style={S.extraToggleText}>
+                {isBusiness
+                  ? tr("Samlet saldoutvikling", "Combined balance trend")
+                  : tr("Samlet spareutvikling", "Combined savings trend")}
+              </Text>
+              {combinedTrend ? (
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "800",
+                    color: combinedTrend.delta >= 0 ? C.green : C.red,
+                  }}
+                >
+                  {combinedTrend.delta >= 0 ? "+" : ""}
+                  {kr(combinedTrend.delta)}
+                </Text>
+              ) : null}
+            </View>
+            <Ionicons
+              name={showCombinedChart ? "chevron-up" : "chevron-down"}
+              size={17}
+              color={C.green}
+            />
+          </Pressable>
+          {showCombinedChart ? (
+            <SavingsHistoryChart
+              entries={combinedHistory}
+              height={128}
+            />
+          ) : null}
         </View>
       ) : null}
 
@@ -595,6 +685,7 @@ export function SavingsScreen({
                 >
                   <LinkedGroupCard
                     name={entry.group.name}
+                    icon={entry.group.icon}
                     memberNames={entry.items.map((m) => trCat(m.goal.name))}
                     totalAmount={entry.sortValue * mult}
                     period={annual ? tr("år", "yr") : tr("mnd", "mo")}
@@ -655,20 +746,28 @@ function GoalCard({
   goal,
   annual,
   share,
+  monthlySurplus,
   peopleTag,
   del,
   edit,
   update,
+  onSetMonthly,
+  onRecordBalance,
+  onDeleteBalanceSnapshot,
 }: {
   goal: Goal;
   annual: boolean;
   share: number;
+  monthlySurplus: number;
   peopleTag: string;
   del: () => void;
   edit: () => void;
   update: (n: number) => void;
+  onSetMonthly?: (monthly: number) => void;
+  onRecordBalance?: (amount: number, date: string) => void;
+  onDeleteBalanceSnapshot?: (snapshotId: string) => void;
 }) {
-  const { tr, trCat, trGoalCat, isBusiness } = useI18n();
+  const { tr, trCat, trGoalCat, locale, isBusiness } = useI18n();
   const presets = isBusiness ? BUSINESS_DEPOSIT_PRESETS : QUICK_DEPOSIT_PRESETS;
   const defaultPreset = isBusiness ? 5000 : 500;
   const [depositInput, setDepositInput] = useState(
@@ -676,13 +775,23 @@ function GoalCard({
       String(Math.max(defaultPreset, Math.round(goal.monthly || defaultPreset * 2))),
     ),
   );
+  const [balanceInput, setBalanceInput] = useState(
+    goal.saved > 0 ? groupDigits(String(Math.round(goal.saved))) : "",
+  );
+  const [balanceDate, setBalanceDate] = useState(dateText(new Date()));
+  const [showBalanceDatePicker, setShowBalanceDatePicker] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<"balance" | "deposit">("balance");
   const [showExtra, setShowExtra] = useState(false);
+  const [selectedSuggestionIdx, setSelectedSuggestionIdx] = useState<number | null>(
+    null,
+  );
 
   const displayName = trCat(goal.name);
   const ratio = share / 100;
   const scaledMonthly = goal.monthly * ratio;
   const scaledSaved = Math.round(goal.saved * ratio);
   const scaledTarget = Math.round(goal.target * ratio);
+  const isZeroMonthly = goal.monthly <= 0;
   const shareHint =
     goal.monthly > 0
       ? formatFilteredShareHint(
@@ -712,7 +821,48 @@ function GoalCard({
       : goal,
   );
 
+  const suggestions = useMemo(
+    () =>
+      isZeroMonthly
+        ? calculateSavingsSuggestions({
+            remaining: Math.max(0, goal.target - goal.saved),
+            hasTarget: usesTarget && hasTarget,
+            monthlySurplus,
+            requiredMonthly,
+          })
+        : [],
+    [
+      isZeroMonthly,
+      goal.target,
+      goal.saved,
+      usesTarget,
+      hasTarget,
+      monthlySurplus,
+      requiredMonthly,
+    ],
+  );
+
+  const activeSuggestionIdx =
+    selectedSuggestionIdx !== null &&
+    selectedSuggestionIdx >= 0 &&
+    selectedSuggestionIdx < suggestions.length
+      ? selectedSuggestionIdx
+      : suggestions.length >= 2
+        ? 1
+        : 0;
+  const activeSuggestion = suggestions[activeSuggestionIdx];
+
+  const sortedHistory = useMemo(
+    () =>
+      goal.balanceHistory && goal.balanceHistory.length > 0
+        ? sortBalanceHistory(goal.balanceHistory)
+        : [],
+    [goal.balanceHistory],
+  );
+
   const parsedDeposit = num(depositInput);
+  const parsedBalance = num(balanceInput);
+  const hasBalanceInput = balanceInput.trim().length > 0;
   const metaParts = [
     trGoalCat(goal.category),
     shareHint || peopleTag || null,
@@ -722,6 +872,13 @@ function GoalCard({
   const submitCustomDeposit = () => {
     if (parsedDeposit <= 0) return;
     update(parsedDeposit);
+    setShowExtra(false);
+  };
+
+  const submitBalanceSnapshot = () => {
+    if (!onRecordBalance || !hasBalanceInput) return;
+    onRecordBalance(parsedBalance, balanceDate || dateText(new Date()));
+    setShowBalanceDatePicker(false);
     setShowExtra(false);
   };
 
@@ -760,59 +917,274 @@ function GoalCard({
         <Trash onPress={del} />
       </View>
       <View style={S.goalBody}>
-        <Text style={S.goalMonthly}>
-          {isBusiness
-            ? tr("Fast avsetning", "Recurring transfer")
-            : tr("Fast", "Fixed")}{" "}
-          {kr(Math.round(scaledMonthly * (annual ? 12 : 1)))}/
-          {annual ? tr("år", "yr") : tr("mnd", "mo")}
-        </Text>
-        <Text style={S.goalSaved}>
-          {isBusiness
-            ? tr("Saldo avsatt", "Balance held")
-            : tr("Totalt satt inn", "Total saved")}
-          : {kr(scaledSaved)}
-          {usesTarget && hasTarget ? (
-            <Text style={S.goalTarget}>
-              {" "}
-              {tr("av", "of")} {kr(scaledTarget)}
-            </Text>
-          ) : null}
-        </Text>
-        {usesTarget && hasTarget ? (
+        {isZeroMonthly ? (
+          usesTarget && hasTarget ? (
+            <>
+              <Text style={S.goalMonthly}>
+                {remaining <= 0
+                  ? `${tr("Målet er nådd", "Goal reached")} • ${fmtPct(Math.min(100, pct), locale)}`
+                  : `${fmtPct(pct, locale)} ${tr("spart", "saved")}`}
+              </Text>
+              <Text style={S.goalSaved}>
+                {kr(scaledSaved)}
+                <Text style={S.goalTarget}>
+                  {" "}
+                  {tr("av", "of")} {kr(scaledTarget)}
+                </Text>
+                {remaining > 0 ? (
+                  <Text style={S.goalTarget}>
+                    {" · "}
+                    {kr(Math.round(remaining))} {tr("gjenstår", "left")}
+                  </Text>
+                ) : null}
+              </Text>
+              <Progress val={Math.min(100, pct)} />
+              <Text style={S.cardSub}>
+                {isBusiness
+                  ? tr(
+                      "Ingen fast månedlig avsetning",
+                      "No recurring monthly transfer",
+                    )
+                  : tr(
+                      "Ingen fast månedlig sparing",
+                      "No fixed monthly saving",
+                    )}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={S.goalMonthly}>
+                {isBusiness
+                  ? tr("Saldo", "Balance")
+                  : tr("Beholdning", "Balance")}
+                : {kr(scaledSaved)}
+              </Text>
+              <Text style={S.cardSub}>
+                {isBusiness
+                  ? tr(
+                      "Ingen fast månedlig avsetning",
+                      "No recurring monthly transfer",
+                    )
+                  : tr(
+                      "Ingen fast månedlig sparing",
+                      "No fixed monthly saving",
+                    )}
+              </Text>
+            </>
+          )
+        ) : (
           <>
-            <Progress val={Math.min(100, pct)} />
-            <Text style={S.cardSub}>
-              {fmtPct(pct)}
-              {goal.monthly > 0
-                ? ` • ${
+            <Text style={S.goalMonthly}>
+              {isBusiness
+                ? tr("Fast avsetning", "Recurring transfer")
+                : tr("Fast", "Fixed")}{" "}
+              {kr(Math.round(scaledMonthly * (annual ? 12 : 1)))}/
+              {annual ? tr("år", "yr") : tr("mnd", "mo")}
+            </Text>
+            <Text style={S.goalSaved}>
+              {isBusiness
+                ? tr("Saldo avsatt", "Balance held")
+                : tr("Totalt satt inn", "Total saved")}
+              : {kr(scaledSaved)}
+              {usesTarget && hasTarget ? (
+                <Text style={S.goalTarget}>
+                  {" "}
+                  {tr("av", "of")} {kr(scaledTarget)}
+                </Text>
+              ) : null}
+            </Text>
+            {usesTarget && hasTarget ? (
+              <>
+                <Progress val={Math.min(100, pct)} />
+                <Text style={S.cardSub}>
+                  {fmtPct(pct, locale)}
+                  {` • ${
                     isBusiness
                       ? tr("inngår i Resultat", "included in Result")
                       : tr("lagt til i budsjettet", "included in budget")
-                  }`
-                : ""}
-            </Text>
+                  }`}
+                </Text>
+              </>
+            ) : (
+              <Text style={S.cardSub}>
+                {isBusiness
+                  ? tr("Inngår i Resultat", "Included in Result")
+                  : tr("Lagt til i budsjettet", "Included in budget")}
+              </Text>
+            )}
           </>
-        ) : goal.monthly > 0 ? (
-          <Text style={S.cardSub}>
-            {isBusiness
-              ? tr("Inngår i Resultat", "Included in Result")
-              : tr("Lagt til i budsjettet", "Included in budget")}
-          </Text>
-        ) : null}
-        <View style={S.goalForecast}>
-          <Ionicons
-            name={
-              remaining <= 0 && usesTarget && hasTarget
-                ? "checkmark-circle-outline"
-                : "time-outline"
-            }
-            size={18}
-            color={C.green}
-          />
-          <Text style={S.goalForecastText}>{forecast}</Text>
-        </View>
-        {planText ? (
+        )}
+
+        {isZeroMonthly ? (
+          remaining <= 0 && usesTarget && hasTarget ? (
+            <View style={S.goalForecast}>
+              <Ionicons
+                name="checkmark-circle-outline"
+                size={18}
+                color={C.green}
+              />
+              <Text style={S.goalForecastText}>
+                {tr("Målet er nådd", "Goal reached")}
+              </Text>
+            </View>
+          ) : suggestions.length > 0 && activeSuggestion && onSetMonthly ? (
+            <View
+              style={{
+                marginTop: 10,
+                padding: 12,
+                borderRadius: 14,
+                backgroundColor: C.pale,
+                borderWidth: 1,
+                borderColor: "rgba(12, 98, 78, 0.16)",
+              }}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <Ionicons
+                  name="calculator-outline"
+                  size={16}
+                  color={C.green}
+                />
+                <Text
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: "800",
+                    color: C.green,
+                  }}
+                >
+                  {tr("Forslag ut fra budsjettet", "Suggestion from your budget")}
+                </Text>
+              </View>
+              <Text
+                style={{
+                  fontSize: 12,
+                  color: C.sub,
+                  marginTop: 4,
+                  lineHeight: 17,
+                }}
+              >
+                {tr(
+                  `Du har ${kr(Math.round(monthlySurplus))}/mnd til overs i budsjettet.`,
+                  `You have ${kr(Math.round(monthlySurplus))}/mo left over in your budget.`,
+                )}
+              </Text>
+              <View
+                style={{
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  gap: 6,
+                  marginTop: 9,
+                }}
+              >
+                {suggestions.map((opt, idx) => {
+                  const active = idx === activeSuggestionIdx;
+                  return (
+                    <Pressable
+                      key={opt.monthly}
+                      onPress={() => setSelectedSuggestionIdx(idx)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      style={({ pressed }) => [
+                        {
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: 999,
+                          backgroundColor: active ? C.green : C.white,
+                          borderWidth: 1,
+                          borderColor: active ? C.green : C.line,
+                        },
+                        pressed && S.pressedSubtle,
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: "800",
+                          color: active ? C.white : C.ink,
+                        }}
+                      >
+                        {kr(opt.monthly)}/{tr("mnd", "mo")}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text
+                style={{
+                  fontSize: 12,
+                  color: C.ink,
+                  marginTop: 8,
+                  lineHeight: 17,
+                }}
+              >
+                {activeSuggestion.monthsToGoal !== null
+                  ? tr(
+                      `Med ${kr(activeSuggestion.monthly)}/mnd når du målet på ca. ${durationText(activeSuggestion.monthsToGoal, locale)}.`,
+                      `At ${kr(activeSuggestion.monthly)}/mo you will reach the goal in about ${durationText(activeSuggestion.monthsToGoal, locale)}.`,
+                    )
+                  : tr(
+                      `Tilsvarer ${fmtPct(activeSuggestion.shareOfSurplusPct, locale)} av det som er til overs hver måned.`,
+                      `Equals ${fmtPct(activeSuggestion.shareOfSurplusPct, locale)} of your remaining monthly surplus.`,
+                    )}
+              </Text>
+              <Pressable
+                onPress={() => onSetMonthly(activeSuggestion.monthly)}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  S.primarySmall,
+                  { marginTop: 9 },
+                  pressed && S.pressedSoft,
+                ]}
+              >
+                <Text style={S.primaryText}>
+                  {isBusiness
+                    ? tr(
+                        `Sett fast avsetning til ${kr(activeSuggestion.monthly)}/mnd`,
+                        `Set transfer to ${kr(activeSuggestion.monthly)}/mo`,
+                      )
+                    : tr(
+                        `Sett fast sparing til ${kr(activeSuggestion.monthly)}/mnd`,
+                        `Set saving to ${kr(activeSuggestion.monthly)}/mo`,
+                      )}
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={S.goalForecast}>
+              <Ionicons
+                name="information-circle-outline"
+                size={18}
+                color={C.green}
+              />
+              <Text style={S.goalForecastText}>
+                {tr(
+                  "Ingen ledig sum i budsjettet denne måneden. Oppdater beholdningen eller legg til innbetaling under.",
+                  "No remaining surplus in this month's budget. Update the balance or add a deposit below.",
+                )}
+              </Text>
+            </View>
+          )
+        ) : (
+          <View style={S.goalForecast}>
+            <Ionicons
+              name={
+                remaining <= 0 && usesTarget && hasTarget
+                  ? "checkmark-circle-outline"
+                  : "time-outline"
+              }
+              size={18}
+              color={C.green}
+            />
+            <Text style={S.goalForecastText}>{forecast}</Text>
+          </View>
+        )}
+
+        {planText && !isZeroMonthly ? (
           <View style={S.goalPlan}>
             <Ionicons
               name={
@@ -826,11 +1198,23 @@ function GoalCard({
             <Text style={S.goalPlanText}>{planText}</Text>
           </View>
         ) : null}
+
+        {sortedHistory.length > 0 ? (
+          <SavingsHistoryChart entries={sortedHistory} share={share} />
+        ) : null}
+
         <Pressable
           onPress={() => {
             setShowExtra((v) => {
               const next = !v;
               if (next) {
+                setBalanceInput(
+                  goal.saved > 0
+                    ? groupDigits(String(Math.round(goal.saved)))
+                    : "",
+                );
+                setBalanceDate(dateText(new Date()));
+                setShowBalanceDatePicker(false);
                 setDepositInput(
                   groupDigits(
                     String(
@@ -851,12 +1235,13 @@ function GoalCard({
         >
           <Text style={S.extraToggleText}>
             {showExtra
-              ? isBusiness
-                ? tr("Skjul overføring", "Hide transfer")
-                : tr("Skjul ekstra innbetaling", "Hide extra deposit")
+              ? tr("Skjul oppdatering", "Hide update")
               : isBusiness
-                ? tr("Registrer overføring / innskudd", "Record transfer / deposit")
-                : tr("Legg til ekstra innbetaling", "Add extra deposit")}
+                ? tr("Oppdater saldo / overføring", "Update balance / transfer")
+                : tr(
+                    "Oppdater beholdning / innbetaling",
+                    "Update balance / deposit",
+                  )}
           </Text>
           <Ionicons
             name={showExtra ? "chevron-up" : "chevron-down"}
@@ -864,76 +1249,292 @@ function GoalCard({
             color={C.green}
           />
         </Pressable>
+
         {showExtra ? (
           <View style={S.sliderBox}>
-            {share < 100 ? (
-              <Text style={S.cardSub}>
-                {isBusiness
-                  ? tr(
-                      "Overføringen legges til hele kontoen.",
-                      "Transfers apply to the full account balance.",
-                    )
-                  : tr(
-                      "Innbetalingen legges til hele sparemålet.",
-                      "Deposits apply to the full savings goal.",
-                    )}
-              </Text>
-            ) : null}
-            <View style={S.extraChipsRow}>
-              {presets.map((preset) => (
-                <Pressable
-                  key={preset}
-                  onPress={() => {
-                    update(preset);
-                    setShowExtra(false);
+            <View
+              style={{
+                flexDirection: "row",
+                backgroundColor: C.bg,
+                borderRadius: 11,
+                padding: 3,
+                gap: 4,
+                marginBottom: 10,
+                borderWidth: 1,
+                borderColor: C.cardHairline,
+              }}
+            >
+              <Pressable
+                onPress={() => setDrawerMode("balance")}
+                accessibilityRole="button"
+                accessibilityState={{ selected: drawerMode === "balance" }}
+                style={({ pressed }) => [
+                  {
+                    flex: 1,
+                    paddingVertical: 7,
+                    paddingHorizontal: 8,
+                    borderRadius: 8,
+                    alignItems: "center",
+                    backgroundColor:
+                      drawerMode === "balance" ? C.white : "transparent",
+                  },
+                  pressed && S.pressedSubtle,
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontSize: 12,
+                    fontWeight: drawerMode === "balance" ? "800" : "600",
+                    color: drawerMode === "balance" ? C.green : C.sub,
                   }}
+                >
+                  {isBusiness
+                    ? tr("Oppdater saldo", "Update balance")
+                    : tr("Oppdater beholdning", "Update balance")}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setDrawerMode("deposit")}
+                accessibilityRole="button"
+                accessibilityState={{ selected: drawerMode === "deposit" }}
+                style={({ pressed }) => [
+                  {
+                    flex: 1,
+                    paddingVertical: 7,
+                    paddingHorizontal: 8,
+                    borderRadius: 8,
+                    alignItems: "center",
+                    backgroundColor:
+                      drawerMode === "deposit" ? C.white : "transparent",
+                  },
+                  pressed && S.pressedSubtle,
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontSize: 12,
+                    fontWeight: drawerMode === "deposit" ? "800" : "600",
+                    color: drawerMode === "deposit" ? C.green : C.sub,
+                  }}
+                >
+                  {isBusiness
+                    ? tr("Ekstra overføring", "Extra transfer")
+                    : tr("Ekstra innbetaling", "Extra deposit")}
+                </Text>
+              </Pressable>
+            </View>
+
+            {drawerMode === "balance" ? (
+              <>
+                <Text style={[S.cardSub, { marginBottom: 8 }]}>
+                  {tr(
+                    "Legg inn ny total beholdning for en dato, så oppdateres utviklingsgrafen automatisk.",
+                    "Record the total balance for a date to automatically update the progress chart.",
+                  )}
+                </Text>
+                <TextInput
+                  value={balanceInput}
+                  onChangeText={(v) => setBalanceInput(groupDigits(v))}
+                  keyboardType="decimal-pad"
+                  returnKeyType="done"
+                  onSubmitEditing={submitBalanceSnapshot}
+                  placeholder={tr("Ny beholdning", "New balance")}
+                  placeholderTextColor={C.muted}
+                  style={[S.input, { marginBottom: 4 }]}
+                />
+                <FormDateField
+                  label={tr("Dato", "Date")}
+                  value={balanceDate}
+                  placeholder={dateText(new Date())}
+                  accessibilityLabel={tr(
+                    "Velg dato for beholdning",
+                    "Choose balance date",
+                  )}
+                  open={showBalanceDatePicker}
+                  onOpen={() => setShowBalanceDatePicker(true)}
+                  onClose={() => setShowBalanceDatePicker(false)}
+                  onChange={(d) => setBalanceDate(d)}
+                />
+                <Pressable
+                  onPress={submitBalanceSnapshot}
+                  disabled={!hasBalanceInput || !onRecordBalance}
                   accessibilityRole="button"
-                  accessibilityLabel={`${tr("Legg til", "Add")} ${kr(preset)}`}
                   style={({ pressed }) => [
-                    S.extraChip,
+                    S.primarySmall,
+                    { marginTop: 8 },
+                    (!hasBalanceInput || !onRecordBalance) && { opacity: 0.5 },
                     pressed && S.pressedSoft,
                   ]}
                 >
-                  <Text style={S.extraChipText}>+{kr(preset)}</Text>
+                  <Text style={S.primaryText}>
+                    {hasBalanceInput
+                      ? tr(
+                          `Lagre ${kr(parsedBalance)} (${balanceDate})`,
+                          `Save ${kr(parsedBalance)} (${balanceDate})`,
+                        )
+                      : tr("Lagre beholdning", "Save balance")}
+                  </Text>
                 </Pressable>
-              ))}
-            </View>
-            <TextInput
-              value={depositInput}
-              onChangeText={(v) => setDepositInput(groupDigits(v))}
-              keyboardType="decimal-pad"
-              returnKeyType="done"
-              onSubmitEditing={submitCustomDeposit}
-              placeholder={tr("Eget beløp", "Custom amount")}
-              style={[S.input, { marginBottom: 8 }]}
-            />
-            <Pressable
-              onPress={submitCustomDeposit}
-              disabled={parsedDeposit <= 0}
-              accessibilityRole="button"
-              accessibilityLabel={
-                isBusiness
-                  ? tr("Registrer overføring", "Record transfer")
-                  : tr("Registrer ekstra innbetaling", "Record extra deposit")
-              }
-              style={({ pressed }) => [
-                S.primarySmall,
-                parsedDeposit <= 0 && { opacity: 0.5 },
-                pressed && S.pressedSoft,
-              ]}
-            >
-              <Text style={S.primaryText}>
-                {isBusiness
-                  ? tr(
-                      `Registrer ${parsedDeposit > 0 ? kr(parsedDeposit) : "overføring"}`,
-                      `Add ${parsedDeposit > 0 ? kr(parsedDeposit) : "transfer"}`,
-                    )
-                  : tr(
-                      `Registrer ${parsedDeposit > 0 ? kr(parsedDeposit) : "innbetaling"}`,
-                      `Add ${parsedDeposit > 0 ? kr(parsedDeposit) : "deposit"}`,
-                    )}
-              </Text>
-            </Pressable>
+
+                {sortedHistory.length > 0 ? (
+                  <View
+                    style={{
+                      marginTop: 12,
+                      paddingTop: 10,
+                      borderTopWidth: 1,
+                      borderTopColor: C.cardHairline,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: "800",
+                        letterSpacing: 0.5,
+                        textTransform: "uppercase",
+                        color: C.muted,
+                        marginBottom: 6,
+                      }}
+                    >
+                      {tr("Registrert historikk", "Recorded history")} (
+                      {sortedHistory.length})
+                    </Text>
+                    {[...sortedHistory].reverse().map((snap) => (
+                      <View
+                        key={snap.id}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          paddingVertical: 5,
+                          gap: 8,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 12.5,
+                            color: C.sub,
+                            fontWeight: "600",
+                          }}
+                        >
+                          {snap.date}
+                        </Text>
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 10,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              fontWeight: "800",
+                              color: C.ink,
+                            }}
+                          >
+                            {kr(Math.round(snap.amount * ratio))}
+                          </Text>
+                          {onDeleteBalanceSnapshot ? (
+                            <Pressable
+                              onPress={() => onDeleteBalanceSnapshot(snap.id)}
+                              hitSlop={8}
+                              accessibilityRole="button"
+                              accessibilityLabel={tr(
+                                "Slett historikkpunkt",
+                                "Delete history entry",
+                              )}
+                              style={({ pressed }) => [
+                                { padding: 4 },
+                                pressed && S.pressedSubtle,
+                              ]}
+                            >
+                              <Ionicons
+                                name="trash-outline"
+                                size={15}
+                                color={C.muted}
+                              />
+                            </Pressable>
+                          ) : null}
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </>
+            ) : (
+              <>
+                {share < 100 ? (
+                  <Text style={S.cardSub}>
+                    {isBusiness
+                      ? tr(
+                          "Overføringen legges til hele kontoen.",
+                          "Transfers apply to the full account balance.",
+                        )
+                      : tr(
+                          "Innbetalingen legges til hele sparemålet.",
+                          "Deposits apply to the full savings goal.",
+                        )}
+                  </Text>
+                ) : null}
+                <View style={S.extraChipsRow}>
+                  {presets.map((preset) => (
+                    <Pressable
+                      key={preset}
+                      onPress={() => {
+                        update(preset);
+                        setShowExtra(false);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${tr("Legg til", "Add")} ${kr(preset)}`}
+                      style={({ pressed }) => [
+                        S.extraChip,
+                        pressed && S.pressedSoft,
+                      ]}
+                    >
+                      <Text style={S.extraChipText}>+{kr(preset)}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <TextInput
+                  value={depositInput}
+                  onChangeText={(v) => setDepositInput(groupDigits(v))}
+                  keyboardType="decimal-pad"
+                  returnKeyType="done"
+                  onSubmitEditing={submitCustomDeposit}
+                  placeholder={tr("Eget beløp", "Custom amount")}
+                  style={[S.input, { marginBottom: 8 }]}
+                />
+                <Pressable
+                  onPress={submitCustomDeposit}
+                  disabled={parsedDeposit <= 0}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isBusiness
+                      ? tr("Registrer overføring", "Record transfer")
+                      : tr("Registrer ekstra innbetaling", "Record extra deposit")
+                  }
+                  style={({ pressed }) => [
+                    S.primarySmall,
+                    parsedDeposit <= 0 && { opacity: 0.5 },
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <Text style={S.primaryText}>
+                    {isBusiness
+                      ? tr(
+                          `Registrer ${parsedDeposit > 0 ? kr(parsedDeposit) : "overføring"}`,
+                          `Add ${parsedDeposit > 0 ? kr(parsedDeposit) : "transfer"}`,
+                        )
+                      : tr(
+                          `Registrer ${parsedDeposit > 0 ? kr(parsedDeposit) : "innbetaling"}`,
+                          `Add ${parsedDeposit > 0 ? kr(parsedDeposit) : "deposit"}`,
+                        )}
+                  </Text>
+                </Pressable>
+              </>
+            )}
           </View>
         ) : null}
       </View>
