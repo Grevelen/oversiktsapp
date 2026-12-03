@@ -1076,7 +1076,7 @@ export function ItemFormModal({
                 workspaceOptions && chosenWsKey !== currentWsKey,
               );
               const wsLabel = (ws: ActiveWorkspace) =>
-                ws.kind === "household"
+                ws.kind === "household" || ws.kind === "local"
                   ? ws.name
                   : tr("Privat", "Personal");
 

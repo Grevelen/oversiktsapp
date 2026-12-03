@@ -20,6 +20,11 @@ import type {
   Tab,
 } from "../domain/types";
 import type { FamilyWorkspaceSummary } from "../hooks/useCloudSync";
+import {
+  LOCAL_DEFAULT_BUDGET_ID,
+  workspaceForLocalBudget,
+  type LocalBudgetSummary,
+} from "../domain/migrations";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
@@ -39,6 +44,7 @@ export function Header({
   localBudgetName,
   budgetType,
   households,
+  localBudgets = [],
   switchingWorkspace,
   onSelectWorkspace,
   onManageFamily,
@@ -60,6 +66,7 @@ export function Header({
   localBudgetName?: string;
   budgetType?: BudgetType;
   households: FamilyWorkspaceSummary[];
+  localBudgets?: LocalBudgetSummary[];
   switchingWorkspace: boolean;
   onSelectWorkspace: (next: ActiveWorkspace) => Promise<void>;
   onManageFamily: () => void;
@@ -117,7 +124,9 @@ export function Header({
   const workspaceLabel =
     activeWorkspace.kind === "household"
       ? activeWorkspace.name
-      : localBudgetName?.trim() || tr("Privat", "Personal");
+      : activeWorkspace.kind === "local"
+        ? activeWorkspace.name
+        : localBudgetName?.trim() || tr("Privat", "Personal");
 
   return (
     <>
@@ -312,6 +321,65 @@ export function Header({
                             ]}
                           >
                             {h.name}
+                          </Text>
+                        </View>
+                        {active ? (
+                          <Ionicons
+                            name="checkmark"
+                            size={19}
+                            color={C.green}
+                          />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : localBudgets.length > 0 ? (
+                <View style={{ marginBottom: 6 }}>
+                  {localBudgets.map((b) => {
+                    const isDefault = b.id === LOCAL_DEFAULT_BUDGET_ID;
+                    const active = isDefault
+                      ? activeWorkspace.kind === "personal"
+                      : activeWorkspace.kind === "local" &&
+                        activeWorkspace.localId === b.id;
+                    const label =
+                      (active ? localBudgetName?.trim() : "") ||
+                      b.name.trim() ||
+                      tr("Privat", "Personal");
+                    const targetWs = workspaceForLocalBudget({
+                      id: b.id,
+                      name: label,
+                    });
+                    return (
+                      <Pressable
+                        key={b.id}
+                        onPress={() => void handleSelectWorkspace(targetWs)}
+                        disabled={switchingWorkspace}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        style={({ pressed }) => [
+                          S.sortOption,
+                          active && S.sortOptionOn,
+                          pressed && S.pressedSubtle,
+                        ]}
+                      >
+                        <View style={S.scopeOptionLeft}>
+                          <Ionicons
+                            name={
+                              active && budgetType === "business"
+                                ? "briefcase-outline"
+                                : "layers-outline"
+                            }
+                            size={17}
+                            color={active ? C.green : C.sub}
+                          />
+                          <Text
+                            style={[
+                              S.sortOptionText,
+                              active && S.sortOptionTextOn,
+                            ]}
+                          >
+                            {label}
                           </Text>
                         </View>
                         {active ? (

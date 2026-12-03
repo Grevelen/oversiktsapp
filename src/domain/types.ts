@@ -95,6 +95,7 @@ export type PersonFilter = "all" | PersonFilterBucket[];
 
 export type ActiveWorkspace =
   | { kind: "personal" }
+  | { kind: "local"; localId: string; name: string }
   | { kind: "household"; householdId: string; name: string };
 
 export type CloudSyncStatus =

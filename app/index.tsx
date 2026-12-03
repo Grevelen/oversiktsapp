@@ -35,7 +35,12 @@ import type {
   Subscription,
   Tab,
 } from "../src/domain/types";
-import { countAppDataItems, workspaceKey } from "../src/domain/migrations";
+import {
+  LOCAL_DEFAULT_BUDGET_ID,
+  countAppDataItems,
+  workspaceForLocalBudget,
+  workspaceKey,
+} from "../src/domain/migrations";
 import { normalizeTabForBudgetType } from "../src/domain/catalogs";
 import { calculateBudget } from "../src/domain/budgetEngine";
 import {
@@ -170,9 +175,16 @@ export default function App() {
   const {
     workspace,
     data,
+    localBudgets,
     setData,
     setDataForWorkspace,
     switchWorkspaceLocal,
+    getFallbackLocalWorkspace,
+    createLocalBudget,
+    renameLocalBudgetById,
+    deleteLocalBudget,
+    readAllLocalBudgetsForMigration,
+    markLocalBudgetMigrated,
     readWorkspaceCacheLocal,
     writeWorkspaceCacheLocal,
     updateWorkspaceName,
@@ -354,6 +366,9 @@ export default function App() {
     data,
     setDataForWorkspace,
     switchWorkspaceLocal,
+    getFallbackLocalWorkspace,
+    readAllLocalBudgetsForMigration,
+    markLocalBudgetMigrated,
     readWorkspaceCacheLocal,
     writeWorkspaceCacheLocal,
     removeHouseholdLocalCache,
@@ -383,8 +398,16 @@ export default function App() {
       }
       return list;
     }
+    if (localBudgets.length > 0) {
+      return localBudgets.map((b) =>
+        workspaceForLocalBudget({
+          id: b.id,
+          name: b.name || tr("Privat", "Personal"),
+        }),
+      );
+    }
     return [{ kind: "personal" }];
-  }, [session, households, workspace]);
+  }, [session, households, localBudgets, workspace, tr]);
 
   useEffect(() => {
     if (!undo) return;
@@ -476,7 +499,7 @@ export default function App() {
 
   const resetAppData = () =>
     Alert.alert(
-      workspace.kind === "household"
+      workspace.kind === "household" || workspace.kind === "local"
         ? tr("Nullstill budsjett?", "Reset budget?")
         : tr("Nullstill appdata?", "Reset app data?"),
       workspace.kind === "household"
@@ -484,15 +507,20 @@ export default function App() {
             `Dette sletter alle registrerte data i «${workspace.name}» for alle som har tilgang til budsjettet.`,
             `This deletes all recorded data in “${workspace.name}” for everyone with access to this budget.`,
           )
-        : personalCloudEnabled
+        : workspace.kind === "local"
           ? tr(
-              "Dette sletter alle registrerte data i Overs (både lokalt og i Min sky) og starter førstegangsoppsettet på nytt.",
-              "This deletes all recorded data in Overs (both locally and in My Cloud) and restarts onboarding.",
+              `Dette sletter alle registrerte data i «${workspace.name}» på denne enheten. Andre budsjetter påvirkes ikke.`,
+              `This deletes all recorded data in “${workspace.name}” on this device. Other budgets are not affected.`,
             )
-          : tr(
-              "Dette sletter alle registrerte data i Overs på denne enheten og starter førstegangsoppsettet på nytt.",
-              "This deletes all recorded data in Overs on this device and restarts onboarding.",
-            ),
+          : personalCloudEnabled
+            ? tr(
+                "Dette sletter alle registrerte data i Overs (både lokalt og i Min sky) og starter førstegangsoppsettet på nytt.",
+                "This deletes all recorded data in Overs (both locally and in My Cloud) and restarts onboarding.",
+              )
+            : tr(
+                "Dette sletter alle registrerte data i Overs på denne enheten og starter førstegangsoppsettet på nytt.",
+                "This deletes all recorded data in Overs on this device and restarts onboarding.",
+              ),
       [
         { text: tr("Avbryt", "Cancel"), style: "cancel" },
         {
@@ -800,7 +828,7 @@ export default function App() {
     keepOpen?: boolean,
   ) => {
     const wsName =
-      targetWs.kind === "household"
+      targetWs.kind === "household" || targetWs.kind === "local"
         ? targetWs.name
         : data.budgetName?.trim() || tr("Privat", "Personal");
     if (keepOpen) {
@@ -1424,12 +1452,6 @@ export default function App() {
     setData((d) => ({ ...d, currency: nextCurrency }));
   };
 
-  const renameLocalBudget = (nextName: string) => {
-    const trimmed = nextName.trim();
-    if (!trimmed) return;
-    setData((d) => ({ ...d, budgetName: trimmed }));
-  };
-
   const changeActiveBudgetType = (nextType: BudgetType) => {
     setData((d) => ({
       ...d,
@@ -1504,6 +1526,7 @@ export default function App() {
                 localBudgetName={data.budgetName}
                 budgetType={data.budgetType}
                 households={households}
+                localBudgets={localBudgets}
                 switchingWorkspace={switchingWorkspace}
                 onSelectWorkspace={switchWorkspace}
                 onManageFamily={() => {
@@ -1886,19 +1909,27 @@ export default function App() {
             localData={data}
             activeWorkspace={workspace}
             households={households}
+            localBudgets={localBudgets}
             switchingWorkspace={switchingWorkspace}
             onRefreshHouseholds={refreshHouseholds}
             onSwitchWorkspace={switchWorkspace}
             onLoadBudgetData={loadBudgetPayload}
-            onMutateBudgetData={(householdId, mutator) =>
+            onMutateBudgetData={(budgetId, mutator) =>
               mutateOtherWorkspace(
-                { kind: "household", householdId, name: "" },
+                session
+                  ? { kind: "household", householdId: budgetId, name: "" }
+                  : budgetId === LOCAL_DEFAULT_BUDGET_ID
+                    ? { kind: "personal" }
+                    : { kind: "local", localId: budgetId, name: "" },
                 mutator,
               )
             }
-            onRenameLocalBudget={renameLocalBudget}
+            onRenameLocalBudget={renameLocalBudgetById}
+            onDeleteLocalBudget={deleteLocalBudget}
             onChangeActiveBudgetType={changeActiveBudgetType}
-            onCreateFamily={createAndActivateHousehold}
+            onCreateFamily={
+              session ? createAndActivateHousehold : createLocalBudget
+            }
             onJoinFamily={joinAndActivateHousehold}
             onRenameFamily={renameFamily}
             onLeaveFamily={leaveFamily}
@@ -1919,7 +1950,7 @@ export default function App() {
             close={() => setImportOpen(false)}
             data={data}
             budgetName={
-              workspace.kind === "household"
+              workspace.kind === "household" || workspace.kind === "local"
                 ? workspace.name
                 : data.budgetName?.trim() || tr("Privat", "Personal")
             }

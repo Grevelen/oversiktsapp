@@ -8,6 +8,7 @@ import type {
   CloudSyncStatus,
 } from "../domain/types";
 import {
+  LOCAL_DEFAULT_BUDGET_ID,
   countAppDataItems,
   migrateAppData,
   seed,
@@ -117,6 +118,14 @@ type UseCloudSyncParams = {
     next: ActiveWorkspace,
     overrideData?: AppData,
   ) => Promise<AppData>;
+  getFallbackLocalWorkspace?: () => ActiveWorkspace;
+  readAllLocalBudgetsForMigration?: () => Promise<
+    { id: string; name: string; data: AppData }[]
+  >;
+  markLocalBudgetMigrated?: (
+    localId: string,
+    householdId: string,
+  ) => Promise<void>;
   readWorkspaceCacheLocal: (target: ActiveWorkspace) => Promise<AppData>;
   writeWorkspaceCacheLocal: (
     target: ActiveWorkspace,
@@ -139,6 +148,9 @@ export function useCloudSync({
   data,
   setDataForWorkspace,
   switchWorkspaceLocal,
+  getFallbackLocalWorkspace,
+  readAllLocalBudgetsForMigration,
+  markLocalBudgetMigrated,
   readWorkspaceCacheLocal,
   writeWorkspaceCacheLocal,
   removeHouseholdLocalCache,
@@ -315,6 +327,7 @@ export function useCloudSync({
         const initialPayload = stripLegacyMigrationFields(sourceData);
         const newId = await createHousehold(desiredName, initialPayload);
         await markLegacyPersonalMigrated(personalRecord, newId);
+        await markLocalBudgetMigrated?.(LOCAL_DEFAULT_BUDGET_ID, newId);
         const record = await loadHouseholdData(newId);
         parsed = [{ id: newId, name: desiredName, role: "owner" }];
         targetWorkspace = {
@@ -336,6 +349,7 @@ export function useCloudSync({
         };
         const newId = await createHousehold(desiredName, cleanPayload);
         await markLegacyPersonalMigrated(personalRecord, newId);
+        await markLocalBudgetMigrated?.(LOCAL_DEFAULT_BUDGET_ID, newId);
         parsed = extractHouseholds(await getMyHouseholds(userId), userId);
         if (currentWs.kind === "personal") {
           const record = await loadHouseholdData(newId);
@@ -364,6 +378,46 @@ export function useCloudSync({
             name: fallback.name,
           };
           targetPrefetched = { householdId: fallback.id, record };
+        }
+      }
+
+      // Also migrate any additional local budgets created while signed out so nothing is lost on sign-in.
+      if (!isDifferentUser && readAllLocalBudgetsForMigration) {
+        const allLocal = await readAllLocalBudgetsForMigration();
+        const extraUnmigrated = allLocal.filter(
+          (b) =>
+            b.id !== LOCAL_DEFAULT_BUDGET_ID &&
+            !b.data.migratedToHouseholdId &&
+            (hasMeaningfulBudgetContent(b.data) ||
+              b.data.budgetType === "business" ||
+              Boolean(b.name.trim())),
+        );
+        for (const extra of extraUnmigrated) {
+          const desiredName = pickUniqueBudgetName(
+            extra.name.trim() ||
+              extra.data.budgetName?.trim() ||
+              trSync("Budsjett", "Budget"),
+            parsed,
+          );
+          const cleanPayload = {
+            ...stripLegacyMigrationFields(extra.data),
+            onboardingComplete: true,
+          };
+          const newId = await createHousehold(desiredName, cleanPayload);
+          await markLocalBudgetMigrated?.(extra.id, newId);
+          parsed = [...parsed, { id: newId, name: desiredName, role: "owner" }];
+          if (currentWs.kind === "local" && currentWs.localId === extra.id) {
+            const record = await loadHouseholdData(newId);
+            targetWorkspace = {
+              kind: "household",
+              householdId: newId,
+              name: desiredName,
+            };
+            targetPrefetched = { householdId: newId, record };
+          }
+        }
+        if (extraUnmigrated.length > 0) {
+          parsed = extractHouseholds(await getMyHouseholds(userId), userId);
         }
       }
 
@@ -401,6 +455,8 @@ export function useCloudSync({
     getLocalStorageOwner,
     purgeAllHouseholdCaches,
     readWorkspaceCacheLocal,
+    readAllLocalBudgetsForMigration,
+    markLocalBudgetMigrated,
     markLegacyPersonalMigrated,
     setLocalStorageOwner,
     clearPendingSyncState,
@@ -440,7 +496,10 @@ export function useCloudSync({
     if (workspace.kind === "household") {
       workspaceEpochRef.current += 1;
       clearPendingSyncState();
-      void switchWorkspaceLocal({ kind: "personal" }).finally(() => {
+      const fallbackLocal = getFallbackLocalWorkspace?.() ?? {
+        kind: "personal" as const,
+      };
+      void switchWorkspaceLocal(fallbackLocal).finally(() => {
         void purgeAllHouseholdCaches();
       });
     } else {
@@ -452,6 +511,7 @@ export function useCloudSync({
     session,
     workspace.kind,
     clearPendingSyncState,
+    getFallbackLocalWorkspace,
     switchWorkspaceLocal,
     purgeAllHouseholdCaches,
   ]);
@@ -1173,26 +1233,35 @@ export function useCloudSync({
   ]);
 
   const loadBudgetPayload = useCallback(
-    async (householdId: string): Promise<AppData> => {
-      if (
-        workspaceRef.current.kind === "household" &&
-        workspaceRef.current.householdId === householdId
-      ) {
-        return latestDataRef.current;
-      }
+    async (budgetId: string): Promise<AppData> => {
       if (session) {
-        const record = await loadHouseholdData(householdId);
+        if (
+          workspaceRef.current.kind === "household" &&
+          workspaceRef.current.householdId === budgetId
+        ) {
+          return latestDataRef.current;
+        }
+        const record = await loadHouseholdData(budgetId);
         await writeWorkspaceCacheLocal(
-          { kind: "household", householdId, name: "" },
+          { kind: "household", householdId: budgetId, name: "" },
           record.payload,
         );
         return record.payload;
       }
-      return readWorkspaceCacheLocal({
-        kind: "household",
-        householdId,
-        name: "",
-      });
+
+      const isActiveLocal =
+        (budgetId === LOCAL_DEFAULT_BUDGET_ID &&
+          workspaceRef.current.kind === "personal") ||
+        (workspaceRef.current.kind === "local" &&
+          workspaceRef.current.localId === budgetId);
+      if (isActiveLocal) {
+        return latestDataRef.current;
+      }
+      const targetWs: ActiveWorkspace =
+        budgetId === LOCAL_DEFAULT_BUDGET_ID
+          ? { kind: "personal" }
+          : { kind: "local", localId: budgetId, name: "" };
+      return readWorkspaceCacheLocal(targetWs);
     },
     [session, writeWorkspaceCacheLocal, readWorkspaceCacheLocal],
   );

@@ -35,13 +35,71 @@ export const STORAGE_KEY = "@oversiktsapp/v061";
 export const STORAGE_OWNER_KEY = "@oversiktsapp/storageOwner";
 export const WORKSPACE_STORAGE_KEY = "@oversiktsapp/activeWorkspace";
 export const HOUSEHOLD_STORAGE_PREFIX = "@oversiktsapp/household/";
+export const LOCAL_DEFAULT_BUDGET_ID = "__local__";
+export const LOCAL_BUDGETS_INDEX_KEY = "@oversiktsapp/localBudgets";
+export const LOCAL_BUDGET_STORAGE_PREFIX = "@oversiktsapp/localBudget/";
+
+export type LocalBudgetSummary = {
+  id: string;
+  name: string;
+};
 
 export function householdStorageKey(householdId: string): string {
   return `${HOUSEHOLD_STORAGE_PREFIX}${householdId}`;
 }
 
+export function localBudgetStorageKey(localId: string): string {
+  return localId === LOCAL_DEFAULT_BUDGET_ID
+    ? STORAGE_KEY
+    : `${LOCAL_BUDGET_STORAGE_PREFIX}${localId}`;
+}
+
+export function workspaceForLocalBudget(
+  budget: LocalBudgetSummary,
+): ActiveWorkspace {
+  if (budget.id === LOCAL_DEFAULT_BUDGET_ID) {
+    return { kind: "personal" };
+  }
+  return {
+    kind: "local",
+    localId: budget.id,
+    name: budget.name.trim() || "Budsjett",
+  };
+}
+
 export function workspaceKey(ws: ActiveWorkspace): string {
-  return ws.kind === "personal" ? "personal" : `household:${ws.householdId}`;
+  if (ws.kind === "personal") return "personal";
+  if (ws.kind === "local") return `local:${ws.localId}`;
+  return `household:${ws.householdId}`;
+}
+
+export function parseLocalBudgetsIndex(
+  raw: string | null,
+): LocalBudgetSummary[] | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    const seen = new Set<string>();
+    const result: LocalBudgetSummary[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== "object") continue;
+      const id =
+        typeof (item as { id?: unknown }).id === "string"
+          ? (item as { id: string }).id.trim()
+          : "";
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const name =
+        typeof (item as { name?: unknown }).name === "string"
+          ? (item as { name: string }).name.trim()
+          : "";
+      result.push({ id, name });
+    }
+    return result.length > 0 ? result : null;
+  } catch {
+    return null;
+  }
 }
 
 export function parseStoredWorkspace(raw: string | null): ActiveWorkspace {
@@ -57,6 +115,24 @@ export function parseStoredWorkspace(raw: string | null): ActiveWorkspace {
       return {
         kind: "household",
         householdId: parsed.householdId,
+        name:
+          typeof parsed.name === "string" && parsed.name.trim()
+            ? parsed.name.trim()
+            : "Budsjett",
+      };
+    }
+    if (
+      parsed &&
+      parsed.kind === "local" &&
+      typeof parsed.localId === "string" &&
+      parsed.localId.length > 0
+    ) {
+      if (parsed.localId === LOCAL_DEFAULT_BUDGET_ID) {
+        return { kind: "personal" };
+      }
+      return {
+        kind: "local",
+        localId: parsed.localId,
         name:
           typeof parsed.name === "string" && parsed.name.trim()
             ? parsed.name.trim()

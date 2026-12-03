@@ -33,6 +33,11 @@ import type {
   PersonKind,
 } from "../domain/types";
 import type { FamilyWorkspaceSummary } from "../hooks/useCloudSync";
+import {
+  LOCAL_DEFAULT_BUDGET_ID,
+  workspaceForLocalBudget,
+  type LocalBudgetSummary,
+} from "../domain/migrations";
 import { resolveBudgetType } from "../domain/catalogs";
 import {
   buildBudgetInviteMessage,
@@ -104,6 +109,7 @@ type TextPromptState =
     }
   | {
       kind: "rename-local";
+      budgetId: string;
       initialValue: string;
     }
   | {
@@ -111,8 +117,6 @@ type TextPromptState =
       initialValue: string;
     }
   | null;
-
-const LOCAL_BUDGET_ID = "__local__";
 
 export function MoreMenuModal({
   visible,
@@ -133,12 +137,14 @@ export function MoreMenuModal({
   localData,
   activeWorkspace,
   households,
+  localBudgets = [],
   switchingWorkspace,
   onRefreshHouseholds,
   onSwitchWorkspace,
   onLoadBudgetData,
   onMutateBudgetData,
   onRenameLocalBudget,
+  onDeleteLocalBudget,
   onChangeActiveBudgetType,
   onCreateFamily,
   onJoinFamily,
@@ -173,15 +179,17 @@ export function MoreMenuModal({
   localData: AppData;
   activeWorkspace: ActiveWorkspace;
   households: FamilyWorkspaceSummary[];
+  localBudgets?: LocalBudgetSummary[];
   switchingWorkspace: boolean;
   onRefreshHouseholds: () => Promise<FamilyWorkspaceSummary[]>;
   onSwitchWorkspace: (next: ActiveWorkspace) => Promise<void>;
-  onLoadBudgetData?: (householdId: string) => Promise<AppData>;
+  onLoadBudgetData?: (budgetId: string) => Promise<AppData>;
   onMutateBudgetData?: (
-    householdId: string,
+    budgetId: string,
     mutator: (prev: AppData) => AppData,
   ) => Promise<AppData>;
-  onRenameLocalBudget?: (nextName: string) => void;
+  onRenameLocalBudget?: (budgetId: string, nextName: string) => void | Promise<void>;
+  onDeleteLocalBudget?: (budgetId: string) => Promise<void>;
   onChangeActiveBudgetType?: (nextType: BudgetType) => void;
   onCreateFamily: (
     name: string,
@@ -273,11 +281,15 @@ export function MoreMenuModal({
   const activeBudgetId =
     activeWorkspace.kind === "household"
       ? activeWorkspace.householdId
-      : LOCAL_BUDGET_ID;
+      : activeWorkspace.kind === "local"
+        ? activeWorkspace.localId
+        : LOCAL_DEFAULT_BUDGET_ID;
   const activeBudgetName =
     activeWorkspace.kind === "household"
       ? activeWorkspace.name
-      : localBudgetTitle;
+      : activeWorkspace.kind === "local"
+        ? activeWorkspace.name
+        : localBudgetTitle;
   const userInitial = getUserInitial(session);
   const providerLabel = getAuthProviderLabel(session);
   const providerIcon = getAuthProviderIcon(session);
@@ -425,18 +437,24 @@ export function MoreMenuModal({
 
   // Preload people/data for inactive budgets when viewing the Budgets section so person tags render on all cards.
   useEffect(() => {
-    if (!visible || section !== "family" || !sessionUserId) return;
+    if (!visible || section !== "family") return;
     const loader = onLoadBudgetDataRef.current;
     if (!loader) return;
     let cancelled = false;
-    const inactive = households.filter((h) => h.id !== activeBudgetId);
-    if (inactive.length === 0) return;
+    const inactiveIds = sessionUserId
+      ? households
+          .filter((h) => h.id !== activeBudgetId)
+          .map((h) => h.id)
+      : localBudgets
+          .filter((b) => b.id !== activeBudgetId)
+          .map((b) => b.id);
+    if (inactiveIds.length === 0) return;
 
     Promise.all(
-      inactive.map(async (h) => {
+      inactiveIds.map(async (id) => {
         try {
-          const loaded = await loader(h.id);
-          return [h.id, loaded] as const;
+          const loaded = await loader(id);
+          return [id, loaded] as const;
         } catch {
           return null;
         }
@@ -459,7 +477,7 @@ export function MoreMenuModal({
     return () => {
       cancelled = true;
     };
-  }, [visible, section, sessionUserId, households, activeBudgetId]);
+  }, [visible, section, sessionUserId, households, localBudgets, activeBudgetId]);
 
   const activePeopleList =
     (peopleBudgetId ? getBudgetDataById(peopleBudgetId)?.people : undefined) ||
@@ -823,7 +841,7 @@ export function MoreMenuModal({
     setGroupMembers([]);
     setPeopleBudgetId(budgetId);
 
-    if (budgetId !== activeBudgetId && budgetId !== LOCAL_BUDGET_ID && onLoadBudgetData) {
+    if (budgetId !== activeBudgetId && onLoadBudgetData) {
       setLoadingPeopleBudgetId(budgetId);
       try {
         const loaded = await onLoadBudgetData(budgetId);
@@ -865,7 +883,9 @@ export function MoreMenuModal({
               `Åpnet «${next.name}». Endringer synkroniseres automatisk.`,
               `Opened “${next.name}”. Changes sync automatically.`,
             )
-          : tr("Budsjettet er åpnet.", "Budget opened."),
+          : next.kind === "local"
+            ? tr(`Åpnet «${next.name}».`, `Opened “${next.name}”.`)
+            : tr("Budsjettet er åpnet.", "Budget opened."),
       );
     } catch (error) {
       setHouseholdError(
@@ -885,16 +905,23 @@ export function MoreMenuModal({
     isCloud: boolean;
   }) => {
     if (switchingWorkspace || householdBusy) return;
-    if (!budgetItem.isActive && budgetItem.isCloud) {
+    if (!budgetItem.isActive) {
       setHouseholdBusy(true);
       setHouseholdError("");
       setSyncMessage("");
       try {
-        await onSwitchWorkspace({
-          kind: "household",
-          householdId: budgetItem.id,
-          name: budgetItem.name,
-        });
+        await onSwitchWorkspace(
+          budgetItem.isCloud
+            ? {
+                kind: "household",
+                householdId: budgetItem.id,
+                name: budgetItem.name,
+              }
+            : workspaceForLocalBudget({
+                id: budgetItem.id,
+                name: budgetItem.name,
+              }),
+        );
       } catch (error) {
         setHouseholdError(
           error instanceof Error
@@ -923,10 +950,11 @@ export function MoreMenuModal({
     });
   };
 
-  const openRenameLocalPrompt = (currentName: string) => {
+  const openRenameLocalPrompt = (budgetId: string, currentName: string) => {
     setPromptValue(currentName);
     setPromptState({
       kind: "rename-local",
+      budgetId,
       initialValue: currentName,
     });
   };
@@ -942,7 +970,7 @@ export function MoreMenuModal({
       const name = promptValue.trim();
       setPromptState(null);
       if (!name || name === promptState.initialValue) return;
-      onRenameLocalBudget?.(name);
+      await onRenameLocalBudget?.(promptState.budgetId, name);
       return;
     }
     if (promptState.kind === "rename-group") {
@@ -1132,6 +1160,60 @@ export function MoreMenuModal({
     );
   };
 
+  const confirmDeleteLocalBudget = (budgetId: string, name: string) => {
+    const isLast = localBudgets.length <= 1;
+    Alert.alert(
+      tr("Slett budsjett?", "Delete budget?"),
+      isLast
+        ? tr(
+            `«${name}» slettes fra denne enheten, og et nytt tomt budsjett opprettes.`,
+            `“${name}” will be deleted from this device, and a new empty budget will be created.`,
+          )
+        : tr(
+            `«${name}» og alle poster i dette budsjettet slettes fra denne enheten. Andre budsjetter påvirkes ikke.`,
+            `“${name}” and all entries in this budget will be deleted from this device. Other budgets are not affected.`,
+          ),
+      [
+        { text: tr("Avbryt", "Cancel"), style: "cancel" },
+        {
+          text: tr("Slett", "Delete"),
+          style: "destructive",
+          onPress: async () => {
+            if (!onDeleteLocalBudget) return;
+            setHouseholdBusy(true);
+            setHouseholdError("");
+            try {
+              await onDeleteLocalBudget(budgetId);
+              if (peopleBudgetId === budgetId) {
+                setPeopleBudgetId(null);
+              }
+              if (selectedBudgetId === budgetId) {
+                setSelectedBudgetId(null);
+              }
+              setBudgetDataMap((prev) => {
+                if (!(budgetId in prev)) return prev;
+                const next = { ...prev };
+                delete next[budgetId];
+                return next;
+              });
+            } catch (error) {
+              setHouseholdError(
+                error instanceof Error
+                  ? error.message
+                  : tr(
+                      "Kunne ikke slette budsjettet.",
+                      "Could not delete budget.",
+                    ),
+              );
+            } finally {
+              setHouseholdBusy(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const createNewHousehold = () => {
     const name = householdName.trim();
     if (!name) {
@@ -1167,10 +1249,15 @@ export function MoreMenuModal({
                 return;
               }
               setSyncMessage(
-                tr(
-                  `«${name}» er opprettet og aktivt. Du kan også invitere andre med kode eller e-post.`,
-                  `“${name}” is created and active. You can also invite others with a code or email.`,
-                ),
+                session
+                  ? tr(
+                      `«${name}» er opprettet og aktivt. Du kan også invitere andre med kode eller e-post.`,
+                      `“${name}” is created and active. You can also invite others with a code or email.`,
+                    )
+                  : tr(
+                      `«${name}» er opprettet og lagret lokalt på denne enheten.`,
+                      `“${name}” is created and saved locally on this device.`,
+                    ),
               );
             } catch (error) {
               setHouseholdError(
@@ -1198,10 +1285,15 @@ export function MoreMenuModal({
               setNewBudgetType("personal");
               setShowCreateBudgetForm(false);
               setSyncMessage(
-                tr(
-                  `«${name}» er opprettet med budsjettet ditt. Du kan også invitere andre med kode eller e-post.`,
-                  `“${name}” is created with your budget. You can also invite others with a code or email.`,
-                ),
+                session
+                  ? tr(
+                      `«${name}» er opprettet med budsjettet ditt. Du kan også invitere andre med kode eller e-post.`,
+                      `“${name}” is created with your budget. You can also invite others with a code or email.`,
+                    )
+                  : tr(
+                      `«${name}» er opprettet med budsjettet ditt og lagret lokalt.`,
+                      `“${name}” is created with your budget and saved locally.`,
+                    ),
               );
             } catch (error) {
               setHouseholdError(
@@ -1496,7 +1588,7 @@ export function MoreMenuModal({
     account: tr("Konto og sky", "Account & cloud"),
     family: tr("Budsjetter", "Budgets"),
     preferences: tr("Språk og valuta", "Language & currency"),
-    privacy: tr("Data og personvern", "Data & privacy"),
+    privacy: tr("Importer og data", "Import & data"),
     about: tr("Om Overs", "About Overs"),
   };
 
@@ -1563,18 +1655,21 @@ export function MoreMenuModal({
     },
     {
       id: "privacy",
-      icon: "shield-checkmark-outline",
-      title: tr("Data og personvern", "Data & privacy"),
+      icon: "download-outline",
+      title: tr("Importer budsjett og data", "Import budget & data"),
       subtitle: tr(
-        "Import, eksport, personvern og nullstilling",
-        "Import, export, privacy, and reset",
+        "Excel, CSV, KI-tabell, eksport og nullstilling",
+        "Excel, CSV, AI table, export, and reset",
       ),
     },
     {
       id: "about",
       icon: "information-circle-outline",
       title: tr("Om Overs", "About Overs"),
-      subtitle: `${tr("Versjon", "Version")} ${appVersion}`,
+      subtitle: tr(
+        `Personvern, vilkår og versjon ${appVersion}`,
+        `Privacy, terms & version ${appVersion}`,
+      ),
     },
   ];
 
@@ -1585,6 +1680,10 @@ export function MoreMenuModal({
     isActive: boolean;
     isCloud: boolean;
   };
+  const effectiveLocalBudgets: LocalBudgetSummary[] =
+    localBudgets.length > 0
+      ? localBudgets
+      : [{ id: LOCAL_DEFAULT_BUDGET_ID, name: localBudgetTitle }];
   const unifiedBudgetItems: UnifiedBudgetItem[] = session
     ? households.map((h) => ({
         id: h.id,
@@ -1595,15 +1694,24 @@ export function MoreMenuModal({
           activeWorkspace.householdId === h.id,
         isCloud: true,
       }))
-    : [
-        {
-          id: LOCAL_BUDGET_ID,
-          name: localBudgetTitle,
-          role: "local",
-          isActive: true,
+    : effectiveLocalBudgets.map((b) => {
+        const isDefault = b.id === LOCAL_DEFAULT_BUDGET_ID;
+        const isActive = isDefault
+          ? activeWorkspace.kind === "personal"
+          : activeWorkspace.kind === "local" &&
+            activeWorkspace.localId === b.id;
+        const resolvedName =
+          (isActive ? localData.budgetName?.trim() : "") ||
+          b.name.trim() ||
+          tr("Privat", "Personal");
+        return {
+          id: b.id,
+          name: resolvedName,
+          role: "local" as const,
+          isActive,
           isCloud: false,
-        },
-      ];
+        };
+      });
   const selectedBudget =
     section === "family" && selectedBudgetId
       ? unifiedBudgetItems.find((b) => b.id === selectedBudgetId) || null
@@ -2387,8 +2495,8 @@ export function MoreMenuModal({
                         <Text style={S.personInfoText}>
                           {!session
                             ? tr(
-                                "Trykk på budsjettet for å legge til personer, avdelinger eller importere poster. Logg inn under «Konto og sky» for flere budsjetter og deling.",
-                                "Tap a budget to add people, departments, or import entries. Sign in under “Account & cloud” for multiple budgets and sharing.",
+                                "Du kan opprette og bytte mellom flere lokale budsjetter uten å logge inn. Trykk på et budsjett for å administrere personer, importere poster eller endre innstillinger. Logg inn under «Konto og sky» hvis du vil dele eller synkronisere mellom enheter.",
+                                "You can create and switch between multiple local budgets without signing in. Tap a budget to manage people, import entries, or edit settings. Sign in under “Account & cloud” to share or sync across devices.",
                               )
                             : tr(
                                 "Trykk på et budsjett for å administrere personer, importering, deling og innstillinger. Trykk «Åpne» for å bytte aktivt budsjett.",
@@ -2492,15 +2600,22 @@ export function MoreMenuModal({
                               {metaParts.join(" • ")}
                             </Text>
                           </View>
-                          {!budgetItem.isActive && budgetItem.isCloud ? (
+                          {!budgetItem.isActive ? (
                             <Pressable
                               onPress={(e) => {
                                 e.stopPropagation();
-                                void handleSwitchWorkspace({
-                                  kind: "household",
-                                  householdId: budgetItem.id,
-                                  name: budgetItem.name,
-                                });
+                                void handleSwitchWorkspace(
+                                  budgetItem.isCloud
+                                    ? {
+                                        kind: "household",
+                                        householdId: budgetItem.id,
+                                        name: budgetItem.name,
+                                      }
+                                    : workspaceForLocalBudget({
+                                        id: budgetItem.id,
+                                        name: budgetItem.name,
+                                      }),
+                                );
                               }}
                               disabled={switchingWorkspace || householdBusy}
                               accessibilityRole="button"
@@ -2527,209 +2642,173 @@ export function MoreMenuModal({
                       );
                     })}
 
-                    {!session ? (
-                      <Pressable
-                        onPress={() => navigateSection("account")}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [
-                          S.menuRow,
-                          { marginTop: 4 },
-                          pressed && S.pressedSubtle,
-                        ]}
-                      >
-                        <View style={S.menuRowIcon}>
-                          <Ionicons
-                            name="cloud-outline"
-                            size={20}
-                            color={C.green}
-                          />
-                        </View>
-                        <View style={S.flex}>
-                          <Text style={S.menuRowTitle}>
-                            {tr(
-                              "Flere budsjetter og deling",
-                              "Multiple budgets & sharing",
-                            )}
+                    <View style={{ marginTop: 4 }}>
+                      {(session && households.length === 0) ||
+                      showCreateBudgetForm ? (
+                        <View
+                          style={[
+                            S.aboutSection,
+                            { marginBottom: 10 },
+                          ]}
+                        >
+                          <Text style={[S.aboutTitle, { marginBottom: 10 }]}>
+                            {tr("Nytt budsjett", "New budget")}
                           </Text>
-                          <Text style={S.menuRowSub}>
-                            {tr(
-                              "Logg inn under Konto og sky",
-                              "Sign in under Account & cloud",
-                            )}
-                          </Text>
-                        </View>
-                        <Ionicons
-                          name="chevron-forward"
-                          size={18}
-                          color={C.green}
-                        />
-                      </Pressable>
-                    ) : (
-                      <View style={{ marginTop: 4 }}>
-                        {households.length === 0 || showCreateBudgetForm ? (
-                          <View
-                            style={[
-                              S.aboutSection,
-                              { marginBottom: 10 },
-                            ]}
-                          >
-                            <Text style={[S.aboutTitle, { marginBottom: 10 }]}>
-                              {tr("Nytt budsjett", "New budget")}
-                            </Text>
-                            <View style={[S.chips, { marginBottom: 8 }]}>
-                              {(
-                                [
-                                  {
-                                    type: "personal" as const,
-                                    icon: "person-outline" as const,
-                                    label: tr(
-                                      "Privat / familie",
-                                      "Personal / family",
-                                    ),
-                                  },
-                                  {
-                                    type: "business" as const,
-                                    icon: "briefcase-outline" as const,
-                                    label: tr("Bedrift", "Business"),
-                                  },
-                                ] as const
-                              ).map((opt) => {
-                                const active = newBudgetType === opt.type;
-                                return (
-                                  <Pressable
-                                    key={opt.type}
-                                    onPress={() => setNewBudgetType(opt.type)}
-                                    accessibilityRole="button"
-                                    accessibilityState={{ selected: active }}
-                                    style={({ pressed }) => [
-                                      S.chip,
-                                      {
-                                        flexDirection: "row",
-                                        alignItems: "center",
-                                        gap: 5,
-                                      },
-                                      active && S.chipOn,
-                                      pressed && S.pressedSubtle,
-                                    ]}
-                                  >
-                                    <Ionicons
-                                      name={opt.icon}
-                                      size={13}
-                                      color={active ? C.white : C.green}
-                                    />
-                                    <Text
-                                      style={[
-                                        S.chipText,
-                                        active && S.chipTextOn,
-                                      ]}
-                                    >
-                                      {opt.label}
-                                    </Text>
-                                  </Pressable>
-                                );
-                              })}
-                            </View>
-                            <TextInput
-                              value={householdName}
-                              onChangeText={setHouseholdName}
-                              onFocus={onInputFocus}
-                              returnKeyType="done"
-                              onSubmitEditing={createNewHousehold}
-                              placeholder={
-                                newBudgetType === "business"
-                                  ? tr(
-                                      "Navn på budsjett (f.eks. Bedrift AS eller Prosjekt)",
-                                      "Budget name (e.g. Company Ltd or Project)",
-                                    )
-                                  : tr(
-                                      "Navn på budsjett (f.eks. Familien, Olsen eller Ola)",
-                                      "Budget name (e.g. Family, Olsen, or Alex)",
-                                    )
-                              }
-                              style={[S.input, { marginTop: 2 }]}
-                              autoCapitalize="words"
-                            />
-                            <View style={{ flexDirection: "row", gap: 8 }}>
-                              {households.length > 0 ? (
+                          <View style={[S.chips, { marginBottom: 8 }]}>
+                            {(
+                              [
+                                {
+                                  type: "personal" as const,
+                                  icon: "person-outline" as const,
+                                  label: tr(
+                                    "Privat / familie",
+                                    "Personal / family",
+                                  ),
+                                },
+                                {
+                                  type: "business" as const,
+                                  icon: "briefcase-outline" as const,
+                                  label: tr("Bedrift", "Business"),
+                                },
+                              ] as const
+                            ).map((opt) => {
+                              const active = newBudgetType === opt.type;
+                              return (
                                 <Pressable
-                                  onPress={() => {
-                                    setShowCreateBudgetForm(false);
-                                    setHouseholdName("");
-                                    setNewBudgetType("personal");
-                                    setHouseholdError("");
-                                  }}
+                                  key={opt.type}
+                                  onPress={() => setNewBudgetType(opt.type)}
                                   accessibilityRole="button"
+                                  accessibilityState={{ selected: active }}
                                   style={({ pressed }) => [
-                                    S.secondaryButton,
-                                    { flex: 1 },
+                                    S.chip,
+                                    {
+                                      flexDirection: "row",
+                                      alignItems: "center",
+                                      gap: 5,
+                                    },
+                                    active && S.chipOn,
                                     pressed && S.pressedSubtle,
                                   ]}
                                 >
-                                  <Text style={S.secondaryButtonText}>
-                                    {tr("Avbryt", "Cancel")}
+                                  <Ionicons
+                                    name={opt.icon}
+                                    size={13}
+                                    color={active ? C.white : C.green}
+                                  />
+                                  <Text
+                                    style={[
+                                      S.chipText,
+                                      active && S.chipTextOn,
+                                    ]}
+                                  >
+                                    {opt.label}
                                   </Text>
                                 </Pressable>
-                              ) : null}
+                              );
+                            })}
+                          </View>
+                          <TextInput
+                            value={householdName}
+                            onChangeText={setHouseholdName}
+                            onFocus={onInputFocus}
+                            returnKeyType="done"
+                            onSubmitEditing={createNewHousehold}
+                            placeholder={
+                              newBudgetType === "business"
+                                ? tr(
+                                    "Navn på budsjett (f.eks. Bedrift AS eller Prosjekt)",
+                                    "Budget name (e.g. Company Ltd or Project)",
+                                  )
+                                : tr(
+                                    "Navn på budsjett (f.eks. Familien, Olsen eller Ola)",
+                                    "Budget name (e.g. Family, Olsen, or Alex)",
+                                  )
+                            }
+                            style={[S.input, { marginTop: 2 }]}
+                            autoCapitalize="words"
+                          />
+                          <View style={{ flexDirection: "row", gap: 8 }}>
+                            {!session || households.length > 0 ? (
                               <Pressable
-                                onPress={createNewHousehold}
-                                disabled={householdBusy || switchingWorkspace}
+                                onPress={() => {
+                                  setShowCreateBudgetForm(false);
+                                  setHouseholdName("");
+                                  setNewBudgetType("personal");
+                                  setHouseholdError("");
+                                }}
                                 accessibilityRole="button"
                                 style={({ pressed }) => [
-                                  S.primary,
-                                  { flex: 1, marginTop: 4 },
-                                  pressed && S.pressedSoft,
+                                  S.secondaryButton,
+                                  { flex: 1 },
+                                  pressed && S.pressedSubtle,
                                 ]}
                               >
-                                <Text style={S.primaryText}>
-                                  {householdBusy
-                                    ? tr("Oppretter …", "Creating …")
-                                    : tr("Opprett budsjett", "Create budget")}
+                                <Text style={S.secondaryButtonText}>
+                                  {tr("Avbryt", "Cancel")}
                                 </Text>
                               </Pressable>
-                            </View>
+                            ) : null}
+                            <Pressable
+                              onPress={createNewHousehold}
+                              disabled={householdBusy || switchingWorkspace}
+                              accessibilityRole="button"
+                              style={({ pressed }) => [
+                                S.primary,
+                                { flex: 1, marginTop: 4 },
+                                pressed && S.pressedSoft,
+                              ]}
+                            >
+                              <Text style={S.primaryText}>
+                                {householdBusy
+                                  ? tr("Oppretter …", "Creating …")
+                                  : tr("Opprett budsjett", "Create budget")}
+                              </Text>
+                            </Pressable>
                           </View>
-                        ) : (
-                          <Pressable
-                            onPress={() => {
-                              setHouseholdError("");
-                              setShowCreateBudgetForm(true);
-                            }}
-                            disabled={householdBusy || switchingWorkspace}
-                            accessibilityRole="button"
-                            style={({ pressed }) => [
-                              S.menuRow,
-                              pressed && S.pressedSubtle,
-                            ]}
-                          >
-                            <View style={S.menuRowIcon}>
-                              <Ionicons
-                                name="add-outline"
-                                size={22}
-                                color={C.green}
-                              />
-                            </View>
-                            <View style={S.flex}>
-                              <Text style={S.menuRowTitle}>
-                                {tr(
-                                  "Opprett nytt budsjett",
-                                  "Create new budget",
-                                )}
-                              </Text>
-                              <Text style={S.menuRowSub}>
-                                {tr(
-                                  "Eget ark for familie, privat eller bedrift",
-                                  "Separate sheet for family, personal, or business",
-                                )}
-                              </Text>
-                            </View>
+                        </View>
+                      ) : (
+                        <Pressable
+                          onPress={() => {
+                            setHouseholdError("");
+                            setShowCreateBudgetForm(true);
+                          }}
+                          disabled={householdBusy || switchingWorkspace}
+                          accessibilityRole="button"
+                          style={({ pressed }) => [
+                            S.menuRow,
+                            pressed && S.pressedSubtle,
+                          ]}
+                        >
+                          <View style={S.menuRowIcon}>
                             <Ionicons
-                              name="chevron-forward"
-                              size={18}
+                              name="add-outline"
+                              size={22}
                               color={C.green}
                             />
-                          </Pressable>
-                        )}
+                          </View>
+                          <View style={S.flex}>
+                            <Text style={S.menuRowTitle}>
+                              {tr(
+                                "Opprett nytt budsjett",
+                                "Create new budget",
+                              )}
+                            </Text>
+                            <Text style={S.menuRowSub}>
+                              {tr(
+                                "Eget ark for familie, privat eller bedrift",
+                                "Separate sheet for family, personal, or business",
+                              )}
+                            </Text>
+                          </View>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={18}
+                            color={C.green}
+                          />
+                        </Pressable>
+                      )}
 
+                      {session ? (
                         <Pressable
                           onPress={openJoinPrompt}
                           disabled={householdBusy || switchingWorkspace}
@@ -2766,8 +2845,44 @@ export function MoreMenuModal({
                             color={C.green}
                           />
                         </Pressable>
-                      </View>
-                    )}
+                      ) : (
+                        <Pressable
+                          onPress={() => navigateSection("account")}
+                          accessibilityRole="button"
+                          style={({ pressed }) => [
+                            S.menuRow,
+                            pressed && S.pressedSubtle,
+                          ]}
+                        >
+                          <View style={S.menuRowIcon}>
+                            <Ionicons
+                              name="cloud-outline"
+                              size={20}
+                              color={C.green}
+                            />
+                          </View>
+                          <View style={S.flex}>
+                            <Text style={S.menuRowTitle}>
+                              {tr(
+                                "Deling og skysynkronisering",
+                                "Sharing & cloud sync",
+                              )}
+                            </Text>
+                            <Text style={S.menuRowSub}>
+                              {tr(
+                                "Logg inn under Konto og sky for å dele eller synkronisere",
+                                "Sign in under Account & cloud to share or sync",
+                              )}
+                            </Text>
+                          </View>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={18}
+                            color={C.green}
+                          />
+                        </Pressable>
+                      )}
+                    </View>
 
                     {syncMessage ? (
                       <Text style={[S.inlineNoticeText, { marginTop: 4 }]}>
@@ -2812,14 +2927,21 @@ export function MoreMenuModal({
 
                     return (
                       <View>
-                        {!budgetItem.isActive && budgetItem.isCloud ? (
+                        {!budgetItem.isActive ? (
                           <Pressable
                             onPress={() =>
-                              void handleSwitchWorkspace({
-                                kind: "household",
-                                householdId: budgetItem.id,
-                                name: budgetItem.name,
-                              })
+                              void handleSwitchWorkspace(
+                                budgetItem.isCloud
+                                  ? {
+                                      kind: "household",
+                                      householdId: budgetItem.id,
+                                      name: budgetItem.name,
+                                    }
+                                  : workspaceForLocalBudget({
+                                      id: budgetItem.id,
+                                      name: budgetItem.name,
+                                    }),
+                              )
                             }
                             disabled={switchingWorkspace || householdBusy}
                             accessibilityRole="button"
@@ -3693,7 +3815,10 @@ export function MoreMenuModal({
                                         budgetItem.id,
                                         budgetItem.name,
                                       )
-                                    : openRenameLocalPrompt(budgetItem.name)
+                                    : openRenameLocalPrompt(
+                                        budgetItem.id,
+                                        budgetItem.name,
+                                      )
                                 }
                                 accessibilityRole="button"
                                 style={({ pressed }) => [
@@ -3798,10 +3923,19 @@ export function MoreMenuModal({
                           </>
                         ) : null}
 
-                        {budgetItem.isCloud && budgetItem.role === "owner" ? (
+                        {budgetItem.role === "owner" ||
+                        (budgetItem.role === "local" && onDeleteLocalBudget) ? (
                           <Pressable
                             onPress={() =>
-                              confirmDeleteGroup(budgetItem.id, budgetItem.name)
+                              budgetItem.isCloud
+                                ? confirmDeleteGroup(
+                                    budgetItem.id,
+                                    budgetItem.name,
+                                  )
+                                : confirmDeleteLocalBudget(
+                                    budgetItem.id,
+                                    budgetItem.name,
+                                  )
                             }
                             disabled={householdBusy}
                             accessibilityRole="button"
@@ -3823,10 +3957,15 @@ export function MoreMenuModal({
                                 {tr("Slett budsjett", "Delete budget")}
                               </Text>
                               <Text style={S.menuRowSub}>
-                                {tr(
-                                  "Fjerner budsjettet og alle skydata permanent",
-                                  "Permanently removes this budget and its cloud data",
-                                )}
+                                {budgetItem.isCloud
+                                  ? tr(
+                                      "Fjerner budsjettet og alle skydata permanent",
+                                      "Permanently removes this budget and its cloud data",
+                                    )
+                                  : tr(
+                                      "Fjerner budsjettet fra denne enheten",
+                                      "Removes this budget from this device",
+                                    )}
                               </Text>
                             </View>
                           </Pressable>
@@ -3886,17 +4025,18 @@ export function MoreMenuModal({
             {section === "privacy" ? (
               <>
                 <View style={S.aboutSection}>
-                  <InfoSectionHeader
-                    title={tr("Personvern og lagring", "Privacy & storage")}
-                    containerStyle={{ marginBottom: 12 }}
-                    infoTitle={tr("Slik lagres dataene", "How data is stored")}
-                    infoText={cloudStorageInfoText(locale, "privacy")}
-                    infoAccessibilityLabel={tr(
-                      "Informasjon om personvern og lagring",
-                      "Information about privacy and storage",
+                  <Text style={S.aboutTitle}>
+                    {tr(
+                      "Importer eksisterende budsjett",
+                      "Import existing budget",
                     )}
-                  />
-
+                  </Text>
+                  <Text style={S.aboutText}>
+                    {tr(
+                      "Har du allerede et budsjett i Excel, CSV eller fra en KI-assistent? Last opp filen eller lim inn tabellen rett inn i aktivt budsjett.",
+                      "Already have a budget in Excel, CSV, or from an AI assistant? Upload the file or paste the table straight into your active budget.",
+                    )}
+                  </Text>
                   <Pressable
                     onPress={() => {
                       handleClose();
@@ -3908,35 +4048,37 @@ export function MoreMenuModal({
                     }}
                     accessibilityRole="button"
                     accessibilityLabel={tr(
-                      "Importer fra Excel eller CSV",
-                      "Import from Excel or CSV",
+                      "Importer eksisterende budsjett",
+                      "Import existing budget",
                     )}
                     style={({ pressed }) => [
-                      S.aboutPrivacyNote,
-                      { marginBottom: 10 },
-                      pressed && S.pressedSubtle,
+                      S.primary,
+                      {
+                        marginTop: 10,
+                        flexDirection: "row",
+                        gap: 8,
+                      },
+                      pressed && S.pressedSoft,
                     ]}
                   >
                     <Ionicons
                       name="download-outline"
-                      size={19}
-                      color={C.green}
+                      size={18}
+                      color={C.white}
                     />
-                    <View style={S.flex}>
-                      <Text style={S.aboutPrivacyNoteText}>
-                        {tr(
-                          "Importer fra Excel eller CSV",
-                          "Import from Excel or CSV",
-                        )}
-                      </Text>
-                    </View>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={17}
-                      color={C.green}
-                    />
+                    <Text style={S.primaryText}>
+                      {tr(
+                        "Importer eksisterende budsjett",
+                        "Import existing budget",
+                      )}
+                    </Text>
                   </Pressable>
+                </View>
 
+                <View style={S.aboutSection}>
+                  <Text style={[S.aboutTitle, { marginBottom: 10 }]}>
+                    {tr("Eksport og sikkerhetskopi", "Export & backup")}
+                  </Text>
                   <Pressable
                     onPress={exportMyData}
                     accessibilityRole="button"
@@ -3946,7 +4088,7 @@ export function MoreMenuModal({
                     )}
                     style={({ pressed }) => [
                       S.aboutPrivacyNote,
-                      { marginBottom: 10 },
+                      { marginBottom: 0 },
                       pressed && S.pressedSubtle,
                     ]}
                   >
@@ -3961,73 +4103,6 @@ export function MoreMenuModal({
                       size={17}
                       color={C.green}
                     />
-                  </Pressable>
-
-                  <Pressable
-                    onPress={() =>
-                      Linking.openURL(
-                        locale === "en"
-                          ? "https://oversfinance.no/en/privacy"
-                          : "https://oversfinance.no/privacy",
-                      )
-                    }
-                    accessibilityRole="link"
-                    accessibilityLabel={tr(
-                      "Les personvernerklæringen",
-                      "Read the privacy policy",
-                    )}
-                    style={({ pressed }) => [
-                      S.aboutPrivacyNote,
-                      { marginBottom: 10 },
-                      pressed && S.pressedSubtle,
-                    ]}
-                  >
-                    <Ionicons
-                      name="shield-checkmark-outline"
-                      size={19}
-                      color={C.green}
-                    />
-                    <View style={S.flex}>
-                      <Text style={S.aboutPrivacyNoteText}>
-                        {tr(
-                          "Les personvernerklæringen",
-                          "Read the privacy policy",
-                        )}
-                      </Text>
-                    </View>
-                    <Ionicons name="open-outline" size={17} color={C.green} />
-                  </Pressable>
-
-                  <Pressable
-                    onPress={() =>
-                      Linking.openURL(
-                        locale === "en"
-                          ? "https://oversfinance.no/en/terms"
-                          : "https://oversfinance.no/terms",
-                      )
-                    }
-                    accessibilityRole="link"
-                    accessibilityLabel={tr(
-                      "Les brukervilkårene",
-                      "Read the terms of use",
-                    )}
-                    style={({ pressed }) => [
-                      S.aboutPrivacyNote,
-                      { marginBottom: 0 },
-                      pressed && S.pressedSubtle,
-                    ]}
-                  >
-                    <Ionicons
-                      name="document-text-outline"
-                      size={19}
-                      color={C.green}
-                    />
-                    <View style={S.flex}>
-                      <Text style={S.aboutPrivacyNoteText}>
-                        {tr("Les brukervilkårene", "Read the terms of use")}
-                      </Text>
-                    </View>
-                    <Ionicons name="open-outline" size={17} color={C.green} />
                   </Pressable>
                 </View>
 
@@ -4154,6 +4229,87 @@ export function MoreMenuModal({
                     )}
                   </Text>
                 </View>
+
+                <View style={S.aboutSection}>
+                  <InfoSectionHeader
+                    title={tr("Personvern og vilkår", "Privacy & terms")}
+                    containerStyle={{ marginBottom: 12 }}
+                    infoTitle={tr("Slik lagres dataene", "How data is stored")}
+                    infoText={cloudStorageInfoText(locale, "privacy")}
+                    infoAccessibilityLabel={tr(
+                      "Informasjon om personvern og lagring",
+                      "Information about privacy and storage",
+                    )}
+                  />
+
+                  <Pressable
+                    onPress={() =>
+                      Linking.openURL(
+                        locale === "en"
+                          ? "https://oversfinance.no/en/privacy"
+                          : "https://oversfinance.no/privacy",
+                      )
+                    }
+                    accessibilityRole="link"
+                    accessibilityLabel={tr(
+                      "Les personvernerklæringen",
+                      "Read the privacy policy",
+                    )}
+                    style={({ pressed }) => [
+                      S.aboutPrivacyNote,
+                      { marginBottom: 10 },
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Ionicons
+                      name="shield-checkmark-outline"
+                      size={19}
+                      color={C.green}
+                    />
+                    <View style={S.flex}>
+                      <Text style={S.aboutPrivacyNoteText}>
+                        {tr(
+                          "Les personvernerklæringen",
+                          "Read the privacy policy",
+                        )}
+                      </Text>
+                    </View>
+                    <Ionicons name="open-outline" size={17} color={C.green} />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() =>
+                      Linking.openURL(
+                        locale === "en"
+                          ? "https://oversfinance.no/en/terms"
+                          : "https://oversfinance.no/terms",
+                      )
+                    }
+                    accessibilityRole="link"
+                    accessibilityLabel={tr(
+                      "Les brukervilkårene",
+                      "Read the terms of use",
+                    )}
+                    style={({ pressed }) => [
+                      S.aboutPrivacyNote,
+                      { marginBottom: 0 },
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Ionicons
+                      name="document-text-outline"
+                      size={19}
+                      color={C.green}
+                    />
+                    <View style={S.flex}>
+                      <Text style={S.aboutPrivacyNoteText}>
+                        {tr("Les brukervilkårene", "Read the terms of use")}
+                      </Text>
+                    </View>
+                    <Ionicons name="open-outline" size={17} color={C.green} />
+                  </Pressable>
+                </View>
+
                 <Pressable
                   onPress={() =>
                     void Linking.openURL(
