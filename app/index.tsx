@@ -99,6 +99,7 @@ import {
 } from "../src/components/MoreMenuModal";
 import { StatisticsModal } from "../src/components/StatisticsModal";
 import { ImportModal } from "../src/components/ImportModal";
+import { OnboardingFlow } from "../src/components/OnboardingFlow";
 import { QuickAddModal } from "../src/components/QuickAddModal";
 import {
   ItemFormModal,
@@ -603,7 +604,9 @@ export default function App() {
         ),
         prev,
       );
-      return result.data;
+      return prev.onboardingComplete
+        ? result.data
+        : { ...result.data, onboardingComplete: true, dismissedInsights: [] };
     });
   };
 
@@ -1431,12 +1434,17 @@ export default function App() {
     setData((d) => ({
       ...d,
       budgetType: nextType,
-      ...(nextType === "business" && countAppDataItems(d) === 0
-        ? { onboardingComplete: false }
-        : {}),
     }));
     setTab((prev) => normalizeTabForBudgetType(prev, nextType));
   };
+
+  const completeOnboarding = useCallback(() => {
+    setData((d) => ({
+      ...d,
+      onboardingComplete: true,
+      dismissedInsights: [],
+    }));
+  }, [setData]);
 
   const effectiveTab: Tab = !data.onboardingComplete
     ? "Oversikt"
@@ -1473,109 +1481,117 @@ export default function App() {
       <SafeAreaView style={S.safe}>
         <StatusBar style="dark" />
         <View style={S.page}>
-          <Header
-            title={effectiveTab}
-            annual={annualView}
-            togglePeriod={togglePeriod}
-            onboardingComplete={data.onboardingComplete}
-            people={data.people}
-            personFilter={activePersonFilter}
-            onChangePersonFilter={setActivePersonFilter}
-            onReorderPeople={reorderPeopleList}
-            activeWorkspace={workspace}
-            localBudgetName={data.budgetName}
-            budgetType={data.budgetType}
-            households={households}
-            switchingWorkspace={switchingWorkspace}
-            onSelectWorkspace={switchWorkspace}
-            onManageFamily={() => {
-              setMenuOpenPeople(false);
-              setMenuInitialSection("family");
-              setAboutOpen(true);
-            }}
-            onOpenAbout={() => {
-              setMenuOpenPeople(false);
-              setMenuInitialSection("menu");
-              setAboutOpen(true);
-            }}
-            cloudSyncStatus={cloudSyncStatus}
-            personalCloudEnabled={personalCloudEnabled}
-            signedIn={!!session}
-            onCloudPress={() => setCloudStatusOpen(true)}
-          />
-          <DragScrollProvider
-            scrollRef={mainScrollRef}
-            onLockChange={setScrollLocked}
-          >
-          <ScrollView
-            ref={mainScrollRef}
-            scrollEnabled={!scrollLocked}
-            contentContainerStyle={S.scroll}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode={
-              Platform.OS === "ios" ? "interactive" : "on-drag"
-            }
-            automaticallyAdjustKeyboardInsets
-            alwaysBounceVertical
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={pullToRefresh}
-                tintColor={C.green}
-                colors={[C.green]}
-              />
-            }
-          >
-            {effectiveTab === "Oversikt" && (
-              <OverviewScreen
+          {!ready ? (
+            <View style={S.flex} />
+          ) : !data.onboardingComplete ? (
+            <OnboardingFlow
+              onComplete={completeOnboarding}
+              onJoinWithCode={openJoinWithCodeFromOnboarding}
+              onOpenImport={() => setImportOpen(true)}
+            />
+          ) : (
+            <>
+              <Header
+                title={effectiveTab}
                 annual={annualView}
-                monthKey={activeMonthKey}
-                onChangeMonth={setActiveMonthKey}
+                togglePeriod={togglePeriod}
+                onboardingComplete={data.onboardingComplete}
+                people={data.people}
                 personFilter={activePersonFilter}
-                data={data}
-                setData={setData}
-                budget={budget}
-                insights={insights}
-                dismissedCount={(data.dismissedInsights || []).length}
-                onDismiss={dismissInsight}
-                onReset={resetInsights}
-                openBudget={() => navigateTab("Budsjett")}
-                openBudgetSection={requestOpenBudgetSection}
-                openStatistics={() => setStatsOpen(true)}
-                openPeople={() => {
-                  setMenuOpenPeople(true);
+                onChangePersonFilter={setActivePersonFilter}
+                onReorderPeople={reorderPeopleList}
+                activeWorkspace={workspace}
+                localBudgetName={data.budgetName}
+                budgetType={data.budgetType}
+                households={households}
+                switchingWorkspace={switchingWorkspace}
+                onSelectWorkspace={switchWorkspace}
+                onManageFamily={() => {
+                  setMenuOpenPeople(false);
                   setMenuInitialSection("family");
                   setAboutOpen(true);
                 }}
-                openQuickAdd={() => setQuickAddOpen(true)}
-                openAdd={openAdd}
-                onSetGoalMonthly={(id, monthly) => {
-                  setData((d) => {
-                    const targetGoal = d.goals.find((g) => g.id === id);
-                    const goalLabel = targetGoal
-                      ? translateCategory(targetGoal.name, activeLocale)
-                      : tr("sparing", "savings");
-                    snapshot(
-                      tr(
-                        `Satte fast sparing på ${goalLabel} til ${kr(monthly)}/mnd`,
-                        `Set monthly saving for ${goalLabel} to ${kr(monthly)}/mo`,
-                      ),
-                      d,
-                    );
-                    return {
-                      ...d,
-                      goals: d.goals.map((g) =>
-                        g.id === id ? { ...g, monthly: Math.max(0, monthly) } : g,
-                      ),
-                    };
-                  });
+                onOpenAbout={() => {
+                  setMenuOpenPeople(false);
+                  setMenuInitialSection("menu");
+                  setAboutOpen(true);
                 }}
-                onJoinWithCode={openJoinWithCodeFromOnboarding}
-                onOpenImport={() => setImportOpen(true)}
-                go={navigateTab}
+                cloudSyncStatus={cloudSyncStatus}
+                personalCloudEnabled={personalCloudEnabled}
+                signedIn={!!session}
+                onCloudPress={() => setCloudStatusOpen(true)}
               />
-            )}
+              <DragScrollProvider
+                scrollRef={mainScrollRef}
+                onLockChange={setScrollLocked}
+              >
+              <ScrollView
+                ref={mainScrollRef}
+                scrollEnabled={!scrollLocked}
+                contentContainerStyle={S.scroll}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode={
+                  Platform.OS === "ios" ? "interactive" : "on-drag"
+                }
+                automaticallyAdjustKeyboardInsets
+                alwaysBounceVertical
+                refreshControl={
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={pullToRefresh}
+                    tintColor={C.green}
+                    colors={[C.green]}
+                  />
+                }
+              >
+                {effectiveTab === "Oversikt" && (
+                  <OverviewScreen
+                    annual={annualView}
+                    monthKey={activeMonthKey}
+                    onChangeMonth={setActiveMonthKey}
+                    personFilter={activePersonFilter}
+                    data={data}
+                    setData={setData}
+                    budget={budget}
+                    insights={insights}
+                    dismissedCount={(data.dismissedInsights || []).length}
+                    onDismiss={dismissInsight}
+                    onReset={resetInsights}
+                    openBudget={() => navigateTab("Budsjett")}
+                    openBudgetSection={requestOpenBudgetSection}
+                    openStatistics={() => setStatsOpen(true)}
+                    openPeople={() => {
+                      setMenuOpenPeople(true);
+                      setMenuInitialSection("family");
+                      setAboutOpen(true);
+                    }}
+                    openQuickAdd={() => setQuickAddOpen(true)}
+                    openAdd={openAdd}
+                    onSetGoalMonthly={(id, monthly) => {
+                      setData((d) => {
+                        const targetGoal = d.goals.find((g) => g.id === id);
+                        const goalLabel = targetGoal
+                          ? translateCategory(targetGoal.name, activeLocale)
+                          : tr("sparing", "savings");
+                        snapshot(
+                          tr(
+                            `Satte fast sparing på ${goalLabel} til ${kr(monthly)}/mnd`,
+                            `Set monthly saving for ${goalLabel} to ${kr(monthly)}/mo`,
+                          ),
+                          d,
+                        );
+                        return {
+                          ...d,
+                          goals: d.goals.map((g) =>
+                            g.id === id ? { ...g, monthly: Math.max(0, monthly) } : g,
+                          ),
+                        };
+                      });
+                    }}
+                    go={navigateTab}
+                  />
+                )}
             {(effectiveTab === "Budsjett" || effectiveTab === "Resultat") && (
               <BudgetScreen
                 annual={annualView}
@@ -1800,11 +1816,13 @@ export default function App() {
           </ScrollView>
           </DragScrollProvider>
 
-          <NavBar
-            active={effectiveTab}
-            budgetType={data.budgetType}
-            go={navigateTab}
-          />
+              <NavBar
+                active={effectiveTab}
+                budgetType={data.budgetType}
+                go={navigateTab}
+              />
+            </>
+          )}
 
           <CloudStatusModal
             visible={cloudStatusOpen}
