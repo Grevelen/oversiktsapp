@@ -1143,6 +1143,21 @@ export function SavingsScreen({
             ? tr("Kontoer, buffer og avsetninger", "Accounts, reserves & goals")
             : tr("Sparing og beholdning", "Savings & holdings")
         }
+        right={
+          filteredGoals.length > 1 ? (
+            <SortControl
+              inline
+              value={sort}
+              setValue={handleSortChange}
+              showPersonSort={people.length > 0}
+              kind="amount"
+              onLinkItems={() => {
+                setEditingGroup(null);
+                setLinkModalOpen(true);
+              }}
+            />
+          ) : undefined
+        }
       />
 
       {showViewFilterBar ? (
@@ -1213,19 +1228,6 @@ export function SavingsScreen({
             );
           })}
         </View>
-      ) : null}
-
-      {filteredGoals.length > 1 ? (
-        <SortControl
-          value={sort}
-          setValue={handleSortChange}
-          showPersonSort={people.length > 0}
-          kind="amount"
-          onLinkItems={() => {
-            setEditingGroup(null);
-            setLinkModalOpen(true);
-          }}
-        />
       ) : null}
 
       {filteredGoals.length === 0 ? (() => {

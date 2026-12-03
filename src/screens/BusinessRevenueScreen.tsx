@@ -490,33 +490,37 @@ export function BusinessRevenueScreen({
         </Pressable>
       </View>
 
-      <Section title={tr("Omsetning og kunder", "Revenue & clients")} />
-
-      {rows.length > 0 ? (
-        <SortControl
-          value={sort}
-          setValue={(nextMode) =>
-            organization.onChangeSort(
-              "income",
-              nextMode,
-              nextMode === "custom" ? entryKeys : undefined,
-            )
-          }
-          showPersonSort={data.people.length > 0}
-          showSort={rows.length > 1}
-          kind="amount"
-          onLinkItems={
-            rows.length > 1
-              ? () => {
-                  setEditingGroup(null);
-                  setLinkModalOpen(true);
-                }
-              : undefined
-          }
-          editMode={editMode}
-          onToggleEdit={() => setEditMode((v) => !v)}
-        />
-      ) : null}
+      <Section
+        title={tr("Omsetning og kunder", "Revenue & clients")}
+        right={
+          rows.length > 0 ? (
+            <SortControl
+              inline
+              value={sort}
+              setValue={(nextMode) =>
+                organization.onChangeSort(
+                  "income",
+                  nextMode,
+                  nextMode === "custom" ? entryKeys : undefined,
+                )
+              }
+              showPersonSort={data.people.length > 0}
+              showSort={rows.length > 1}
+              kind="amount"
+              onLinkItems={
+                rows.length > 1
+                  ? () => {
+                      setEditingGroup(null);
+                      setLinkModalOpen(true);
+                    }
+                  : undefined
+              }
+              editMode={editMode}
+              onToggleEdit={() => setEditMode((v) => !v)}
+            />
+          ) : undefined
+        }
+      />
 
       {rows.length === 0 ? (() => {
         const isFiltered = !isAllPersonFilter(personFilter);
@@ -604,23 +608,24 @@ export function BusinessRevenueScreen({
                   accessibilityState={{ expanded: !collapsed }}
                   style={({ pressed }) => [
                     S.budgetGroupHead,
+                    collapsed && S.budgetGroupHeadCollapsed,
                     pressed && S.pressedSubtle,
                   ]}
                 >
-                  <View style={S.budgetGroupHeadLeft}>
-                    <Text style={S.budgetGroupTitle} numberOfLines={1}>
-                      {section.title}
-                    </Text>
+                  <Text style={S.budgetGroupTitle} numberOfLines={1}>
+                    {section.title}
+                  </Text>
+                  <View style={S.budgetGroupHeadRight}>
                     <Text style={S.budgetGroupTotal} numberOfLines={1}>
                       {kr(Math.round(section.total))}/
                       {annual ? tr("år", "yr") : tr("mnd", "mo")}
                     </Text>
+                    <Ionicons
+                      name={collapsed ? "chevron-down" : "chevron-up"}
+                      size={16}
+                      color={C.muted}
+                    />
                   </View>
-                  <Ionicons
-                    name={collapsed ? "chevron-down" : "chevron-up"}
-                    size={17}
-                    color={C.green}
-                  />
                 </Pressable>
                 {!collapsed
                   ? section.entries.map((entry) =>

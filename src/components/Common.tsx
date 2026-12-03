@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Modal, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -228,6 +228,7 @@ export function SortControl({
   showCustomSort = true,
   editMode = false,
   onToggleEdit,
+  inline = false,
 }: {
   value: SortMode;
   setValue: (v: SortMode) => void;
@@ -238,6 +239,7 @@ export function SortControl({
   showCustomSort?: boolean;
   editMode?: boolean;
   onToggleEdit?: () => void;
+  inline?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const { tr, trSort } = useI18n();
@@ -252,7 +254,7 @@ export function SortControl({
 
   return (
     <>
-      <View style={S.sortRow}>
+      <View style={[S.sortRow, inline && S.sortRowInline]}>
         {onLinkItems ? (
           <Pressable
             onPress={onLinkItems}
@@ -453,15 +455,28 @@ export function Section({
   title,
   action,
   onPress,
+  right,
+  compact = false,
 }: {
   title: string;
   action?: string;
   onPress?: () => void;
+  right?: ReactNode;
+  compact?: boolean;
 }) {
   return (
-    <View style={S.section}>
-      <Text style={S.sectionTitle}>{title}</Text>
-      {action ? (
+    <View style={[S.section, compact && S.sectionCompact]}>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.82}
+        style={[S.sectionTitle, compact && S.sectionTitleCompact]}
+      >
+        {title}
+      </Text>
+      {right ? (
+        right
+      ) : action ? (
         <Pressable
           onPress={onPress}
           accessibilityRole="button"

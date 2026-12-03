@@ -38,7 +38,12 @@ import {
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
-import { EmptyState, MonthNavigator, SortControl } from "../components/Common";
+import {
+  EmptyState,
+  MonthNavigator,
+  Section,
+  SortControl,
+} from "../components/Common";
 import {
   DraggableEntryItem,
   useDraggableEntries,
@@ -1289,7 +1294,7 @@ function BudgetGroups({
   openRowId?: string | null;
   onOpenRow?: (id: string | null) => void;
 }) {
-  const { tr, trCat, locale } = useI18n();
+  const { tr, trCat, locale, isBusiness } = useI18n();
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {},
   );
@@ -1522,25 +1527,45 @@ function BudgetGroups({
     );
   };
 
+  const sectionHeading =
+    scope === "income"
+      ? isBusiness
+        ? tr("Inntektsposter", "Revenue items")
+        : tr("Inntektsposter", "Income items")
+      : scope === "goal"
+        ? isBusiness
+          ? tr("Avsetninger", "Reserves")
+          : tr("Spareposter", "Savings items")
+        : isBusiness
+          ? tr("Kostnadsposter", "Cost items")
+          : tr("Utgiftsposter", "Expense items");
+
   return (
     <View style={S.accordion}>
       {rows.length > 0 ? (
-        <SortControl
-          value={sort}
-          setValue={handleSortChange}
-          showPersonSort={showPersonSort}
-          showSort={rows.length > 1}
-          kind={kind}
-          onLinkItems={
-            rows.length > 1
-              ? () => {
-                  setEditingGroup(null);
-                  setLinkModalOpen(true);
-                }
-              : undefined
+        <Section
+          title={sectionHeading}
+          compact
+          right={
+            <SortControl
+              inline
+              value={sort}
+              setValue={handleSortChange}
+              showPersonSort={showPersonSort}
+              showSort={rows.length > 1}
+              kind={kind}
+              onLinkItems={
+                rows.length > 1
+                  ? () => {
+                      setEditingGroup(null);
+                      setLinkModalOpen(true);
+                    }
+                  : undefined
+              }
+              editMode={editMode}
+              onToggleEdit={onToggleEdit}
+            />
           }
-          editMode={editMode}
-          onToggleEdit={onToggleEdit}
         />
       ) : null}
 
@@ -1581,23 +1606,24 @@ function BudgetGroups({
                   accessibilityLabel={`${section.title}, ${kr(Math.round(section.total))}`}
                   style={({ pressed }) => [
                     S.budgetGroupHead,
+                    collapsed && S.budgetGroupHeadCollapsed,
                     pressed && S.pressedSubtle,
                   ]}
                 >
-                  <View style={S.budgetGroupHeadLeft}>
-                    <Text style={S.budgetGroupTitle} numberOfLines={1}>
-                      {section.title}
-                    </Text>
+                  <Text style={S.budgetGroupTitle} numberOfLines={1}>
+                    {section.title}
+                  </Text>
+                  <View style={S.budgetGroupHeadRight}>
                     <Text style={S.budgetGroupTotal} numberOfLines={1}>
                       {kr(Math.round(section.total))}/
                       {annual ? tr("år", "yr") : tr("mnd", "mo")}
                     </Text>
+                    <Ionicons
+                      name={collapsed ? "chevron-down" : "chevron-up"}
+                      size={16}
+                      color={C.muted}
+                    />
                   </View>
-                  <Ionicons
-                    name={collapsed ? "chevron-down" : "chevron-up"}
-                    size={17}
-                    color={C.green}
-                  />
                 </Pressable>
                 {!collapsed
                   ? section.entries.map((entry) =>

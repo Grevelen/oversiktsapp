@@ -554,19 +554,14 @@ export function BusinessAgreementsScreen({
             sortedSubs.length > 0 ? (
               <View style={{ marginBottom: filter === "all" && sortedIns.length > 0 ? 14 : 0 }}>
                 {filter === "all" ? (
-                  <View
-                    style={[
-                      S.budgetGroupHead,
-                      { paddingHorizontal: 2, paddingVertical: 6 },
-                    ]}
-                  >
-                    <Text style={S.groupTitle}>
+                  <View style={S.budgetGroupHead}>
+                    <Text style={S.budgetGroupTitle} numberOfLines={1}>
                       {tr(
                         "Programvare og faste tjenester",
                         "Software & recurring services",
                       )}
                     </Text>
-                    <Text style={S.budgetGroupTotal}>
+                    <Text style={S.budgetGroupTotal} numberOfLines={1}>
                       {kr(Math.round(subsMonthlyTotal * mult))}/
                       {annual ? tr("år", "yr") : tr("mnd", "mo")}
                     </Text>
@@ -595,16 +590,11 @@ export function BusinessAgreementsScreen({
             sortedIns.length > 0 ? (
               <View>
                 {filter === "all" ? (
-                  <View
-                    style={[
-                      S.budgetGroupHead,
-                      { paddingHorizontal: 2, paddingVertical: 6 },
-                    ]}
-                  >
-                    <Text style={S.groupTitle}>
+                  <View style={S.budgetGroupHead}>
+                    <Text style={S.budgetGroupTitle} numberOfLines={1}>
                       {tr("Bedriftsforsikringer", "Business insurance")}
                     </Text>
-                    <Text style={S.budgetGroupTotal}>
+                    <Text style={S.budgetGroupTotal} numberOfLines={1}>
                       {kr(Math.round(insMonthlyTotal * mult))}/
                       {annual ? tr("år", "yr") : tr("mnd", "mo")}
                     </Text>

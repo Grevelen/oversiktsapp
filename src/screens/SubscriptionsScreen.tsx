@@ -268,18 +268,23 @@ export function SubscriptionsScreen({
         detail={secondarySummary}
         onAdd={add}
       />
-      <Section title={tr("Mine abonnement", "My subscriptions")} />
-      {filteredItems.length > 1 ? (
-        <SortControl
-          value={sort}
-          setValue={handleSortChange}
-          showPersonSort={people.length > 0}
-          onLinkItems={() => {
-            setEditingGroup(null);
-            setLinkModalOpen(true);
-          }}
-        />
-      ) : null}
+      <Section
+        title={tr("Mine abonnement", "My subscriptions")}
+        right={
+          filteredItems.length > 1 ? (
+            <SortControl
+              inline
+              value={sort}
+              setValue={handleSortChange}
+              showPersonSort={people.length > 0}
+              onLinkItems={() => {
+                setEditingGroup(null);
+                setLinkModalOpen(true);
+              }}
+            />
+          ) : undefined
+        }
+      />
 
       {filteredItems.length === 0 ? (() => {
         const selectedIds = getSelectedFilterIds(personFilter);
