@@ -156,50 +156,38 @@ export function OverviewScreen({
             id: "income",
             kind: "income" as const,
             label: tr("Legg til en inntekt", "Add an income"),
-            detail: tr(
-              "Start med det som kommer inn hver måned.",
-              "Start with what comes in each month.",
-            ),
+            detail: "",
             done: data.incomes.length > 0,
           },
           {
             id: "expense",
             kind: "expense" as const,
             label: tr("Legg til en utgift", "Add an expense"),
-            detail: tr(
-              "Registrer en fast eller engangsutgift.",
-              "Record a fixed or one-time expense.",
-            ),
+            detail: "",
             done: data.expenses.length > 0,
           },
           {
             id: "insurance",
             kind: "insurance" as const,
             label: tr("Legg til en forsikring", "Add insurance"),
-            detail: tr(
-              "Registrer en forsikring. Resten kan legges til senere.",
-              "Add one policy now — the rest can wait.",
-            ),
+            detail: "",
             done: data.insurance.length > 0,
           },
           {
             id: "subscription",
             kind: "subscription" as const,
             label: tr("Legg til et abonnement", "Add a subscription"),
-            detail: tr(
-              "Registrer en løpende tjeneste eller et medlemskap.",
-              "Record a recurring service or membership.",
-            ),
+            detail: "",
             done: data.subscriptions.length > 0,
           },
           {
             id: "goal",
             kind: "goal" as const,
-            label: tr("Opprett et sparemål", "Create a savings goal"),
-            detail: tr(
-              "Lag et sparemål eller en buffer.",
-              "Set up a savings goal or emergency fund.",
+            label: tr(
+              "Legg inn et sparemål eller oppsparte midler.",
+              "Add a savings goal or existing savings.",
             ),
+            detail: "",
             done: data.goals.length > 0,
           },
         ]
@@ -234,10 +222,15 @@ export function OverviewScreen({
               : tr("Bygg oversikten din", "Build your overview")}
           </Text>
           <Text style={S.small}>
-            {tr(
-              `${setupDone} av ${setup.length} registrert — trykk på et punkt under eller hopp over.`,
-              `${setupDone} of ${setup.length} completed — tap any step below or skip.`,
-            )}
+            {isBusiness
+              ? tr(
+                  `${setupDone} av ${setup.length} registrert — trykk på et punkt under eller hopp over.`,
+                  `${setupDone} of ${setup.length} completed — tap any step below or skip.`,
+                )
+              : tr(
+                  `${setupDone} av ${setup.length} registrert — legg inn et punkt under eller hopp over. Du kan når som helst legge til eller endre poster senere.`,
+                  `${setupDone} of ${setup.length} added — add an item below or skip. You can add or edit entries at any time.`,
+                )}
           </Text>
         </View>
         {setup.map((x, i) => (
@@ -259,7 +252,7 @@ export function OverviewScreen({
               </View>
               <View style={S.flex}>
                 <Text style={S.cardTitle}>{x.label}</Text>
-                <Text style={S.cardSub}>{x.detail}</Text>
+                {x.detail ? <Text style={S.cardSub}>{x.detail}</Text> : null}
               </View>
               <Ionicons name="add-circle-outline" size={20} color={C.green} />
             </Pressable>
@@ -347,7 +340,10 @@ export function OverviewScreen({
               </Text>
               <Text style={S.cardSub} numberOfLines={2}>
                 {isBusiness
-                  ? tr("Last opp regneark eller CSV.", "Upload sheet or CSV.")
+                  ? tr(
+                      "Last opp et regneark eller CSV.",
+                      "Upload a spreadsheet or CSV.",
+                    )
                   : tr("Last opp Excel eller CSV.", "Upload Excel or CSV.")}
               </Text>
             </View>
@@ -381,8 +377,8 @@ export function OverviewScreen({
                       "You can add revenue, operating costs, agreements, and reserves anytime from the tabs.",
                     )
                   : tr(
-                      "Du kan når som helst legge til inntekter, utgifter, forsikringer, abonnement og sparemål senere.",
-                      "You can add income, expenses, insurance, subscriptions, and savings goals at any time later.",
+                      "Du kan når som helst legge til resterende poster.",
+                      "You can add the remaining entries at any time.",
                     )}
               </Text>
               <Pressable

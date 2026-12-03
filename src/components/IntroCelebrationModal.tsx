@@ -37,12 +37,12 @@ export function IntroCelebrationModal({
           <Text style={S.celebrationText}>
             {isBusiness
               ? tr(
-                  "Grunntallene for omsetning, drift, avtaler og likviditet er på plass. Du kan justere alt når som helst.",
-                  "Your baseline for revenue, costs, agreements, and liquidity is ready. You can adjust anything anytime.",
+                  "Grunntallene for omsetning, drift, avtaler og likviditet er på plass. Du kan legge til, fjerne eller endre alle poster når som helst.",
+                  "Your baseline for revenue, costs, agreements, and liquidity is ready. You can add, remove, or edit any entry at any time.",
                 )
               : tr(
-                  "De første postene er på plass. Du kan endre eller legge til mer når som helst.",
-                  "Your first entries are in place. You can edit or add more at any time.",
+                  "De første postene er på plass, og du er nå på vei til bedre økonomisk oversikt.",
+                  "Your first entries are in place, and you're on your way to a clearer financial overview.",
                 )}
           </Text>
           <Pressable
@@ -55,7 +55,9 @@ export function IntroCelebrationModal({
             ]}
           >
             <Text style={S.primaryText}>
-              {tr("Gå til oversikten", "Go to overview")}
+              {isBusiness
+                ? tr("Gå til oversikten", "Go to overview")
+                : tr("Åpne Overs", "Open Overs")}
             </Text>
           </Pressable>
         </View>
