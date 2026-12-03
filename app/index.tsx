@@ -52,7 +52,6 @@ import {
   dissolveItemGroup,
   pruneItemGroupsAndOrders,
 } from "../src/domain/groupingEngine";
-import { getVisibleInsights } from "../src/domain/insightsEngine";
 import {
   addPersonWithAutoSelf,
   normalizeSplits,
@@ -425,18 +424,6 @@ export default function App() {
     () => calculateBudget(data, activeMonthKey, activePersonFilter),
     [data, activeMonthKey, activePersonFilter],
   );
-  const insights = useMemo(
-    () =>
-      getVisibleInsights(
-        data,
-        budget,
-        activeMonthKey,
-        activeLocale,
-        activePersonFilter,
-        annualView,
-      ),
-    [data, budget, activeMonthKey, activeLocale, activePersonFilter, annualView],
-  );
 
   const recentOneTimeExpenses = useMemo(() => {
     const seen = new Set<string>();
@@ -452,18 +439,6 @@ export default function App() {
     }
     return list;
   }, [data.expenses]);
-
-  const dismissInsight = (id: string) =>
-    setData((d) => ({
-      ...d,
-      dismissedInsights: [...(d.dismissedInsights || []), id],
-    }));
-
-  const resetInsights = () =>
-    setData((d) => ({
-      ...d,
-      dismissedInsights: [],
-    }));
 
   const requestOpenBudgetSection = useCallback(
     (section: "income" | "expense" | "saving") => {
@@ -1577,10 +1552,6 @@ export default function App() {
                     data={data}
                     setData={setData}
                     budget={budget}
-                    insights={insights}
-                    dismissedCount={(data.dismissedInsights || []).length}
-                    onDismiss={dismissInsight}
-                    onReset={resetInsights}
                     openBudget={() => navigateTab("Budsjett")}
                     openBudgetSection={requestOpenBudgetSection}
                     openStatistics={() => setStatsOpen(true)}
@@ -1597,17 +1568,26 @@ export default function App() {
                         const goalLabel = targetGoal
                           ? translateCategory(targetGoal.name, activeLocale)
                           : tr("sparing", "savings");
+                        const nextMonthly = Math.max(0, monthly);
                         snapshot(
                           tr(
-                            `Satte fast sparing på ${goalLabel} til ${kr(monthly)}/mnd`,
-                            `Set monthly saving for ${goalLabel} to ${kr(monthly)}/mo`,
+                            `Satte fast sparing på ${goalLabel} til ${kr(nextMonthly)}/mnd`,
+                            `Set monthly saving for ${goalLabel} to ${kr(nextMonthly)}/mo`,
                           ),
                           d,
                         );
                         return {
                           ...d,
                           goals: d.goals.map((g) =>
-                            g.id === id ? { ...g, monthly: Math.max(0, monthly) } : g,
+                            g.id === id
+                              ? {
+                                  ...g,
+                                  monthly: nextMonthly,
+                                  ...(nextMonthly > 0
+                                    ? { holdingOnly: undefined }
+                                    : null),
+                                }
+                              : g,
                           ),
                         };
                       });

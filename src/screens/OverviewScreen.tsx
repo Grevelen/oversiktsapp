@@ -8,7 +8,6 @@ import type {
   BudgetType,
   FormKind,
   Goal,
-  Insight,
   OverviewCardId,
   PersonFilter,
   Tab,
@@ -30,6 +29,10 @@ import { translateCategory } from "../i18n/translations";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import { MonthNavigator, SheetHandle, Stat } from "../components/Common";
+import {
+  CombinedSavingsTrendPanel,
+  SurplusAllocationPanel,
+} from "../components/SavingsOverviewPanels";
 
 export function OverviewScreen({
   annual,
@@ -39,10 +42,6 @@ export function OverviewScreen({
   data,
   setData,
   budget,
-  insights,
-  dismissedCount,
-  onDismiss,
-  onReset,
   openBudget,
   openBudgetSection,
   openStatistics,
@@ -59,10 +58,6 @@ export function OverviewScreen({
   data: AppData;
   setData: Dispatch<SetStateAction<AppData>>;
   budget: BudgetSummary;
-  insights: Insight[];
-  dismissedCount: number;
-  onDismiss: (id: string) => void;
-  onReset: () => void;
   openBudget: () => void;
   openBudgetSection: (section: "income" | "expense" | "saving") => void;
   openStatistics: () => void;
@@ -73,8 +68,6 @@ export function OverviewScreen({
   go: (t: Tab) => void;
 }) {
   const { tr, locale } = useI18n();
-  const [all, setAll] = useState(false);
-  const [insightsOpen, setInsightsOpen] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const dashboard = useMemo(
     () =>
@@ -90,12 +83,28 @@ export function OverviewScreen({
   );
 
   const isBusiness = resolveBudgetType(data.budgetType) === "business";
-  const first = insights.length ? insights[0] : null;
-  const shown = all ? insights.slice(1) : [];
 
-  const hasUrgentInsight = insights.some(
-    (i) => i.id === "negative-budget" || i.id.startsWith("duplicate-sub-"),
+  const validPersonIds = useMemo(
+    () => new Set(data.people.map((p) => p.id)),
+    [data.people],
   );
+  const filteredGoals = useMemo(
+    () =>
+      data.goals
+        .map((goal) => ({
+          goal,
+          share: getBudgetShareForPerson(
+            goal.splits,
+            personFilter,
+            validPersonIds,
+          ),
+        }))
+        .filter((x) => x.share > 0),
+    [data.goals, personFilter, validPersonIds],
+  );
+  const monthlyOperatingExpense =
+    budget.recurringExpense > 0 ? budget.recurringExpense : budget.expense;
+  const monthlySurplus = Math.max(0, Math.round(budget.left));
 
   const handleDashboardAction = (action: OverviewCardAction) => {
     if (action.type === "statistics") return openStatistics();
@@ -143,62 +152,6 @@ export function OverviewScreen({
     updateOverviewCards([...DEFAULT_OVERVIEW_CARDS[dashboard.budgetType]]);
   };
 
-  const insightActionLabel = (insight: Insight): string => {
-    switch (insight.id) {
-      case "income-missing":
-        return isBusiness
-          ? tr("Legg til inntekt", "Add revenue")
-          : tr("Legg til inntekt", "Add income");
-      case "expense-missing":
-        return isBusiness
-          ? tr("Legg til kostnad", "Add expense")
-          : tr("Legg til utgift", "Add expense");
-      case "subscription-missing":
-        return isBusiness
-          ? tr("Legg til avtale", "Add service")
-          : tr("Legg til abonnement", "Add subscription");
-      case "insurance-missing":
-        return tr("Legg til forsikring", "Add insurance");
-      case "business-top-department":
-        return tr("Åpne statistikk", "Open statistics");
-      default:
-        if (insight.target === "Forsikringer" || insight.target === "Abonnement" || insight.target === "Avtaler") {
-          if (isBusiness) return tr("Åpne avtaler", "Open agreements");
-          return insight.target === "Forsikringer"
-            ? tr("Åpne forsikringer", "Open insurance")
-            : tr("Åpne abonnement", "Open subscriptions");
-        }
-        if (insight.target === "Sparing" || insight.target === "Likviditet") {
-          return isBusiness
-            ? tr("Åpne likviditet", "Open liquidity")
-            : tr("Åpne sparemål", "Open savings");
-        }
-        if (insight.target === "Inntekter") {
-          return tr("Åpne inntekter", "Open revenue");
-        }
-        return isBusiness
-          ? tr("Åpne resultat", "Open result")
-          : tr("Åpne budsjett", "Open budget");
-    }
-  };
-
-  const handleInsightAction = (insight: Insight) => {
-    if (insight.id === "income-missing") return openAdd("income");
-    if (insight.id === "expense-missing") return openAdd("expense");
-    if (insight.id === "subscription-missing") return openAdd("subscription");
-    if (insight.id === "insurance-missing") return openAdd("insurance");
-    if (insight.id === "buffer-missing") return openAdd("goal");
-    if (insight.id === "business-top-department") return openStatistics();
-    if (
-      insight.id === "business-income-concentration" ||
-      insight.id === "business-onetime-revenue"
-    ) {
-      return go("Inntekter");
-    }
-    if (insight.id === "budget-surplus") return openBudget();
-    go(insight.target);
-  };
-
   return (
     <>
       <MonthNavigator
@@ -214,6 +167,20 @@ export function OverviewScreen({
         openQuickAdd={openQuickAdd}
         go={go}
         annual={annual}
+      />
+      {!isBusiness ? (
+        <SurplusAllocationPanel
+          goals={filteredGoals.map((x) => x.goal)}
+          monthlySurplus={monthlySurplus}
+          monthlyOperatingExpense={monthlyOperatingExpense}
+          onSetMonthly={onSetGoalMonthly}
+          style={{ marginBottom: 10 }}
+        />
+      ) : null}
+      <CombinedSavingsTrendPanel
+        filteredGoals={filteredGoals}
+        isBusiness={isBusiness}
+        style={{ marginBottom: 10 }}
       />
       <View style={S.bentoSectionHead}>
         <Text style={S.bentoSectionTitle}>{dashboard.sectionTitle}</Text>
@@ -269,312 +236,6 @@ export function OverviewScreen({
           <Ionicons name="chevron-forward" size={18} color={C.muted} />
         </View>
       </Pressable>
-      {insights.length > 0 || dismissedCount > 0 ? (
-        <Pressable
-          onPress={() => {
-            setInsightsOpen((value) => !value);
-          }}
-          style={({ pressed }) => [S.bentoActionRow, pressed && S.pressedSoft]}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: insightsOpen }}
-        >
-          <View style={S.insightsToggleLeft}>
-            <Ionicons
-              name={hasUrgentInsight ? "alert-circle-outline" : "bulb-outline"}
-              size={18}
-              color={hasUrgentInsight ? C.red : C.green}
-            />
-            <Text style={S.insightsToggleText}>
-              {tr("Økonomisk innsikt", "Financial insights")}
-            </Text>
-            {insights.length > 0 ? (
-              <View
-                style={[
-                  S.insightsBadge,
-                  hasUrgentInsight && S.insightsBadgeAlert,
-                ]}
-              >
-                <Text
-                  style={[
-                    S.insightsBadgeText,
-                    hasUrgentInsight && S.insightsBadgeTextAlert,
-                  ]}
-                >
-                  {insights.length}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-          <Ionicons
-            name={insightsOpen ? "chevron-up" : "chevron-down"}
-            size={18}
-            color={C.muted}
-          />
-        </Pressable>
-      ) : null}
-      {insightsOpen ? (
-        <>
-          {first ? (
-            <>
-              <View key={first.id} style={S.pitch}>
-                <View style={S.insightMain}>
-                  <View style={S.icon}>
-                    <Ionicons name={first.icon} size={23} color={C.green} />
-                  </View>
-                  <View style={S.flex}>
-                    <View style={S.insightHeadingRow}>
-                      <Text style={S.greenKicker}>
-                        {tr("ØKONOMISK INNSIKT", "FINANCIAL INSIGHT")}
-                      </Text>
-                      <Text style={S.insightKind}>
-                        {first.kind === "action"
-                          ? tr("MERKNAD", "NOTE")
-                          : first.kind === "positive"
-                            ? tr("STATUS", "STATUS")
-                            : tr("OBSERVASJON", "OBSERVATION")}
-                      </Text>
-                    </View>
-                    <Text style={S.pitchTitle}>{first.title}</Text>
-                    <Text style={S.small}>{first.detail}</Text>
-                  </View>
-                </View>
-                <View style={S.insightFooter}>
-                  {first.id === "budget-surplus" ? (
-                    <Pressable
-                      onPress={() => onDismiss(first.id)}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        S.surplusDoneButton,
-                        pressed && S.pressedSoft,
-                      ]}
-                    >
-                      <Ionicons
-                        name="checkmark-circle-outline"
-                        size={18}
-                        color={C.white}
-                      />
-                      <Text style={S.surplusDoneButtonText}>
-                        {tr("Forstått", "Got it")}
-                      </Text>
-                    </Pressable>
-                  ) : first.id === "buffer-missing" ? (
-                    <>
-                      <Pressable
-                        onPress={() => onDismiss(first.id)}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [
-                          S.reviewedButton,
-                          pressed && S.pressedSoft,
-                        ]}
-                      >
-                        <Ionicons
-                          name="play-skip-forward-outline"
-                          size={18}
-                          color={C.green}
-                        />
-                        <Text style={S.reviewedButtonText}>
-                          {tr("Hopp over", "Skip")}
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => openAdd("goal")}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [
-                          S.reviewedButton,
-                          pressed && S.pressedSoft,
-                        ]}
-                      >
-                        <Ionicons
-                          name="add-circle-outline"
-                          size={18}
-                          color={C.green}
-                        />
-                        <Text style={S.reviewedButtonText}>
-                          {isBusiness
-                            ? tr("Legg til driftsbuffer", "Add reserve")
-                            : tr("Legg til sparemål", "Add goal")}
-                        </Text>
-                      </Pressable>
-                    </>
-                  ) : (
-                    <>
-                      <Pressable
-                        onPress={() => onDismiss(first.id)}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [
-                          S.reviewedButton,
-                          pressed && S.pressedSoft,
-                        ]}
-                      >
-                        <Ionicons
-                          name={
-                            first.kind === "positive"
-                              ? "checkmark-circle-outline"
-                              : first.kind === "action"
-                                ? "play-skip-forward-outline"
-                                : "checkmark-outline"
-                          }
-                          size={18}
-                          color={C.green}
-                        />
-                        <Text style={S.reviewedButtonText}>
-                          {first.kind === "positive"
-                            ? tr("Forstått", "Got it")
-                            : first.kind === "action"
-                              ? tr("Hopp over", "Skip")
-                              : tr("Gjennomgått", "Done")}
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => handleInsightAction(first)}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [
-                          S.insightOpenAction,
-                          pressed && S.pressedSubtle,
-                        ]}
-                      >
-                        <Text style={S.insightOpenActionText}>
-                          {insightActionLabel(first)}
-                        </Text>
-                        <Ionicons
-                          name="chevron-forward"
-                          size={15}
-                          color={C.green}
-                        />
-                      </Pressable>
-                    </>
-                  )}
-                </View>
-              </View>
-              {insights.length > 1 ? (
-                <Pressable
-                  onPress={() => {
-                    setAll((v) => !v);
-                  }}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    S.showInsights,
-                    pressed && S.pressedSubtle,
-                  ]}
-                >
-                  <Text style={S.showInsightsText}>
-                    {all
-                      ? tr("Skjul innsikter", "Hide insights")
-                      : insights.length === 2
-                        ? tr("Se 1 innsikt til", "Show 1 more insight")
-                        : tr(
-                            `Se ${insights.length - 1} flere innsikter`,
-                            `Show ${insights.length - 1} more insights`,
-                          )}
-                  </Text>
-                  <Ionicons
-                    name={all ? "chevron-up" : "chevron-down"}
-                    size={17}
-                    color={C.green}
-                  />
-                </Pressable>
-              ) : null}
-              {shown.length ? (
-                <View style={S.insightList}>
-                  {shown.map((r, i) => (
-                    <View key={r.id} style={S.insightRow}>
-                      <Pressable
-                        onPress={() => handleInsightAction(r)}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [
-                          S.insightRowMain,
-                          pressed && S.pressedSubtle,
-                        ]}
-                      >
-                        <View style={S.insightNumber}>
-                          <Text style={S.insightNumberText}>{i + 2}</Text>
-                        </View>
-                        <View style={S.flex}>
-                          <View style={S.insightHeadingRow}>
-                            <Text style={S.cardTitle}>{r.title}</Text>
-                            <Text style={S.insightKind}>
-                              {r.kind === "action"
-                                ? tr("MERKNAD", "NOTE")
-                                : r.kind === "positive"
-                                  ? tr("STATUS", "STATUS")
-                                  : tr("OBSERVASJON", "OBSERVATION")}
-                            </Text>
-                          </View>
-                          <Text style={S.cardSub}>{r.detail}</Text>
-                        </View>
-                        <Ionicons
-                          name="chevron-forward"
-                          size={17}
-                          color={C.green}
-                        />
-                      </Pressable>
-                      <View style={S.insightRowFooter}>
-                        <Pressable
-                          onPress={() => onDismiss(r.id)}
-                          accessibilityRole="button"
-                          style={({ pressed }) => [
-                            S.rowDone,
-                            pressed && S.pressedSoft,
-                          ]}
-                        >
-                          <Ionicons
-                            name={
-                              r.kind === "positive"
-                                ? "checkmark-circle-outline"
-                                : r.kind === "action"
-                                  ? "play-skip-forward-outline"
-                                  : "checkmark-outline"
-                            }
-                            size={16}
-                            color={C.green}
-                          />
-                          <Text style={S.rowDoneText}>
-                            {r.kind === "positive"
-                              ? tr("Forstått", "Got it")
-                              : r.kind === "action"
-                                ? tr("Hopp over", "Skip")
-                                : tr("Gjennomgått", "Done")}
-                          </Text>
-                        </Pressable>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-            </>
-          ) : (
-            <View style={S.insightComplete}>
-              <View style={S.insightCompleteIcon}>
-                <Ionicons name="leaf-outline" size={24} color={C.green} />
-              </View>
-              <Text style={S.insightCompleteTitle}>
-                {tr("God oversikt", "All caught up")}
-              </Text>
-              <Text style={S.insightCompleteText}>
-                {tr(
-                  "Du har gått gjennom innsiktene. Oppdater Overs når økonomien endrer seg.",
-                  "You have reviewed all insights. Update Overs whenever your finances change.",
-                )}
-              </Text>
-            </View>
-          )}
-          {dismissedCount > 0 ? (
-            <Pressable
-              onPress={onReset}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                S.revisitInsights,
-                pressed && S.pressedSubtle,
-              ]}
-            >
-              <Ionicons name="refresh-outline" size={16} color={C.green} />
-              <Text style={S.revisitText}>
-                {tr("Vis innsiktene på nytt", "Show dismissed insights again")}
-              </Text>
-            </Pressable>
-          ) : null}
-        </>
-      ) : null}
       <OverviewCustomizeModal
         visible={customizeOpen}
         onClose={() => setCustomizeOpen(false)}
