@@ -1,5 +1,13 @@
-import { useCallback, useRef, useState, type ComponentRef } from "react";
 import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+} from "react";
+import {
+  Animated,
+  Easing,
   Image,
   Pressable,
   ScrollView,
@@ -21,6 +29,7 @@ const ONBOARDING_ART_2 = require("../../assets/images/onboarding-2.png");
 const ONBOARDING_ART_3 = require("../../assets/images/onboarding-3.png");
 
 const SLIDE_COUNT = 3;
+const FINAL_UNLOCK_MS = 2500;
 
 export function OnboardingFlow({
   onComplete,
@@ -34,8 +43,11 @@ export function OnboardingFlow({
   const { tr, isBusiness } = useI18n();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState(windowWidth);
+  const [pillWidth, setPillWidth] = useState(Math.max(240, windowWidth - 44));
   const [activeIndex, setActiveIndex] = useState(0);
+  const [hasUnlockedFinal, setHasUnlockedFinal] = useState(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const unlockAnim = useRef(new Animated.Value(0)).current;
 
   const pageWidth = Math.max(280, containerWidth || windowWidth);
   const isCompact = windowHeight < 740;
@@ -46,10 +58,49 @@ export function OnboardingFlow({
     Math.min(pageWidth - 96, isCompact ? 156 : 208),
   );
 
+  const isLastSlide = activeIndex === SLIDE_COUNT - 1;
+  const isFinalLocked = isLastSlide && !hasUnlockedFinal;
+
+  useEffect(() => {
+    if (!isLastSlide) {
+      if (!hasUnlockedFinal) {
+        unlockAnim.stopAnimation();
+        unlockAnim.setValue(0);
+      }
+      return;
+    }
+    if (hasUnlockedFinal) {
+      unlockAnim.setValue(1);
+      return;
+    }
+    unlockAnim.setValue(0);
+    const anim = Animated.timing(unlockAnim, {
+      toValue: 1,
+      duration: FINAL_UNLOCK_MS,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    });
+    anim.start(({ finished }) => {
+      if (finished) {
+        setHasUnlockedFinal(true);
+      }
+    });
+    return () => {
+      anim.stop();
+    };
+  }, [isLastSlide, hasUnlockedFinal, unlockAnim]);
+
   const handleLayout = useCallback((e: LayoutChangeEvent) => {
     const nextWidth = e.nativeEvent.layout.width;
     if (nextWidth > 0) {
       setContainerWidth(nextWidth);
+    }
+  }, []);
+
+  const handlePillLayout = useCallback((e: LayoutChangeEvent) => {
+    const nextWidth = e.nativeEvent.layout.width;
+    if (nextWidth > 0) {
+      setPillWidth(nextWidth);
     }
   }, []);
 
@@ -77,12 +128,15 @@ export function OnboardingFlow({
   const handlePrimaryPress = () => {
     if (activeIndex < SLIDE_COUNT - 1) {
       goToSlide(activeIndex + 1);
-    } else {
+    } else if (hasUnlockedFinal) {
       onComplete();
     }
   };
 
-  const isLastSlide = activeIndex === SLIDE_COUNT - 1;
+  const fillTranslateX = unlockAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-pillWidth, 0],
+  });
 
   const featureChips = [
     {
@@ -101,7 +155,7 @@ export function OnboardingFlow({
 
   return (
     <View style={styles.root} onLayout={handleLayout}>
-      {/* Top progress pills + Skip */}
+      {/* Top progress pills (centered, no skip button) */}
       <View style={styles.topBar}>
         <View
           style={styles.dotsRow}
@@ -128,27 +182,6 @@ export function OnboardingFlow({
             );
           })}
         </View>
-
-        <Pressable
-          onPress={onComplete}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel={tr(
-            "Hopp over introduksjon",
-            "Skip introduction",
-          )}
-          style={({ pressed }) => [
-            styles.skipBtn,
-            pressed && S.pressedSubtle,
-          ]}
-        >
-          <Text style={styles.skipText}>
-            {isLastSlide
-              ? tr("Senere", "Later")
-              : tr("Hopp over", "Skip")}
-          </Text>
-          <Ionicons name="chevron-forward" size={14} color={C.sub} />
-        </Pressable>
       </View>
 
       {/* Horizontal 3-slide carousel */}
@@ -180,8 +213,8 @@ export function OnboardingFlow({
                 style={[styles.headline, isCompact && styles.headlineCompact]}
               >
                 {tr(
-                  "Full oversikt over hele økonomien og penger til overs.",
-                  "Full clarity over your finances and what's left over.",
+                  "Full oversikt over hele økonomien",
+                  "Full clarity over your finances",
                 )}
               </Text>
               <Text
@@ -369,13 +402,31 @@ export function OnboardingFlow({
       <View style={[styles.footer, isCompact && styles.footerCompact]}>
         <Pressable
           onPress={handlePrimaryPress}
+          onLayout={handlePillLayout}
+          disabled={isFinalLocked}
           accessibilityRole="button"
+          accessibilityState={{ disabled: isFinalLocked }}
           style={({ pressed }) => [
             styles.primaryPill,
-            pressed && S.pressedSoft,
+            isFinalLocked && styles.primaryPillUnlocking,
+            pressed && !isFinalLocked && S.pressedSoft,
           ]}
         >
-          <Text style={styles.primaryPillText}>
+          {isFinalLocked ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.primaryPillFill,
+                { transform: [{ translateX: fillTranslateX }] },
+              ]}
+            />
+          ) : null}
+          <Text
+            style={[
+              styles.primaryPillText,
+              isFinalLocked && styles.primaryPillTextUnlocking,
+            ]}
+          >
             {isLastSlide
               ? tr("Åpne Overs", "Open Overs")
               : tr("Fortsett", "Continue")}
@@ -394,10 +445,10 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
     paddingHorizontal: 22,
-    paddingTop: 10,
-    paddingBottom: 8,
+    paddingTop: 14,
+    paddingBottom: 10,
   },
   dotsRow: {
     flexDirection: "row",
@@ -413,19 +464,6 @@ const styles = StyleSheet.create({
   dotActive: {
     width: 24,
     backgroundColor: C.dark,
-  },
-  skipBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    paddingVertical: 6,
-    paddingLeft: 10,
-    paddingRight: 2,
-  },
-  skipText: {
-    fontSize: 13.5,
-    fontWeight: "600",
-    color: C.sub,
   },
   pager: {
     flex: 1,
@@ -461,7 +499,7 @@ const styles = StyleSheet.create({
     color: C.ink,
     letterSpacing: -0.65,
     textAlign: "center",
-    maxWidth: 340,
+    maxWidth: 330,
   },
   headlineCompact: {
     fontSize: 23,
@@ -533,6 +571,7 @@ const styles = StyleSheet.create({
     backgroundColor: C.dark,
     minHeight: 54,
     borderRadius: 999,
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 24,
@@ -542,10 +581,26 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 2,
   },
+  primaryPillUnlocking: {
+    backgroundColor: "rgba(23, 61, 50, 0.24)",
+    shadowOpacity: 0.04,
+  },
+  primaryPillFill: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: C.dark,
+  },
   primaryPillText: {
+    zIndex: 1,
     color: C.white,
     fontSize: 15.5,
     fontWeight: "700",
     letterSpacing: -0.2,
+  },
+  primaryPillTextUnlocking: {
+    opacity: 0.92,
   },
 });
