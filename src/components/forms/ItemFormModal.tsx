@@ -179,7 +179,8 @@ export function ItemFormModal({
   const [selectedWorkspace, setSelectedWorkspace] = useState<
     ActiveWorkspace | undefined
   >(activeWorkspace);
-  const [goalCategory, setGoalCategory] = useState<GoalCategory>("Sparemål");
+  const [goalCategory, setGoalCategory] = useState<GoalCategory | null>(null);
+  const [goalHoldingOnly, setGoalHoldingOnly] = useState(false);
   const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
   const [expenseGroup, setExpenseGroup] = useState<string | null>(null);
   const [incomeGroup, setIncomeGroup] = useState<string | null>(null);
@@ -302,6 +303,7 @@ export function ItemFormModal({
           : dateText(new Date());
       setFields({
         name: i.name ? toDisplayCat(i.name) : "",
+        subType: i.subType || "",
         monthly: i.monthly ? groupDigits(String(i.monthly)) : "",
         target: i.target ? groupDigits(String(i.target)) : "",
         saved: i.saved ? groupDigits(String(i.saved)) : "",
@@ -355,12 +357,21 @@ export function ItemFormModal({
       setFields({});
     }
 
-    setGoalCategory(
-      kind === "goal" && i.category
-        ? (i.category as GoalCategory)
-        : budgetTypeRef.current === "business"
-          ? "Buffer"
-          : "Sparemål",
+    const resolvedGoalCategory: GoalCategory | null =
+      kind === "goal" && i.category ? (i.category as GoalCategory) : null;
+    setGoalCategory(resolvedGoalCategory);
+    const isInvGoal =
+      resolvedGoalCategory === "Fond" ||
+      resolvedGoalCategory === "Aksjer" ||
+      resolvedGoalCategory === "Pensjon";
+    setGoalHoldingOnly(
+      kind === "goal" &&
+        budgetTypeRef.current !== "business" &&
+        (i.holdingOnly === true ||
+          (isInvGoal &&
+            (i.monthly ?? 0) <= 0 &&
+            (i.saved ?? 0) > 0 &&
+            (i.target ?? 0) <= 0)),
     );
     setMoreDetailsOpen(
       kind === "insurance"
@@ -388,9 +399,9 @@ export function ItemFormModal({
               ? Boolean(i.note || i.renewal)
               : kind === "goal"
                 ? Boolean(
-                    i.target ||
-                      (budgetTypeRef.current !== "business" && i.saved) ||
-                      i.targetDate,
+                    i.targetDate ||
+                      ((budgetTypeRef.current === "business" || isInvGoal) &&
+                        i.target),
                   )
                 : false,
     );
@@ -609,6 +620,8 @@ export function ItemFormModal({
       tr(`Lagret «${trCat(labelSaved)}»`, `Saved “${trCat(labelSaved)}”`),
     );
     setMoreDetailsOpen(false);
+    setGoalCategory(null);
+    setGoalHoldingOnly(false);
     setExpenseGroup(null);
     setIncomeGroup(null);
     setSubscriptionGroup(null);
@@ -732,21 +745,44 @@ export function ItemFormModal({
     }
 
     if (kind === "goal") {
-      const monthly = num(fields.monthly);
+      if (!goalCategory) {
+        setFormError(
+          bt === "business"
+            ? tr(
+                "Velg type konto eller avsetning først.",
+                "Choose an account or reserve type first.",
+              )
+            : tr("Velg type sparing først.", "Choose a savings type first."),
+        );
+        return;
+      }
+      const isInvCat =
+        bt !== "business" &&
+        (goalCategory === "Fond" ||
+          goalCategory === "Aksjer" ||
+          goalCategory === "Pensjon");
+      const effectiveHoldingOnly = isInvCat && goalHoldingOnly;
+      const monthly = effectiveHoldingOnly ? 0 : num(fields.monthly);
       const target = num(fields.target);
       const saved = num(fields.saved);
       if (monthly <= 0 && target <= 0 && saved <= 0) {
         setFormError(
-          tr(
-            "Skriv inn fast sparing, målbeløp eller allerede spart.",
-            "Enter monthly saving, target amount, or amount already saved.",
-          ),
+          effectiveHoldingOnly
+            ? tr(
+                "Skriv inn dagens beholdning.",
+                "Enter your current holding balance.",
+              )
+            : tr(
+                "Skriv inn ønsket mål, dagens beholdning eller månedlig sparing.",
+                "Enter a target amount, current balance, or monthly saving.",
+              ),
         );
         return;
       }
       Keyboard.dismiss();
       const existingGoal = initial as Goal | undefined;
-      const goalName = fields.name?.trim() || goalCategory;
+      const cleanSubType = fields.subType?.trim() || undefined;
+      const goalName = fields.name?.trim() || cleanSubType || goalCategory;
       const chosenBalanceDate = fields.balanceDate?.trim() || dateText(new Date());
       const existingHistory = existingGoal?.balanceHistory;
       const existingLatestDate =
@@ -778,6 +814,8 @@ export function ItemFormModal({
             ? fields.date || ""
             : "",
           category: goalCategory,
+          ...(cleanSubType ? { subType: cleanSubType } : {}),
+          ...(effectiveHoldingOnly ? { holdingOnly: true } : {}),
           monthly,
           imageUri: existingGoal?.imageUri,
           balanceHistory: nextHistory,
@@ -1243,8 +1281,14 @@ export function ItemFormModal({
                   <GoalForm
                     fields={fields}
                     setField={setField}
+                    mergeFields={mergeFields}
                     category={goalCategory}
-                    setCategory={setGoalCategory}
+                    setCategory={(next) => {
+                      if (formError) setFormError("");
+                      setGoalCategory(next);
+                    }}
+                    holdingOnly={goalHoldingOnly}
+                    setHoldingOnly={setGoalHoldingOnly}
                     moreOpen={moreDetailsOpen}
                     setMoreOpen={setMoreDetailsOpen}
                     showDate={showGoalDate}

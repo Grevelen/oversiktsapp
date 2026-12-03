@@ -262,6 +262,7 @@ const CATEGORY_EN: Record<string, string> = {
   Kombinasjonsfond: "Balanced fund",
   Rentefond: "Bond fund",
   "Barnesparing i fond": "Children's fund savings",
+  Enkeltaksje: "Individual stock",
   Enkeltaksjer: "Individual stocks",
   ETF: "ETF",
   Utbytteaksjer: "Dividend stocks",

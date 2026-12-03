@@ -167,6 +167,10 @@ export type Goal = {
   saved: number;
   targetDate: string;
   category: GoalCategory;
+  /** Optional sub-type chosen under category (e.g. "Enkeltaksje", "Globalt indeksfond"). */
+  subType?: string;
+  /** Marks an entry recorded strictly as an existing holding without an active monthly plan. */
+  holdingOnly?: boolean;
   monthly: number;
   imageUri?: string;
   balanceHistory?: BalanceSnapshot[];

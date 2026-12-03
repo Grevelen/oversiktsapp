@@ -2,10 +2,14 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  SAVINGS_BENCHMARK_SOURCES,
   buildCombinedSavingsHistory,
   calculateNetFromGross,
   calculateSavingsSuggestions,
+  calculateSurplusAllocationPlan,
+  classifyGoalStatus,
   computeBalanceTrend,
+  getGoalProgressColors,
   isTaxableIncomeCategory,
   normalizeBalanceHistory,
   removeBalanceSnapshot,
@@ -278,5 +282,239 @@ describe("ItemGroup custom icons & migrations", () => {
       normalizeBalanceHistory([{ id: "x", date: "bad", amount: 100 }]),
       undefined,
     );
+  });
+
+  it("preserves subType and holdingOnly during migrateAppData", () => {
+    const migrated = migrateAppData({
+      goals: [
+        {
+          id: "g-stock",
+          name: "Equinor",
+          category: "Aksjer",
+          subType: "Enkeltaksje",
+          holdingOnly: true,
+          saved: 200000,
+          target: 0,
+          monthly: 0,
+          targetDate: "",
+        },
+        {
+          id: "g-buf",
+          name: "Bufferkonto",
+          category: "Buffer",
+          subType: "  ",
+          holdingOnly: false,
+          saved: 40000,
+          target: 50000,
+          monthly: 0,
+          targetDate: "",
+        },
+      ],
+    });
+
+    assert.equal(migrated.goals[0].subType, "Enkeltaksje");
+    assert.equal(migrated.goals[0].holdingOnly, true);
+    assert.equal(migrated.goals[1].subType, undefined);
+    assert.equal(migrated.goals[1].holdingOnly, undefined);
+  });
+});
+
+describe("classifyGoalStatus & getGoalProgressColors", () => {
+  it("distinguishes completed goals, active plans, paused goals, and pure holdings", () => {
+    assert.equal(
+      classifyGoalStatus({ target: 50000, saved: 50000, monthly: 0 }),
+      "completed",
+    );
+    assert.equal(
+      classifyGoalStatus({ target: 50000, saved: 60000, monthly: 1000 }),
+      "completed",
+    );
+    assert.equal(
+      classifyGoalStatus({ target: 50000, saved: 40000, monthly: 0 }),
+      "paused",
+    );
+    assert.equal(
+      classifyGoalStatus({ target: 50000, saved: 40000, monthly: 2000 }),
+      "active",
+    );
+    assert.equal(
+      classifyGoalStatus({
+        target: 0,
+        saved: 200000,
+        monthly: 0,
+        holdingOnly: true,
+      }),
+      "holding",
+    );
+    assert.equal(
+      classifyGoalStatus({ target: 0, saved: 200000, monthly: 0 }),
+      "holding",
+    );
+    assert.equal(
+      classifyGoalStatus({ target: 0, saved: 100000, monthly: 3000 }),
+      "active",
+    );
+  });
+
+  it("interpolates muted progress colors smoothly from 0% red -> 50% yellow -> 100% green", () => {
+    const c0 = getGoalProgressColors(0);
+    const c25 = getGoalProgressColors(25);
+    const c50 = getGoalProgressColors(50);
+    const c80 = getGoalProgressColors(80);
+    const c100 = getGoalProgressColors(100);
+
+    assert.equal(c0.background, "#f7e3e1");
+    assert.equal(c50.background, "#fbf0d2");
+    assert.equal(c100.background, "#dff1e6");
+    assert.equal(c100.accent, "#0c624e");
+
+    // Intermediate colors are distinct valid 6-digit hex codes
+    assert.match(c25.background, /^#[0-9a-f]{6}$/);
+    assert.match(c80.background, /^#[0-9a-f]{6}$/);
+    assert.notEqual(c25.background, c0.background);
+    assert.notEqual(c25.background, c50.background);
+    assert.notEqual(c80.background, c50.background);
+    assert.notEqual(c80.background, c100.background);
+
+    // Out-of-range values clamp cleanly
+    assert.deepEqual(getGoalProgressColors(-20), c0);
+    assert.deepEqual(getGoalProgressColors(150), c100);
+  });
+});
+
+describe("calculateSurplusAllocationPlan — benchmark-weighted surplus split", () => {
+  it("prioritizes incomplete buffer over funds & pension and excludes completed goals and pure holdings", () => {
+    const goals: Goal[] = [
+      {
+        id: "g-buf",
+        name: "Bufferkonto",
+        category: "Buffer",
+        target: 50000,
+        saved: 20000,
+        monthly: 0,
+        targetDate: "",
+      },
+      {
+        id: "g-fund",
+        name: "DNB Global Indeks",
+        category: "Fond",
+        target: 0,
+        saved: 80000,
+        monthly: 1000,
+        targetDate: "",
+      },
+      {
+        id: "g-pen",
+        name: "IPS",
+        category: "Pensjon",
+        target: 0,
+        saved: 30000,
+        monthly: 500,
+        targetDate: "",
+      },
+      {
+        id: "g-done",
+        name: "Ferietur",
+        category: "Sparemål",
+        target: 20000,
+        saved: 20000,
+        monthly: 0,
+        targetDate: "",
+      },
+      {
+        id: "g-stock",
+        name: "Equinor",
+        category: "Aksjer",
+        holdingOnly: true,
+        target: 0,
+        saved: 200000,
+        monthly: 0,
+        targetDate: "",
+      },
+    ];
+
+    const plan = calculateSurplusAllocationPlan({
+      goals,
+      monthlySurplus: 10000,
+      monthlyOperatingExpense: 25000,
+      surplusFraction: 0.8,
+    });
+
+    assert.equal(plan.bufferNeedsPriority, true);
+    assert.equal(plan.bufferMonthsCovered, 0.8);
+    assert.equal(plan.items.length, 3);
+    assert.ok(!plan.items.some((x) => x.goalId === "g-done"));
+    assert.ok(!plan.items.some((x) => x.goalId === "g-stock"));
+    assert.ok(plan.allocatedPool <= 8000 && plan.allocatedPool > 0);
+
+    const bufItem = plan.items.find((x) => x.goalId === "g-buf")!;
+    const fundItem = plan.items.find((x) => x.goalId === "g-fund")!;
+    const penItem = plan.items.find((x) => x.goalId === "g-pen")!;
+
+    assert.ok(bufItem.suggestedAddition > fundItem.suggestedAddition);
+    assert.ok(fundItem.suggestedAddition >= penItem.suggestedAddition);
+    assert.equal(bufItem.weightRank, "high");
+  });
+
+  it("shifts weight to funds & pension once buffer target is reached and caps additions at remaining target", () => {
+    const goals: Goal[] = [
+      {
+        id: "g-buf-done",
+        name: "Bufferkonto",
+        category: "Buffer",
+        target: 60000,
+        saved: 60000,
+        monthly: 0,
+        targetDate: "",
+      },
+      {
+        id: "g-small",
+        name: "Ny sykkel",
+        category: "Sparemål",
+        target: 10000,
+        saved: 9000,
+        monthly: 0,
+        targetDate: "",
+      },
+      {
+        id: "g-fund",
+        name: "Globalt indeksfond",
+        category: "Fond",
+        target: 0,
+        saved: 50000,
+        monthly: 1000,
+        targetDate: "",
+      },
+      {
+        id: "g-pen",
+        name: "Privat pensjon",
+        category: "Pensjon",
+        target: 0,
+        saved: 15000,
+        monthly: 500,
+        targetDate: "",
+      },
+    ];
+
+    const plan = calculateSurplusAllocationPlan({
+      goals,
+      monthlySurplus: 8000,
+      monthlyOperatingExpense: 20000,
+      surplusFraction: 1,
+    });
+
+    assert.equal(plan.bufferNeedsPriority, false);
+    assert.equal(plan.bufferMonthsCovered, 3);
+    assert.ok(!plan.items.some((x) => x.goalId === "g-buf-done"));
+
+    const smallItem = plan.items.find((x) => x.goalId === "g-small")!;
+    const fundItem = plan.items.find((x) => x.goalId === "g-fund")!;
+    const penItem = plan.items.find((x) => x.goalId === "g-pen")!;
+
+    // Remaining on g-small is only 1 000 kr, so addition must not exceed 1 000 kr
+    assert.ok(smallItem.suggestedAddition <= 1000);
+    // Overflow flows to fund & pension, with fund weighted highest
+    assert.ok(fundItem.suggestedAddition > penItem.suggestedAddition);
+    assert.equal(SAVINGS_BENCHMARK_SOURCES.length, 3);
   });
 });

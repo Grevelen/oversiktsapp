@@ -526,11 +526,17 @@ export function Trash({ onPress }: { onPress: () => void }) {
   );
 }
 
-export function Progress({ val }: { val: number }) {
+export function Progress({ val, color }: { val: number; color?: string }) {
   return (
     <View style={S.track}>
       <View
-        style={[S.fill, { width: `${Math.min(100, Math.max(0, val))}%` }]}
+        style={[
+          S.fill,
+          {
+            width: `${Math.min(100, Math.max(0, val))}%`,
+            ...(color ? { backgroundColor: color } : null),
+          },
+        ]}
       />
     </View>
   );

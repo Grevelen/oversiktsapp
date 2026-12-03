@@ -79,7 +79,7 @@ export const GOAL_SUGGESTIONS: Record<GoalCategory, string[]> = {
     "Rentefond",
     "Barnesparing i fond",
   ],
-  Aksjer: ["Enkeltaksjer", "Aksjesparekonto (ASK)", "ETF", "Utbytteaksjer"],
+  Aksjer: ["Enkeltaksje", "ETF", "Utbytteaksjer", "Aksjesparekonto (ASK)"],
   Pensjon: ["IPS", "Privat pensjonssparing", "Egen pensjonskonto (EPK)"],
 };
 

@@ -1715,22 +1715,36 @@ export default function App() {
                   });
                 }}
                 onSetMonthly={(id, monthly) => {
+                  const nextMonthly = Math.max(0, monthly);
                   setData((d) => {
                     const targetGoal = d.goals.find((g) => g.id === id);
                     const goalLabel = targetGoal
                       ? translateCategory(targetGoal.name, activeLocale)
                       : tr("sparing", "savings");
                     snapshot(
-                      tr(
-                        `Satte fast sparing på ${goalLabel} til ${kr(monthly)}/mnd`,
-                        `Set monthly saving for ${goalLabel} to ${kr(monthly)}/mo`,
-                      ),
+                      nextMonthly === 0
+                        ? tr(
+                            `Satte sparing på ${goalLabel} på pause`,
+                            `Paused monthly saving for ${goalLabel}`,
+                          )
+                        : tr(
+                            `Satte fast sparing på ${goalLabel} til ${kr(nextMonthly)}/mnd`,
+                            `Set monthly saving for ${goalLabel} to ${kr(nextMonthly)}/mo`,
+                          ),
                       d,
                     );
                     return {
                       ...d,
                       goals: d.goals.map((g) =>
-                        g.id === id ? { ...g, monthly: Math.max(0, monthly) } : g,
+                        g.id === id
+                          ? {
+                              ...g,
+                              monthly: nextMonthly,
+                              ...(nextMonthly > 0
+                                ? { holdingOnly: undefined }
+                                : null),
+                            }
+                          : g,
                       ),
                     };
                   });

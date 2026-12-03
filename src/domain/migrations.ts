@@ -190,16 +190,26 @@ export function migrateAppData(input: unknown): AppData {
     splits: normalizeSplits(x.splits, validPersonIds),
   }));
 
-  const goals = asArray<Goal>(old.goals).map((g) => ({
-    ...g,
-    target: g.target ?? 0,
-    saved: g.saved ?? 0,
-    monthly: g.monthly ?? 0,
-    category: g.category ?? "Sparemål",
-    targetDate: g.targetDate ?? "",
-    balanceHistory: normalizeBalanceHistory(g.balanceHistory),
-    splits: normalizeSplits(g.splits, validPersonIds),
-  }));
+  const goals = asArray<Goal>(old.goals).map((g) => {
+    const { subType: rawSubType, holdingOnly: rawHoldingOnly, ...rest } = g;
+    const cleanSubType =
+      typeof rawSubType === "string" && rawSubType.trim()
+        ? rawSubType.trim()
+        : undefined;
+    const holdingOnly = rawHoldingOnly === true ? true : undefined;
+    return {
+      ...rest,
+      target: g.target ?? 0,
+      saved: g.saved ?? 0,
+      monthly: g.monthly ?? 0,
+      category: g.category ?? "Sparemål",
+      ...(cleanSubType ? { subType: cleanSubType } : {}),
+      ...(holdingOnly ? { holdingOnly: true } : {}),
+      targetDate: g.targetDate ?? "",
+      balanceHistory: normalizeBalanceHistory(g.balanceHistory),
+      splits: normalizeSplits(g.splits, validPersonIds),
+    };
+  });
 
   const dismissedInsights = asArray<string>(old.dismissedInsights)
     .filter((x) => typeof x === "string")
