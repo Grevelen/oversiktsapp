@@ -480,25 +480,49 @@ export function Summary({
   kicker,
   monthlyAmount,
   detail,
+  onAdd,
 }: {
   annual: boolean;
   kicker: string;
   monthlyAmount: number;
   detail: string;
+  onAdd?: () => void;
 }) {
+  const { tr } = useI18n();
   const displayAmount = kr(Math.round(monthlyAmount * (annual ? 12 : 1)));
   return (
-    <View style={S.summary}>
-      <Text style={S.kicker}>{kicker}</Text>
-      <Text
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.72}
-        style={S.summaryAmount}
-      >
-        {displayAmount}
-      </Text>
-      <Text style={S.summaryText}>{detail}</Text>
+    <View
+      style={[
+        S.summary,
+        onAdd && {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        },
+      ]}
+    >
+      <View style={onAdd ? [S.flex, { minWidth: 0, paddingRight: 12 }] : undefined}>
+        <Text style={S.kicker}>{kicker}</Text>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.72}
+          style={S.summaryAmount}
+        >
+          {displayAmount}
+        </Text>
+        <Text style={S.summaryText}>{detail}</Text>
+      </View>
+      {onAdd ? (
+        <Pressable
+          onPress={onAdd}
+          accessibilityRole="button"
+          accessibilityLabel={tr("Legg til", "Add")}
+          style={({ pressed }) => [S.heroAddButton, pressed && S.pressedSoft]}
+        >
+          <Ionicons name="add" size={26} color={C.white} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }

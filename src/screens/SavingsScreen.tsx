@@ -561,19 +561,38 @@ export function SavingsScreen({
   return (
     <>
       {isBusiness && monthlyTotal === 0 && savedTotal > 0 ? (
-        <View style={S.summary}>
-          <Text style={S.kicker}>
-            {tr("SALDO PÅ KONTOER OG BUFFER", "ACCOUNT & RESERVE BALANCES")}
-          </Text>
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.72}
-            style={S.summaryAmount}
+        <View
+          style={[
+            S.summary,
+            {
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            },
+          ]}
+        >
+          <View style={[S.flex, { minWidth: 0, paddingRight: 12 }]}>
+            <Text style={S.kicker}>
+              {tr("SALDO PÅ KONTOER OG BUFFER", "ACCOUNT & RESERVE BALANCES")}
+            </Text>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
+              style={S.summaryAmount}
+            >
+              {kr(Math.round(savedTotal))}
+            </Text>
+            <Text style={S.summaryText}>{businessSummaryDetail}</Text>
+          </View>
+          <Pressable
+            onPress={add}
+            accessibilityRole="button"
+            accessibilityLabel={tr("Legg til", "Add")}
+            style={({ pressed }) => [S.heroAddButton, pressed && S.pressedSoft]}
           >
-            {kr(Math.round(savedTotal))}
-          </Text>
-          <Text style={S.summaryText}>{businessSummaryDetail}</Text>
+            <Ionicons name="add" size={26} color={C.white} />
+          </Pressable>
         </View>
       ) : (
         <Summary
@@ -585,6 +604,7 @@ export function SavingsScreen({
           }
           monthlyAmount={monthlyTotal}
           detail={isBusiness ? businessSummaryDetail : personalSummaryDetail}
+          onAdd={add}
         />
       )}
 
@@ -1123,8 +1143,6 @@ export function SavingsScreen({
             ? tr("Kontoer, buffer og avsetninger", "Accounts, reserves & goals")
             : tr("Sparing og beholdning", "Savings & holdings")
         }
-        action={tr("Legg til", "Add")}
-        onPress={add}
       />
 
       {showViewFilterBar ? (

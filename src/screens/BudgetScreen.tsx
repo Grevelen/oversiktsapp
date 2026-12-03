@@ -965,7 +965,6 @@ export function BudgetScreen({
         detail=""
         color={totals.left >= 0 ? C.dark : C.red}
         open={false}
-        onInfo={() => setShowLeftInfo(true)}
       />
 
       <Modal

@@ -353,7 +353,7 @@ export function IncomeForm({
                       onFocus={onInputFocus}
                       keyboardType="decimal-pad"
                       returnKeyType="done"
-                      placeholder="32"
+                      placeholder="-"
                       placeholderTextColor={C.muted}
                       style={{
                         flex: 1,

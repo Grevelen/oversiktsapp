@@ -1367,6 +1367,10 @@ export function MoreMenuModal({
       return;
     }
     setPersonError("");
+    const effectiveKind =
+      resolveBudgetType(targetData.budgetType) === "business"
+        ? personKind
+        : "person";
 
     const isActiveTarget = budgetId === activeBudgetId;
     if (isActiveTarget) {
@@ -1379,7 +1383,7 @@ export function MoreMenuModal({
             ...existing,
             name: trimmed,
             color: personColor,
-            kind: personKind,
+            kind: effectiveKind,
           });
         }
         setEditingPersonId(null);
@@ -1388,7 +1392,7 @@ export function MoreMenuModal({
           id: uid("p"),
           name: trimmed,
           color: personColor,
-          kind: personKind,
+          kind: effectiveKind,
         });
       }
       setPersonName("");
@@ -1405,7 +1409,7 @@ export function MoreMenuModal({
             ...prev,
             people: prev.people.map((p) =>
               p.id === editingPersonId
-                ? { ...p, name: trimmed, color: personColor, kind: personKind }
+                ? { ...p, name: trimmed, color: personColor, kind: effectiveKind }
                 : p,
             ),
           };
@@ -1416,7 +1420,7 @@ export function MoreMenuModal({
             id: uid("p"),
             name: trimmed,
             color: personColor,
-            kind: personKind,
+            kind: effectiveKind,
           },
           effectiveSelfName,
           uid("p"),
@@ -2804,10 +2808,7 @@ export function MoreMenuModal({
                               "Legg til avdelinger eller personer",
                               "Add departments or people",
                             )
-                          : tr(
-                              "Legg til personer eller avdelinger",
-                              "Add people or departments",
-                            );
+                          : tr("Legg til personer", "Add people");
 
                     return (
                       <View>
@@ -2872,12 +2873,17 @@ export function MoreMenuModal({
                             </View>
                             <View style={S.flex}>
                               <Text style={S.menuRowTitle}>
-                                {budgetPeople.length > 0
-                                  ? `${tr("Personer og avdelinger", "People & departments")} (${budgetPeople.length})`
-                                  : tr(
-                                      "Personer og avdelinger",
-                                      "People & departments",
-                                    )}
+                                {(() => {
+                                  const label = isBusiness
+                                    ? tr(
+                                        "Personer og avdelinger",
+                                        "People & departments",
+                                      )
+                                    : tr("Personer", "People");
+                                  return budgetPeople.length > 0
+                                    ? `${label} (${budgetPeople.length})`
+                                    : label;
+                                })()}
                               </Text>
                               <Text numberOfLines={1} style={S.menuRowSub}>
                                 {peopleSummary}
@@ -2896,14 +2902,18 @@ export function MoreMenuModal({
                             <View style={S.budgetDetailExpanded}>
                                     <Text style={S.groupCardKicker}>
                                       {editingPersonId
-                                        ? tr(
-                                            "REDIGER PERSON / AVDELING",
-                                            "EDIT PERSON / DEPARTMENT",
-                                          )
-                                        : tr(
-                                            "PERSONER OG AVDELINGER",
-                                            "PEOPLE & DEPARTMENTS",
-                                          )}
+                                        ? isBusiness
+                                          ? tr(
+                                              "REDIGER PERSON / AVDELING",
+                                              "EDIT PERSON / DEPARTMENT",
+                                            )
+                                          : tr("REDIGER PERSON", "EDIT PERSON")
+                                        : isBusiness
+                                          ? tr(
+                                              "PERSONER OG AVDELINGER",
+                                              "PEOPLE & DEPARTMENTS",
+                                            )
+                                          : tr("PERSONER", "PEOPLE")}
                                     </Text>
                                     {loadingPeople ? (
                                       <Text
@@ -2913,71 +2923,73 @@ export function MoreMenuModal({
                                       </Text>
                                     ) : (
                                       <>
-                                        <View
-                                          style={[
-                                            S.chips,
-                                            { marginTop: 8, marginBottom: 4 },
-                                          ]}
-                                        >
-                                          {(
-                                            [
-                                              {
-                                                kind: "person" as const,
-                                                icon: "person-outline" as const,
-                                                label: tr("Person", "Person"),
-                                              },
-                                              {
-                                                kind: "department" as const,
-                                                icon: "briefcase-outline" as const,
-                                                label: tr(
-                                                  "Avdeling",
-                                                  "Department",
-                                                ),
-                                              },
-                                            ] as const
-                                          ).map((opt) => {
-                                            const active =
-                                              personKind === opt.kind;
-                                            return (
-                                              <Pressable
-                                                key={opt.kind}
-                                                onPress={() =>
-                                                  setPersonKind(opt.kind)
-                                                }
-                                                accessibilityRole="button"
-                                                accessibilityState={{
-                                                  selected: active,
-                                                }}
-                                                style={({ pressed }) => [
-                                                  S.chip,
-                                                  {
-                                                    flexDirection: "row",
-                                                    alignItems: "center",
-                                                    gap: 5,
-                                                  },
-                                                  active && S.chipOn,
-                                                  pressed && S.pressedSubtle,
-                                                ]}
-                                              >
-                                                <Ionicons
-                                                  name={opt.icon}
-                                                  size={13}
-                                                  color={
-                                                    active ? C.white : C.green
+                                        {isBusiness ? (
+                                          <View
+                                            style={[
+                                              S.chips,
+                                              { marginTop: 8, marginBottom: 4 },
+                                            ]}
+                                          >
+                                            {(
+                                              [
+                                                {
+                                                  kind: "person" as const,
+                                                  icon: "person-outline" as const,
+                                                  label: tr("Person", "Person"),
+                                                },
+                                                {
+                                                  kind: "department" as const,
+                                                  icon: "briefcase-outline" as const,
+                                                  label: tr(
+                                                    "Avdeling",
+                                                    "Department",
+                                                  ),
+                                                },
+                                              ] as const
+                                            ).map((opt) => {
+                                              const active =
+                                                personKind === opt.kind;
+                                              return (
+                                                <Pressable
+                                                  key={opt.kind}
+                                                  onPress={() =>
+                                                    setPersonKind(opt.kind)
                                                   }
-                                                />
-                                                <Text
-                                                  style={[
-                                                    S.chipText,
-                                                    active && S.chipTextOn,
+                                                  accessibilityRole="button"
+                                                  accessibilityState={{
+                                                    selected: active,
+                                                  }}
+                                                  style={({ pressed }) => [
+                                                    S.chip,
+                                                    {
+                                                      flexDirection: "row",
+                                                      alignItems: "center",
+                                                      gap: 5,
+                                                    },
+                                                    active && S.chipOn,
+                                                    pressed && S.pressedSubtle,
                                                   ]}
                                                 >
-                                                  {opt.label}
-                                                </Text>
-                                              </Pressable>
-                                            );
-                                          })}
-                                        </View>
+                                                  <Ionicons
+                                                    name={opt.icon}
+                                                    size={13}
+                                                    color={
+                                                      active ? C.white : C.green
+                                                    }
+                                                  />
+                                                  <Text
+                                                    style={[
+                                                      S.chipText,
+                                                      active && S.chipTextOn,
+                                                    ]}
+                                                  >
+                                                    {opt.label}
+                                                  </Text>
+                                                </Pressable>
+                                              );
+                                            })}
+                                          </View>
+                                        ) : null}
                                         <TextInput
                                           ref={personInputRef}
                                           value={personName}
@@ -2993,6 +3005,7 @@ export function MoreMenuModal({
                                             )
                                           }
                                           placeholder={
+                                            isBusiness &&
                                             personKind === "department"
                                               ? tr(
                                                   "Avdeling (f.eks. Drift, Salg eller IT)",
@@ -3011,7 +3024,8 @@ export function MoreMenuModal({
                                         />
                                         {budgetPeople.length === 0 &&
                                         !editingPersonId &&
-                                        personKind === "person" ? (
+                                        (!isBusiness ||
+                                          personKind === "person") ? (
                                           <Text
                                             style={[
                                               S.cardSub,
@@ -3111,7 +3125,8 @@ export function MoreMenuModal({
                                                     "Lagre endring",
                                                     "Save change",
                                                   )
-                                                : personKind === "department"
+                                                : isBusiness &&
+                                                    personKind === "department"
                                                   ? tr(
                                                       "Legg til avdeling",
                                                       "Add department",
@@ -3131,10 +3146,15 @@ export function MoreMenuModal({
                                               { marginTop: 10 },
                                             ]}
                                           >
-                                            {tr(
-                                              "Ingen personer eller avdelinger lagt til ennå.",
-                                              "No people or departments added yet.",
-                                            )}
+                                            {isBusiness
+                                              ? tr(
+                                                  "Ingen personer eller avdelinger lagt til ennå.",
+                                                  "No people or departments added yet.",
+                                                )
+                                              : tr(
+                                                  "Ingen personer lagt til ennå.",
+                                                  "No people added yet.",
+                                                )}
                                           </Text>
                                         ) : (
                                           <View style={{ marginTop: 10 }}>

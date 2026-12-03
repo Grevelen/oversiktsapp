@@ -578,19 +578,6 @@ export function ImportModal({
                   <Text style={S.modalTitle} numberOfLines={1}>
                     {tr("Importer budsjett", "Import budget")}
                   </Text>
-                  {budgetName ? (
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: "700",
-                        color: C.green,
-                        marginTop: 2,
-                      }}
-                      numberOfLines={1}
-                    >
-                      {tr(`Til «${budgetName}»`, `Into “${budgetName}”`)}
-                    </Text>
-                  ) : null}
                 </View>
               )}
               <Pressable

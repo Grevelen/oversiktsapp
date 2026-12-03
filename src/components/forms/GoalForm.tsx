@@ -261,7 +261,11 @@ export function GoalForm({
           </View>
 
           {suggestions.length > 0 ? (
-            <View style={S.expenseOptionList}>
+            <>
+              <Text style={[S.formLabel, { marginTop: 6 }]}>
+                {tr("Kategori", "Category")}
+              </Text>
+              <View style={S.expenseOptionList}>
               {suggestions.map((item) => {
                 const displayLabel = trCat(item);
                 const selected = isNamedInstrument
@@ -318,7 +322,8 @@ export function GoalForm({
                   </Pressable>
                 );
               })}
-            </View>
+              </View>
+            </>
           ) : null}
 
           <Text style={[S.formLabel, { marginTop: 10 }]}>{nameLabel}</Text>

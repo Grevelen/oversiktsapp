@@ -456,26 +456,41 @@ export function BusinessRevenueScreen({
         annual={annual}
       />
 
-      <View style={S.summary}>
-        <Text style={S.kicker}>
-          {tr("DRIFTSINNTEKTER (EKS. MVA)", "OPERATING REVENUE (EXCL. VAT)")}
-        </Text>
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.72}
-          style={S.summaryAmount}
+      <View
+        style={[
+          S.summary,
+          {
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          },
+        ]}
+      >
+        <View style={[S.flex, { minWidth: 0, paddingRight: 12 }]}>
+          <Text style={S.kicker}>
+            {tr("DRIFTSINNTEKTER (EKS. MVA)", "OPERATING REVENUE (EXCL. VAT)")}
+          </Text>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.72}
+            style={S.summaryAmount}
+          >
+            {kr(Math.round(totals.income))}
+          </Text>
+          <Text style={S.summaryText}>{summaryDetail}</Text>
+        </View>
+        <Pressable
+          onPress={addIncome}
+          accessibilityRole="button"
+          accessibilityLabel={tr("Legg til", "Add")}
+          style={({ pressed }) => [S.heroAddButton, pressed && S.pressedSoft]}
         >
-          {kr(Math.round(totals.income))}
-        </Text>
-        <Text style={S.summaryText}>{summaryDetail}</Text>
+          <Ionicons name="add" size={26} color={C.white} />
+        </Pressable>
       </View>
 
-      <Section
-        title={tr("Omsetning og kunder", "Revenue & clients")}
-        action={tr("Legg til", "Add")}
-        onPress={addIncome}
-      />
+      <Section title={tr("Omsetning og kunder", "Revenue & clients")} />
 
       {rows.length > 0 ? (
         <SortControl

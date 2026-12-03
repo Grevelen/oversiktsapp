@@ -266,12 +266,9 @@ export function SubscriptionsScreen({
         kicker={tr("LØPENDE ABONNEMENT", "ACTIVE SUBSCRIPTIONS")}
         monthlyAmount={monthlyTotal}
         detail={secondarySummary}
+        onAdd={add}
       />
-      <Section
-        title={tr("Mine abonnement", "My subscriptions")}
-        action={tr("Legg til", "Add")}
-        onPress={add}
-      />
+      <Section title={tr("Mine abonnement", "My subscriptions")} />
       {filteredItems.length > 1 ? (
         <SortControl
           value={sort}

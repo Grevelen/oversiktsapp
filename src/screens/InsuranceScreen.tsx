@@ -278,12 +278,9 @@ export function InsuranceScreen({
         kicker={tr("SAMLET FORSIKRING", "TOTAL INSURANCE")}
         monthlyAmount={monthlyTotal}
         detail={secondarySummary}
+        onAdd={add}
       />
-      <Section
-        title={tr("Mine forsikringer", "My insurance")}
-        action={tr("Legg til", "Add")}
-        onPress={add}
-      />
+      <Section title={tr("Mine forsikringer", "My insurance")} />
       {filteredItems.length > 1 ? (
         <SortControl
           value={sort}

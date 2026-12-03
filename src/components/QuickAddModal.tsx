@@ -88,20 +88,6 @@ export function QuickAddModal({
       ]
     : [
         {
-          id: "once",
-          icon: "flash-outline",
-          title: tr("Enkeltpost", "One-time expense"),
-          sub: tr("Engangsutgift denne måneden", "Single expense this month"),
-          onPress: () => transitionTo(onQuickOneTime),
-        },
-        {
-          id: "expense",
-          icon: "card-outline",
-          title: tr("Fast utgift", "Recurring expense"),
-          sub: tr("Bolig, mat, transport m.m.", "Housing, food, transport, etc."),
-          onPress: () => transitionTo(() => onSelectKind("expense")),
-        },
-        {
           id: "income",
           icon: "cash-outline",
           title: tr("Inntekt", "Income"),
@@ -109,11 +95,11 @@ export function QuickAddModal({
           onPress: () => transitionTo(() => onSelectKind("income")),
         },
         {
-          id: "subscription",
-          icon: "repeat-outline",
-          title: tr("Abonnement", "Subscription"),
-          sub: tr("Strømming, mobil, trening", "Streaming, mobile, gym"),
-          onPress: () => transitionTo(() => onSelectKind("subscription")),
+          id: "expense",
+          icon: "card-outline",
+          title: tr("Utgift", "Expense"),
+          sub: tr("Bolig, mat, transport m.m.", "Housing, food, transport, etc."),
+          onPress: () => transitionTo(() => onSelectKind("expense")),
         },
         {
           id: "insurance",
@@ -123,11 +109,25 @@ export function QuickAddModal({
           onPress: () => transitionTo(() => onSelectKind("insurance")),
         },
         {
+          id: "subscription",
+          icon: "repeat-outline",
+          title: tr("Abonnement", "Subscription"),
+          sub: tr("Strømming, mobil, trening", "Streaming, mobile, gym"),
+          onPress: () => transitionTo(() => onSelectKind("subscription")),
+        },
+        {
           id: "goal",
           icon: "flag-outline",
           title: tr("Sparing", "Savings"),
           sub: tr("Buffer, fond eller sparemål", "Emergency fund, funds, goal"),
           onPress: () => transitionTo(() => onSelectKind("goal")),
+        },
+        {
+          id: "once",
+          icon: "flash-outline",
+          title: tr("Enkeltpost", "One-time expense"),
+          sub: tr("Engangsutgift denne måneden", "Single expense this month"),
+          onPress: () => transitionTo(onQuickOneTime),
         },
       ];
 

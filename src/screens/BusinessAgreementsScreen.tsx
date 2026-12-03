@@ -411,54 +411,8 @@ export function BusinessAgreementsScreen({
         )}
         monthlyAmount={visibleMonthlyAmount}
         detail={summaryDetail}
+        onAdd={filter === "insurance" ? addInsurance : addSubscription}
       />
-
-      {/* Quick dual-add bar */}
-      <View
-        style={{
-          flexDirection: "row",
-          gap: 8,
-          marginTop: 12,
-          marginBottom: 10,
-        }}
-      >
-        <Pressable
-          onPress={addSubscription}
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            S.add,
-            {
-              flex: 1,
-              justifyContent: "center",
-              paddingVertical: 10,
-            },
-            pressed && S.pressedSoft,
-          ]}
-        >
-          <Ionicons name="add" size={17} color={C.green} />
-          <Text numberOfLines={1} style={S.addText}>
-            {tr("Programvare / avtale", "Software / service")}
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={addInsurance}
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            S.add,
-            {
-              flex: 1,
-              justifyContent: "center",
-              paddingVertical: 10,
-            },
-            pressed && S.pressedSoft,
-          ]}
-        >
-          <Ionicons name="shield-checkmark-outline" size={16} color={C.green} />
-          <Text numberOfLines={1} style={S.addText}>
-            {tr("Forsikring", "Insurance")}
-          </Text>
-        </Pressable>
-      </View>
 
       {/* Filter chips */}
       {totalCount > 0 ? (
