@@ -207,9 +207,12 @@ export function BudgetScreen({
   const operatingMarginLabel =
     operatingMarginPct !== null
       ? locale === "en"
-        ? `Operating margin ${operatingMarginPct}%`
-        : `Driftsmargin ${operatingMarginPct} %`
-      : tr("Før faste avsetninger", "Before reserves");
+        ? `Operating margin ${operatingMarginPct}% · before reserves`
+        : `Driftsmargin ${operatingMarginPct} % · før avsetninger`
+      : tr(
+          "Inntekter minus kostnader · før avsetninger",
+          "Revenue minus costs · before reserves",
+        );
 
   const peopleBadgeFor = (splits: BudgetRow["splits"]): string => {
     const summary = formatSplitsSummary(splits, data.people);
@@ -967,7 +970,19 @@ export function BudgetScreen({
               : tr("TIL OVERS", "LEFT OVER")
         }
         value={totals.left}
-        detail=""
+        detail={
+          isBusiness
+            ? totals.saving > 0
+              ? tr(
+                  `Etter ${kr(Math.round(totals.saving))} i avsetninger`,
+                  `After ${kr(Math.round(totals.saving))} in reserves`,
+                )
+              : tr(
+                  "Etter avsetninger (0 kr satt av)",
+                  "After reserves (0 set aside)",
+                )
+            : ""
+        }
         color={totals.left >= 0 ? C.dark : C.red}
         open={false}
       />

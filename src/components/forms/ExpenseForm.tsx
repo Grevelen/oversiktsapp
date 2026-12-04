@@ -153,109 +153,65 @@ export function ExpenseForm({
         setSubscriptionGroup(targetSub);
       }
       mergeFields({ name: v, category: targetGroup });
-    } else if (autoOpenedRef.current) {
-      autoOpenedRef.current = false;
-      setExpenseGroup(null);
-      setSubscriptionGroup(null);
-      mergeFields({ name: v, category: "" });
     } else {
       setField("name", v);
     }
   };
 
+  const isSubscriptionSubStep =
+    expenseGroup === "Abonnement" && !subscriptionGroup;
+  const activeOptionItems =
+    expenseGroup === "Abonnement"
+      ? subscriptionGroups.find(([g]) => g === subscriptionGroup)?.[1] || []
+      : expenseGroups.find(([g]) => g === expenseGroup)?.[1] || [];
+  const showOptionList =
+    activeOptionItems.length > 0 &&
+    !activeOptionItems.every((t) => isPlaceholderCategory(t));
+
+  const nameLabel = isBusiness
+    ? tr("Navn på kostnad", "Cost name")
+    : expenseGroup === "Abonnement"
+      ? tr("Navn på abonnement", "Subscription name")
+      : expenseGroup === "Forsikringer"
+        ? tr("Navn på forsikring", "Insurance name")
+        : tr("Navn på utgift", "Expense name");
+
   return (
     <>
-      {isLoanSplit ? (
-        <View style={S.mortgageBox}>
-          <Text style={[S.formLabel, { marginTop: 0 }]}>
-            {isBusiness
-              ? tr("Fordel bedriftslånet", "Split business loan")
-              : tr("Fordel boliglånet", "Split mortgage payment")}
-          </Text>
-          <TextInput
-            value={fields.interest || ""}
-            onChangeText={(v) => setField("interest", groupDigits(v))}
-            onFocus={onInputFocus}
-            placeholder={tr("Renter per måned", "Interest per month")}
-            keyboardType="decimal-pad"
-            returnKeyType="done"
-            style={S.input}
-          />
-          <TextInput
-            value={fields.principal || ""}
-            onChangeText={(v) => setField("principal", groupDigits(v))}
-            onFocus={onInputFocus}
-            placeholder={tr("Avdrag per måned", "Principal per month")}
-            keyboardType="decimal-pad"
-            returnKeyType="done"
-            style={S.input}
-          />
-          {num(fields.interest) + num(fields.principal) > 0 ? (
-            <Text style={S.mortgageTotal}>
-              {tr("Total termin", "Total payment")}:{" "}
-              {kr(num(fields.interest) + num(fields.principal))}/
-              {tr("mnd", "mo")}
-            </Text>
-          ) : null}
-        </View>
-      ) : (
-        <>
-          <AmountHeroField
-            label={
-              isBusiness && !isNonVatBusinessExpense
-                ? tr("Beløp (eks. mva)", "Amount (excl. VAT)")
-                : tr("Beløp", "Amount")
-            }
-            value={fields.monthly || ""}
-            onChangeText={(v) => setField("monthly", v)}
-            period={expensePeriod}
-            periodOptions={[
-              ["month", tr("Måned", "Month")],
-              ["quarter", tr("Kvartal", "Quarter")],
-              ["year", tr("År", "Year")],
-              ["once", tr("Enkeltpost", "One-time")],
-            ]}
-            onSelectPeriod={setExpensePeriod}
-            inputRef={amountInputRef}
-            onFocus={onInputFocus}
-            autoFocus={autoFocusAmount}
-          />
-          {expensePeriod === "once" ? (
-            <FormDateField
-              label={tr(
-                "Dato (gjelder for den måneden)",
-                "Date (applies to that month)",
-              )}
-              value={fields.date}
-              placeholder={dateText(new Date())}
-              accessibilityLabel={tr(
-                "Velg dato for enkeltpost",
-                "Choose date for one-time item",
-              )}
-              open={showDate}
-              onOpen={() => setShowDate(true)}
-              onClose={() => setShowDate(false)}
-              onChange={(d) => setField("date", d)}
-            />
-          ) : null}
-        </>
-      )}
-
-      <Text style={S.formLabel}>
+      <Text style={[S.formLabel, { marginTop: 2 }]}>
         {isBusiness
           ? tr("Kostnadskategori", "Cost category")
-          : tr("Utgiftstype", "Expense type")}
+          : tr("Type utgift", "Expense type")}
       </Text>
-      <View>
-        {!expenseGroup ? (
+
+      {!expenseGroup ? (
+        <>
+          <Text style={[S.cardSub, { marginBottom: 10 }]}>
+            {isBusiness
+              ? tr(
+                  "Velg kostnadskategori først, så tilpasses undermeny og felter automatisk.",
+                  "Choose a cost category first to see sub-options and tailored fields.",
+                )
+              : tr(
+                  "Velg utgiftstype først, så tilpasses undermeny og felter automatisk.",
+                  "Choose an expense type first to see sub-options and tailored fields.",
+                )}
+          </Text>
           <View style={S.categoryGrid}>
-            {expenseGroups.map(([group]) => (
+            {expenseGroups.map(([group, items]) => (
               <Pressable
                 key={group}
                 onPress={() => {
                   autoOpenedRef.current = false;
                   setExpenseGroup(group);
                   setField("category", group);
+                  if (
+                    group !== "Abonnement" &&
+                    items.length > 0 &&
+                    items.every((t) => isPlaceholderCategory(t))
+                  ) {
+                    setTimeout(() => nameInputRef.current?.focus(), 60);
+                  }
                 }}
                 accessibilityRole="button"
                 style={({ pressed }) => [
@@ -266,7 +222,7 @@ export function ExpenseForm({
                 <View style={S.categoryIcon}>
                   <Ionicons
                     name={expenseGroupIcon(group)}
-                    size={18}
+                    size={17}
                     color={C.green}
                   />
                 </View>
@@ -274,60 +230,179 @@ export function ExpenseForm({
               </Pressable>
             ))}
           </View>
-        ) : (
-          <>
-            <View style={S.categorySelectedRow}>
-              {expenseGroup === "Abonnement" && subscriptionGroup ? (
-                <>
-                  <Pressable
-                    onPress={() => {
-                      autoOpenedRef.current = false;
-                      setSubscriptionGroup(null);
-                    }}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      S.categoryParentPill,
-                      pressed && S.pressedSubtle,
-                    ]}
-                  >
+        </>
+      ) : isSubscriptionSubStep ? (
+        <>
+          <View style={S.categorySelectedRow}>
+            <Pressable
+              onPress={() => {
+                autoOpenedRef.current = false;
+                setExpenseGroup(null);
+                setSubscriptionGroup(null);
+                mergeFields({ category: "", provider: "" });
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: true }}
+              accessibilityHint={tr(
+                "Trykk for å vise alle kategorier",
+                "Tap to show all categories",
+              )}
+              style={({ pressed }) => [
+                S.categoryChoice,
+                S.categoryChoiceOn,
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <View style={[S.categoryIcon, S.categoryIconOn]}>
+                <Ionicons
+                  name={expenseGroupIcon(expenseGroup)}
+                  size={17}
+                  color={C.white}
+                />
+              </View>
+              <Text style={[S.categoryChoiceText, S.categoryChoiceTextOn]}>
+                {trCat(expenseGroup)}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                autoOpenedRef.current = false;
+                setExpenseGroup(null);
+                setSubscriptionGroup(null);
+                mergeFields({ category: "", provider: "" });
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.categoryBackBottom,
+                { marginTop: 0, marginBottom: 0 },
+                pressed && S.pressedSubtle,
+              ]}
+            >
+              <Ionicons name="chevron-back" size={15} color={C.green} />
+              <Text style={S.categoryBackText}>
+                {tr("Bytt type", "Change type")}
+              </Text>
+            </Pressable>
+          </View>
+
+          <Text style={[S.formLabel, { marginTop: 6 }]}>
+            {isBusiness
+              ? tr("Type programvare / avtale", "Software / agreement type")
+              : tr("Type abonnement", "Subscription type")}
+          </Text>
+          <Text style={[S.cardSub, { marginBottom: 10 }]}>
+            {tr(
+              "Velg abonnementskategori for å se tjenester og felter.",
+              "Choose a subscription category to see services and fields.",
+            )}
+          </Text>
+          <View style={S.categoryGrid}>
+            {subscriptionGroups.map(([group, items]) => (
+              <Pressable
+                key={group}
+                onPress={() => {
+                  autoOpenedRef.current = false;
+                  setSubscriptionGroup(group);
+                  setField("category", "Abonnement");
+                  if (
+                    group === "Annet" ||
+                    items.every((t) => isPlaceholderCategory(t))
+                  ) {
+                    setTimeout(() => nameInputRef.current?.focus(), 60);
+                  }
+                }}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  S.categoryChoice,
+                  pressed && S.pressedSubtle,
+                ]}
+              >
+                <View style={S.categoryIcon}>
+                  <Ionicons
+                    name={subscriptionGroupIcon(group)}
+                    size={17}
+                    color={C.green}
+                  />
+                </View>
+                <Text style={S.categoryChoiceText}>{trCat(group)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      ) : (
+        <>
+          <View style={S.categorySelectedRow}>
+            {expenseGroup === "Abonnement" && subscriptionGroup ? (
+              <>
+                <Pressable
+                  onPress={() => {
+                    autoOpenedRef.current = false;
+                    setSubscriptionGroup(null);
+                  }}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    S.categoryParentPill,
+                    pressed && S.pressedSubtle,
+                  ]}
+                >
+                  <Ionicons
+                    name={expenseGroupIcon(expenseGroup)}
+                    size={16}
+                    color={C.green}
+                  />
+                  <Text style={S.categoryParentPillText}>
+                    {trCat(expenseGroup)}
+                  </Text>
+                </Pressable>
+                <Ionicons name="chevron-forward" size={14} color={C.muted} />
+                <Pressable
+                  onPress={() => {
+                    autoOpenedRef.current = false;
+                    setSubscriptionGroup(null);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: true }}
+                  style={({ pressed }) => [
+                    S.categoryChoice,
+                    S.categoryChoiceOn,
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <View style={[S.categoryIcon, S.categoryIconOn]}>
                     <Ionicons
-                      name={expenseGroupIcon(expenseGroup)}
-                      size={16}
-                      color={C.green}
+                      name={subscriptionGroupIcon(subscriptionGroup)}
+                      size={17}
+                      color={C.white}
                     />
-                    <Text style={S.categoryParentPillText}>
-                      {trCat(expenseGroup)}
-                    </Text>
-                  </Pressable>
-                  <Ionicons name="chevron-forward" size={14} color={C.muted} />
-                  <Pressable
-                    onPress={() => {
-                      autoOpenedRef.current = false;
-                      setSubscriptionGroup(null);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: true }}
-                    style={({ pressed }) => [
-                      S.categoryChoice,
-                      S.categoryChoiceOn,
-                      pressed && S.pressedSoft,
-                    ]}
+                  </View>
+                  <Text
+                    style={[S.categoryChoiceText, S.categoryChoiceTextOn]}
                   >
-                    <View style={[S.categoryIcon, S.categoryIconOn]}>
-                      <Ionicons
-                        name={subscriptionGroupIcon(subscriptionGroup)}
-                        size={18}
-                        color={C.white}
-                      />
-                    </View>
-                    <Text
-                      style={[S.categoryChoiceText, S.categoryChoiceTextOn]}
-                    >
-                      {trCat(subscriptionGroup)}
-                    </Text>
-                  </Pressable>
-                </>
-              ) : (
+                    {trCat(subscriptionGroup)}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    autoOpenedRef.current = false;
+                    setSubscriptionGroup(null);
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    S.categoryBackBottom,
+                    { marginTop: 0, marginBottom: 0 },
+                    pressed && S.pressedSubtle,
+                  ]}
+                >
+                  <Ionicons name="chevron-back" size={15} color={C.green} />
+                  <Text style={S.categoryBackText}>
+                    {tr("Bytt type", "Change type")}
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
                 <Pressable
                   onPress={() => {
                     autoOpenedRef.current = false;
@@ -350,7 +425,7 @@ export function ExpenseForm({
                   <View style={[S.categoryIcon, S.categoryIconOn]}>
                     <Ionicons
                       name={expenseGroupIcon(expenseGroup)}
-                      size={18}
+                      size={17}
                       color={C.white}
                     />
                   </View>
@@ -358,127 +433,65 @@ export function ExpenseForm({
                     {trCat(expenseGroup)}
                   </Text>
                 </Pressable>
-              )}
-            </View>
+                <Pressable
+                  onPress={() => {
+                    autoOpenedRef.current = false;
+                    setExpenseGroup(null);
+                    setSubscriptionGroup(null);
+                    mergeFields({ category: "", provider: "" });
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    S.categoryBackBottom,
+                    { marginTop: 0, marginBottom: 0 },
+                    pressed && S.pressedSubtle,
+                  ]}
+                >
+                  <Ionicons name="chevron-back" size={15} color={C.green} />
+                  <Text style={S.categoryBackText}>
+                    {tr("Bytt type", "Change type")}
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </View>
 
-            {(expenseGroup === "Forsikringer" ||
-              expenseGroup === "Abonnement") &&
-            expensePeriod !== "once" ? (
-              <Text style={[S.cardSub, { marginBottom: 8 }]}>
-                {isBusiness
+          {(expenseGroup === "Forsikringer" ||
+            expenseGroup === "Abonnement") &&
+          expensePeriod !== "once" ? (
+            <Text style={[S.cardSub, { marginBottom: 8 }]}>
+              {isBusiness
+                ? tr(
+                    "Lagres automatisk under Avtaler og inngår i resultatbudsjettet.",
+                    "Saved automatically under Agreements and included in Result.",
+                  )
+                : expenseGroup === "Forsikringer"
                   ? tr(
-                      "Lagres automatisk under Avtaler og inngår i resultatbudsjettet.",
-                      "Saved automatically under Agreements and included in Result.",
+                      "Lagres automatisk i Forsikringer-fanen og inngår i budsjettet.",
+                      "Saved automatically in the Insurance tab and included in your budget.",
                     )
-                  : expenseGroup === "Forsikringer"
-                    ? tr(
-                        "Lagres automatisk i Forsikringer-fanen og inngår i budsjettet.",
-                        "Saved automatically in the Insurance tab and included in your budget.",
-                      )
-                    : tr(
-                        "Lagres automatisk i Abonnement-fanen og inngår i budsjettet.",
-                        "Saved automatically in the Subscriptions tab and included in your budget.",
-                      )}
-              </Text>
-            ) : null}
+                  : tr(
+                      "Lagres automatisk i Abonnement-fanen og inngår i budsjettet.",
+                      "Saved automatically in the Subscriptions tab and included in your budget.",
+                    )}
+            </Text>
+          ) : null}
 
-            {expenseGroup === "Abonnement" ? (
-              !subscriptionGroup ? (
-                <View style={S.categoryGrid}>
-                  {subscriptionGroups.map(([group]) => (
-                    <Pressable
-                      key={group}
-                      onPress={() => {
-                        autoOpenedRef.current = false;
-                        setSubscriptionGroup(group);
-                        setField("category", "Abonnement");
-                        if (group === "Annet") {
-                          setTimeout(() => nameInputRef.current?.focus(), 60);
-                        }
-                      }}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        S.categoryChoice,
-                        pressed && S.pressedSubtle,
-                      ]}
-                    >
-                      <View style={S.categoryIcon}>
-                        <Ionicons
-                          name={subscriptionGroupIcon(group)}
-                          size={18}
-                          color={C.green}
-                        />
-                      </View>
-                      <Text style={S.categoryChoiceText}>{trCat(group)}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              ) : (
-                <View style={S.expenseOptionList}>
-                  {(
-                    subscriptionGroups.find(
-                      ([g]) => g === subscriptionGroup,
-                    )?.[1] || []
-                  ).map((t) => {
-                    const isSelected =
-                      !isPlaceholderCategory(t) &&
-                      exactMatch?.group === "Abonnement" &&
-                      exactMatch?.subGroup === subscriptionGroup &&
-                      exactMatch?.label === t;
-                    return (
-                      <Pressable
-                        key={t}
-                        onPress={() => {
-                          autoOpenedRef.current = false;
-                          const placeholder = isPlaceholderCategory(t);
-                          mergeFields({
-                            name: placeholder ? "" : trCat(t),
-                            category: "Abonnement",
-                          });
-                          if (placeholder) {
-                            nameInputRef.current?.focus();
-                          } else if (!fields.monthly) {
-                            amountInputRef.current?.focus();
-                          } else {
-                            Keyboard.dismiss();
-                          }
-                        }}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: isSelected }}
-                        style={({ pressed }) => [
-                          S.expenseOption,
-                          isSelected && S.expenseOptionOn,
-                          pressed && S.pressedSubtle,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            S.expenseOptionText,
-                            isSelected && S.expenseOptionTextOn,
-                          ]}
-                        >
-                          {trCat(t)}
-                        </Text>
-                        {isSelected ? (
-                          <Ionicons
-                            name="checkmark"
-                            size={20}
-                            color={C.white}
-                          />
-                        ) : null}
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              )
-            ) : (
+          {showOptionList ? (
+            <>
+              <Text style={[S.formLabel, { marginTop: 6 }]}>
+                {expenseGroup === "Abonnement"
+                  ? tr("Tjeneste", "Service")
+                  : tr("Kategori", "Category")}
+              </Text>
               <View style={S.expenseOptionList}>
-                {(
-                  expenseGroups.find(([g]) => g === expenseGroup)?.[1] || []
-                ).map((t) => {
+                {activeOptionItems.map((t) => {
                   const isSelected =
                     !isPlaceholderCategory(t) &&
                     exactMatch?.group === expenseGroup &&
+                    (expenseGroup !== "Abonnement" ||
+                      exactMatch?.subGroup === subscriptionGroup) &&
                     exactMatch?.label === t;
                   return (
                     <Pressable
@@ -491,13 +504,13 @@ export function ExpenseForm({
                           category: expenseGroup,
                         });
                         if (placeholder) {
-                          nameInputRef.current?.focus();
+                          setTimeout(() => nameInputRef.current?.focus(), 60);
                         } else if (
                           !fields.monthly &&
                           t !== "Boliglån" &&
                           t !== "Bedriftslån"
                         ) {
-                          amountInputRef.current?.focus();
+                          setTimeout(() => amountInputRef.current?.focus(), 60);
                         } else {
                           Keyboard.dismiss();
                         }
@@ -519,224 +532,282 @@ export function ExpenseForm({
                         {trCat(t)}
                       </Text>
                       {isSelected ? (
-                        <Ionicons name="checkmark" size={20} color={C.white} />
+                        <Ionicons name="checkmark" size={18} color={C.white} />
                       ) : null}
                     </Pressable>
                   );
                 })}
               </View>
-            )}
-          </>
-        )}
-      </View>
+            </>
+          ) : null}
 
-      <TextInput
-        ref={nameInputRef}
-        key="category-input"
-        value={fields.name || ""}
-        onChangeText={handleNameChange}
-        onFocus={onInputFocus}
-        returnKeyType="next"
-        onSubmitEditing={() => amountInputRef.current?.focus()}
-        placeholder={
-          resolvedBudgetType === "business"
-            ? tr(
-                "F.eks. Kontorleie, Fiken eller Annonsering",
-                "E.g. Office rent, Software, or Advertising",
-              )
-            : tr(
-                "Velg over eller skriv inn her",
-                "Choose above or type here",
-              )
-        }
-        style={S.input}
-      />
-
-      <TextSuggestions
-        query={fields.name || ""}
-        groups={suggestionGroups}
-        suggestions={suggestions}
-        onSelect={({ group, label }) => {
-          autoOpenedRef.current = false;
-          const treatAsSubscription =
-            expenseGroup === "Abonnement" ||
-            (isSubscriptionGroupLabel(group, label) &&
-              !isExpenseGroupLabel(group, label));
-          if (treatAsSubscription) {
-            setExpenseGroup("Abonnement");
-            setSubscriptionGroup(group);
-            mergeFields({ name: trCat(label), category: "Abonnement" });
-          } else {
-            setExpenseGroup(group);
-            setSubscriptionGroup(null);
-            mergeFields({ name: trCat(label), category: group });
-          }
-          if (
-            !fields.monthly &&
-            label !== "Boliglån" &&
-            label !== "Bedriftslån"
-          ) {
-            amountInputRef.current?.focus();
-          }
-        }}
-      />
-
-      {inputState.status === "custom" ? (
-        <CustomCategoryBanner
-          kind={customSaveKind}
-          label={inputState.label}
-          canSave={inputState.canSave}
-          hasSuggestions={suggestions.length > 0}
-          onSave={
-            onSaveCustomCategory
-              ? (label) => {
-                  onSaveCustomCategory(customSaveKind, label);
-                  autoOpenedRef.current = false;
-                  if (customSaveKind === "subscription") {
-                    setExpenseGroup("Abonnement");
-                    setSubscriptionGroup(CUSTOM_CATEGORY_GROUP);
-                    mergeFields({ name: label, category: "Abonnement" });
-                  } else if (customSaveKind === "insurance") {
-                    setExpenseGroup("Forsikringer");
-                    mergeFields({ name: label, category: "Forsikringer" });
-                  } else {
-                    const keepGroup =
-                      expenseGroup && expenseGroup !== CUSTOM_CATEGORY_GROUP
-                        ? expenseGroup
-                        : CUSTOM_CATEGORY_GROUP;
-                    if (!expenseGroup) setExpenseGroup(CUSTOM_CATEGORY_GROUP);
-                    setSubscriptionGroup(null);
-                    mergeFields({ name: label, category: keepGroup });
-                  }
-                }
-              : undefined
-          }
-        />
-      ) : null}
-
-      {expenseGroup ? (
-        <Pressable
-          onPress={() => {
-            autoOpenedRef.current = false;
-            if (expenseGroup === "Abonnement" && subscriptionGroup) {
-              setSubscriptionGroup(null);
-            } else {
-              setExpenseGroup(null);
-              setSubscriptionGroup(null);
-              mergeFields({ category: "", provider: "" });
-            }
-          }}
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            S.categoryBackBottom,
-            pressed && S.pressedSubtle,
-          ]}
-        >
-          <Ionicons name="chevron-back" size={16} color={C.green} />
-          <Text style={S.categoryBackText}>
-            {expenseGroup === "Abonnement" && subscriptionGroup
-              ? tr("Alle abonnementskategorier", "All subscription categories")
-              : tr("Alle kategorier", "All categories")}
-          </Text>
-        </Pressable>
-      ) : null}
-
-      {expenseGroup === "Forsikringer" ? (
-        <>
-          <Text style={S.formLabel}>
-            {tr("Forsikringsselskap", "Insurance provider")}
-          </Text>
-          <View style={S.suggestionWrap}>
-            {INSURANCE_PROVIDERS.map((t) => {
-              const isOther = t === "Annet selskap";
-              const selected = !isOther && fields.provider === t;
-              return (
-                <Pressable
-                  key={t}
-                  onPress={() => setField("provider", isOther ? "" : t)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  style={({ pressed }) => [
-                    S.suggestionChip,
-                    selected && S.suggestionChipOn,
-                    pressed && S.pressedSubtle,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      S.suggestionText,
-                      selected && S.suggestionTextOn,
-                    ]}
-                  >
-                    {isOther ? tr("Annet selskap", "Other provider") : t}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Text style={[S.formLabel, { marginTop: 10 }]}>{nameLabel}</Text>
           <TextInput
-            value={fields.provider || ""}
-            onChangeText={(v) => setField("provider", v)}
+            ref={nameInputRef}
+            key="category-input"
+            value={fields.name || ""}
+            onChangeText={handleNameChange}
             onFocus={onInputFocus}
-            returnKeyType="done"
-            placeholder={tr(
-              "Velg over eller skriv inn her",
-              "Choose above or type here",
-            )}
+            returnKeyType="next"
+            onSubmitEditing={() => amountInputRef.current?.focus()}
+            placeholder={
+              resolvedBudgetType === "business"
+                ? tr(
+                    "F.eks. Kontorleie, Fiken eller Annonsering",
+                    "E.g. Office rent, Software, or Advertising",
+                  )
+                : tr(
+                    "Velg over eller skriv inn her",
+                    "Choose above or type here",
+                  )
+            }
+            placeholderTextColor={C.muted}
             style={S.input}
           />
-        </>
-      ) : null}
 
-      {personPicker}
+          <TextSuggestions
+            query={fields.name || ""}
+            groups={suggestionGroups}
+            suggestions={suggestions}
+            onSelect={({ group, label }) => {
+              autoOpenedRef.current = false;
+              const treatAsSubscription =
+                expenseGroup === "Abonnement" ||
+                (isSubscriptionGroupLabel(group, label) &&
+                  !isExpenseGroupLabel(group, label));
+              if (treatAsSubscription) {
+                setExpenseGroup("Abonnement");
+                setSubscriptionGroup(group);
+                mergeFields({ name: trCat(label), category: "Abonnement" });
+              } else {
+                setExpenseGroup(group);
+                setSubscriptionGroup(null);
+                mergeFields({ name: trCat(label), category: group });
+              }
+              if (
+                !fields.monthly &&
+                label !== "Boliglån" &&
+                label !== "Bedriftslån"
+              ) {
+                amountInputRef.current?.focus();
+              }
+            }}
+          />
 
-      <Pressable
-        onPress={() => {
-          setMoreOpen(!moreOpen);
-        }}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: moreOpen }}
-        style={({ pressed }) => [S.extraToggle, pressed && S.pressedSubtle]}
-      >
-        <Text style={S.extraToggleText}>
-          {moreOpen
-            ? tr("Skjul flere detaljer", "Hide more details")
-            : tr("Flere detaljer (valgfritt)", "More details (optional)")}
-        </Text>
-        <Ionicons
-          name={moreOpen ? "chevron-up" : "chevron-down"}
-          size={17}
-          color={C.green}
-        />
-      </Pressable>
-
-      {moreOpen ? (
-        <>
-          {isBusiness &&
-          expenseGroup !== "Forsikringer" &&
-          expenseGroup !== "Abonnement" ? (
-            <TextInput
-              value={fields.origin || ""}
-              onChangeText={(v) => setField("origin", v)}
-              onFocus={onInputFocus}
-              returnKeyType="done"
-              placeholder={tr(
-                "Leverandør eller mottaker (valgfritt)",
-                "Vendor or recipient (optional)",
-              )}
-              style={S.input}
+          {inputState.status === "custom" ? (
+            <CustomCategoryBanner
+              kind={customSaveKind}
+              label={inputState.label}
+              canSave={inputState.canSave}
+              hasSuggestions={suggestions.length > 0}
+              onSave={
+                onSaveCustomCategory
+                  ? (label) => {
+                      onSaveCustomCategory(customSaveKind, label);
+                      autoOpenedRef.current = false;
+                      if (customSaveKind === "subscription") {
+                        setExpenseGroup("Abonnement");
+                        setSubscriptionGroup(CUSTOM_CATEGORY_GROUP);
+                        mergeFields({ name: label, category: "Abonnement" });
+                      } else if (customSaveKind === "insurance") {
+                        setExpenseGroup("Forsikringer");
+                        mergeFields({ name: label, category: "Forsikringer" });
+                      } else {
+                        const keepGroup =
+                          expenseGroup && expenseGroup !== CUSTOM_CATEGORY_GROUP
+                            ? expenseGroup
+                            : CUSTOM_CATEGORY_GROUP;
+                        if (!expenseGroup) {
+                          setExpenseGroup(CUSTOM_CATEGORY_GROUP);
+                        }
+                        setSubscriptionGroup(null);
+                        mergeFields({ name: label, category: keepGroup });
+                      }
+                    }
+                  : undefined
+              }
             />
           ) : null}
-          <TextInput
-            value={fields.note || ""}
-            onChangeText={(v) => setField("note", v)}
-            onFocus={onInputFocus}
-            returnKeyType="done"
-            placeholder={tr("Notat (valgfritt)", "Note (optional)")}
-            style={S.input}
-          />
+
+          {isLoanSplit ? (
+            <View style={S.mortgageBox}>
+              <Text style={[S.formLabel, { marginTop: 0 }]}>
+                {isBusiness
+                  ? tr("Fordel bedriftslånet", "Split business loan")
+                  : tr("Fordel boliglånet", "Split mortgage payment")}
+              </Text>
+              <TextInput
+                value={fields.interest || ""}
+                onChangeText={(v) => setField("interest", groupDigits(v))}
+                onFocus={onInputFocus}
+                placeholder={tr("Renter per måned", "Interest per month")}
+                placeholderTextColor={C.muted}
+                keyboardType="decimal-pad"
+                returnKeyType="done"
+                style={S.input}
+              />
+              <TextInput
+                value={fields.principal || ""}
+                onChangeText={(v) => setField("principal", groupDigits(v))}
+                onFocus={onInputFocus}
+                placeholder={tr("Avdrag per måned", "Principal per month")}
+                placeholderTextColor={C.muted}
+                keyboardType="decimal-pad"
+                returnKeyType="done"
+                style={S.input}
+              />
+              {num(fields.interest) + num(fields.principal) > 0 ? (
+                <Text style={S.mortgageTotal}>
+                  {tr("Total termin", "Total payment")}:{" "}
+                  {kr(num(fields.interest) + num(fields.principal))}/
+                  {tr("mnd", "mo")}
+                </Text>
+              ) : null}
+            </View>
+          ) : (
+            <>
+              <AmountHeroField
+                label={
+                  isBusiness && !isNonVatBusinessExpense
+                    ? tr("Beløp (eks. mva)", "Amount (excl. VAT)")
+                    : tr("Beløp", "Amount")
+                }
+                value={fields.monthly || ""}
+                onChangeText={(v) => setField("monthly", v)}
+                period={expensePeriod}
+                periodOptions={[
+                  ["month", tr("Måned", "Month")],
+                  ["quarter", tr("Kvartal", "Quarter")],
+                  ["year", tr("År", "Year")],
+                  ["once", tr("Enkeltpost", "One-time")],
+                ]}
+                onSelectPeriod={setExpensePeriod}
+                inputRef={amountInputRef}
+                onFocus={onInputFocus}
+                autoFocus={autoFocusAmount}
+              />
+              {expensePeriod === "once" ? (
+                <FormDateField
+                  label={tr(
+                    "Dato (gjelder for den måneden)",
+                    "Date (applies to that month)",
+                  )}
+                  value={fields.date}
+                  placeholder={dateText(new Date())}
+                  accessibilityLabel={tr(
+                    "Velg dato for enkeltpost",
+                    "Choose date for one-time item",
+                  )}
+                  open={showDate}
+                  onOpen={() => setShowDate(true)}
+                  onClose={() => setShowDate(false)}
+                  onChange={(d) => setField("date", d)}
+                />
+              ) : null}
+            </>
+          )}
+
+          {expenseGroup === "Forsikringer" ? (
+            <>
+              <Text style={S.formLabel}>
+                {tr("Forsikringsselskap", "Insurance provider")}
+              </Text>
+              <View style={S.suggestionWrap}>
+                {INSURANCE_PROVIDERS.map((t) => {
+                  const isOther = t === "Annet selskap";
+                  const selected = !isOther && fields.provider === t;
+                  return (
+                    <Pressable
+                      key={t}
+                      onPress={() => setField("provider", isOther ? "" : t)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      style={({ pressed }) => [
+                        S.suggestionChip,
+                        selected && S.suggestionChipOn,
+                        pressed && S.pressedSubtle,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          S.suggestionText,
+                          selected && S.suggestionTextOn,
+                        ]}
+                      >
+                        {isOther ? tr("Annet selskap", "Other provider") : t}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <TextInput
+                value={fields.provider || ""}
+                onChangeText={(v) => setField("provider", v)}
+                onFocus={onInputFocus}
+                returnKeyType="done"
+                placeholder={tr(
+                  "Velg over eller skriv inn her",
+                  "Choose above or type here",
+                )}
+                placeholderTextColor={C.muted}
+                style={S.input}
+              />
+            </>
+          ) : null}
+
+          {personPicker}
+
+          <Pressable
+            onPress={() => {
+              setMoreOpen(!moreOpen);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: moreOpen }}
+            style={({ pressed }) => [S.extraToggle, pressed && S.pressedSubtle]}
+          >
+            <Text style={S.extraToggleText}>
+              {moreOpen
+                ? tr("Skjul flere detaljer", "Hide more details")
+                : tr("Flere detaljer (valgfritt)", "More details (optional)")}
+            </Text>
+            <Ionicons
+              name={moreOpen ? "chevron-up" : "chevron-down"}
+              size={17}
+              color={C.green}
+            />
+          </Pressable>
+
+          {moreOpen ? (
+            <>
+              {isBusiness &&
+              expenseGroup !== "Forsikringer" &&
+              expenseGroup !== "Abonnement" ? (
+                <TextInput
+                  value={fields.origin || ""}
+                  onChangeText={(v) => setField("origin", v)}
+                  onFocus={onInputFocus}
+                  returnKeyType="done"
+                  placeholder={tr(
+                    "Leverandør eller mottaker (valgfritt)",
+                    "Vendor or recipient (optional)",
+                  )}
+                  placeholderTextColor={C.muted}
+                  style={S.input}
+                />
+              ) : null}
+              <TextInput
+                value={fields.note || ""}
+                onChangeText={(v) => setField("note", v)}
+                onFocus={onInputFocus}
+                returnKeyType="done"
+                placeholder={tr("Notat (valgfritt)", "Note (optional)")}
+                placeholderTextColor={C.muted}
+                style={S.input}
+              />
+            </>
+          ) : null}
         </>
-      ) : null}
+      )}
     </>
   );
 }

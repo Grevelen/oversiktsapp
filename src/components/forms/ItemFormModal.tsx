@@ -187,6 +187,9 @@ export function ItemFormModal({
   const [subscriptionGroup, setSubscriptionGroup] = useState<string | null>(
     null,
   );
+  const [selectedInsuranceType, setSelectedInsuranceType] = useState<
+    string | null
+  >(null);
   const [incomePeriod, setIncomePeriod] = useState<Period>("month");
   const [expensePeriod, setExpensePeriod] = useState<Period>("month");
   const [subscriptionPeriod, setSubscriptionPeriod] = useState<Period>("month");
@@ -358,7 +361,13 @@ export function ItemFormModal({
     }
 
     const resolvedGoalCategory: GoalCategory | null =
-      kind === "goal" && i.category ? (i.category as GoalCategory) : null;
+      kind === "goal"
+        ? i.category
+          ? (i.category as GoalCategory)
+          : editing
+            ? "Sparemål"
+            : null
+        : null;
     setGoalCategory(resolvedGoalCategory);
     const isInvGoal =
       resolvedGoalCategory === "Fond" ||
@@ -433,7 +442,9 @@ export function ItemFormModal({
           ? matched.match.group
           : expCat && validExpenseGroups.has(expCat)
             ? expCat
-            : null;
+            : editing || Boolean(i.name)
+              ? "Annet"
+              : null;
       const resolvedSub =
         matched?.status === "matched" && matched.match.subGroup
           ? matched.match.subGroup
@@ -441,7 +452,9 @@ export function ItemFormModal({
               preferredSub &&
               validSubGroups.has(preferredSub)
             ? preferredSub
-            : null;
+            : resolvedGroup === "Abonnement" && (editing || Boolean(i.name))
+              ? "Annet"
+              : null;
       setExpenseGroup(resolvedGroup);
       setSubscriptionGroup(resolvedSub);
     } else {
@@ -459,22 +472,44 @@ export function ItemFormModal({
                 ? matched.match.group
                 : i.category && validSubGroups.has(i.category)
                   ? i.category
-                  : null;
+                  : editing || Boolean(i.name)
+                    ? "Annet"
+                    : null;
             })()
           : null,
       );
     }
 
     setIncomeGroup(
-      kind === "income" && i.category
+      kind === "income"
         ? (() => {
-            const matched = matchCategoryInput("income", i.category, custom, {
-              budgetType: currentBudgetType,
-            });
-            if (matched.status === "matched" && matched.match.group) {
-              return matched.match.group;
+            if (i.category) {
+              const matched = matchCategoryInput("income", i.category, custom, {
+                budgetType: currentBudgetType,
+              });
+              if (matched.status === "matched" && matched.match.group) {
+                return matched.match.group;
+              }
+              if (validIncomeGroups.has(i.category)) return i.category;
+              return "Annet";
             }
-            return validIncomeGroups.has(i.category) ? i.category : null;
+            return editing ? "Annet" : null;
+          })()
+        : null,
+    );
+
+    setSelectedInsuranceType(
+      kind === "insurance"
+        ? (() => {
+            if (i.type) {
+              const matched = matchCategoryInput("insurance", i.type, custom, {
+                budgetType: currentBudgetType,
+              });
+              return matched.status === "matched"
+                ? matched.match.label
+                : "Annen forsikring";
+            }
+            return editing ? "Annen forsikring" : null;
           })()
         : null,
     );
@@ -625,6 +660,7 @@ export function ItemFormModal({
     setExpenseGroup(null);
     setIncomeGroup(null);
     setSubscriptionGroup(null);
+    setSelectedInsuranceType(null);
     setInsuredValueUnit("kr");
     setCustomInsuranceSelected(false);
     setShowSubscriptionDate(false);
@@ -657,6 +693,17 @@ export function ItemFormModal({
     const targetWs = selectedWorkspace;
 
     if (kind === "insurance") {
+      if (!selectedInsuranceType && !fields.name?.trim()) {
+        setFormError(
+          bt === "business"
+            ? tr(
+                "Velg type bedriftsforsikring først.",
+                "Choose a business insurance type first.",
+              )
+            : tr("Velg forsikringstype først.", "Choose an insurance type first."),
+        );
+        return;
+      }
       const amount = num(fields.monthly);
       if (amount <= 0) {
         setFormError(
@@ -703,6 +750,20 @@ export function ItemFormModal({
     }
 
     if (kind === "subscription") {
+      if (!subscriptionGroup && !fields.name?.trim()) {
+        setFormError(
+          bt === "business"
+            ? tr(
+                "Velg type programvare eller avtale først.",
+                "Choose a software or agreement type first.",
+              )
+            : tr(
+                "Velg type abonnement først.",
+                "Choose a subscription type first.",
+              ),
+        );
+        return;
+      }
       const amount = num(fields.monthly);
       if (amount <= 0) {
         setFormError(
@@ -829,6 +890,17 @@ export function ItemFormModal({
     }
 
     if (kind === "income") {
+      if (!incomeGroup && !fields.category?.trim()) {
+        setFormError(
+          bt === "business"
+            ? tr(
+                "Velg type driftsinntekt først.",
+                "Choose a revenue type first.",
+              )
+            : tr("Velg type inntekt først.", "Choose an income type first."),
+        );
+        return;
+      }
       const amount = num(fields.monthly);
       if (amount <= 0) {
         setFormError(
@@ -879,6 +951,28 @@ export function ItemFormModal({
         targetWs,
       );
       if (keepOpen) resetForAnother(incomeName);
+      return;
+    }
+
+    if (!expenseGroup && !fields.name?.trim()) {
+      setFormError(
+        bt === "business"
+          ? tr("Velg kostnadskategori først.", "Choose a cost category first.")
+          : tr("Velg type utgift først.", "Choose an expense type first."),
+      );
+      return;
+    }
+    if (
+      expenseGroup === "Abonnement" &&
+      !subscriptionGroup &&
+      !fields.name?.trim()
+    ) {
+      setFormError(
+        tr(
+          "Velg abonnementskategori først.",
+          "Choose a subscription category first.",
+        ),
+      );
       return;
     }
 
@@ -1176,7 +1270,10 @@ export function ItemFormModal({
                     useGrossTax={incomeUseGross}
                     setUseGrossTax={setIncomeUseGross}
                     incomeGroup={incomeGroup}
-                    setIncomeGroup={setIncomeGroup}
+                    setIncomeGroup={(next) => {
+                      if (formError) setFormError("");
+                      setIncomeGroup(next);
+                    }}
                     incomePeriod={incomePeriod}
                     setIncomePeriod={setIncomePeriod}
                     moreOpen={moreDetailsOpen}
@@ -1202,9 +1299,15 @@ export function ItemFormModal({
                     setField={setField}
                     mergeFields={mergeFields}
                     expenseGroup={expenseGroup}
-                    setExpenseGroup={setExpenseGroup}
+                    setExpenseGroup={(next) => {
+                      if (formError) setFormError("");
+                      setExpenseGroup(next);
+                    }}
                     subscriptionGroup={subscriptionGroup}
-                    setSubscriptionGroup={setSubscriptionGroup}
+                    setSubscriptionGroup={(next) => {
+                      if (formError) setFormError("");
+                      setSubscriptionGroup(next);
+                    }}
                     expensePeriod={expensePeriod}
                     setExpensePeriod={setExpensePeriod}
                     moreOpen={moreDetailsOpen}
@@ -1225,6 +1328,11 @@ export function ItemFormModal({
                   <InsuranceForm
                     fields={fields}
                     setField={setField}
+                    selectedType={selectedInsuranceType}
+                    setSelectedType={(next) => {
+                      if (formError) setFormError("");
+                      setSelectedInsuranceType(next);
+                    }}
                     insurancePeriod={insurancePeriod}
                     setInsurancePeriod={setInsurancePeriod}
                     moreOpen={moreDetailsOpen}
@@ -1256,7 +1364,10 @@ export function ItemFormModal({
                     setField={setField}
                     mergeFields={mergeFields}
                     subscriptionGroup={subscriptionGroup}
-                    setSubscriptionGroup={setSubscriptionGroup}
+                    setSubscriptionGroup={(next) => {
+                      if (formError) setFormError("");
+                      setSubscriptionGroup(next);
+                    }}
                     subscriptionPeriod={subscriptionPeriod}
                     setSubscriptionPeriod={setSubscriptionPeriod}
                     moreOpen={moreDetailsOpen}

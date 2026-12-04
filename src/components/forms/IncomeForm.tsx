@@ -132,9 +132,6 @@ export function IncomeForm({
       ) {
         setIncomePeriod("month");
       }
-    } else if (autoOpenedRef.current) {
-      autoOpenedRef.current = false;
-      setIncomeGroup(null);
     }
   };
 
@@ -184,285 +181,44 @@ export function IncomeForm({
           ? ""
           : tr("mnd", "mo");
 
+  const activeGroupItems = incomeGroup
+    ? groups.find(([g]) => g === incomeGroup)?.[1] || []
+    : [];
+  const showOptionList =
+    activeGroupItems.length > 0 &&
+    !activeGroupItems.every((t) => isPlaceholderCategory(t));
+
   return (
     <>
-      <AmountHeroField
-        label={
-          isBusiness
-            ? tr("Beløp (eks. mva)", "Amount (excl. VAT)")
-            : isTaxableIncome && useGrossTax
-              ? tr("Beregnet utbetalt (netto)", "Calculated net payout")
-              : isSalary
-                ? tr("Utbetalt beløp", "Net amount")
-                : tr("Beløp", "Amount")
-        }
-        value={fields.monthly || ""}
-        onChangeText={(v) => {
-          if (useGrossTax) {
-            setUseGrossTax(false);
-            mergeFields({ monthly: v, grossAmount: "", taxRate: "" });
-          } else {
-            setField("monthly", v);
-          }
-        }}
-        period={incomePeriod}
-        periodOptions={periodChoices}
-        onSelectPeriod={setIncomePeriod}
-        inputRef={amountInputRef}
-        onFocus={onInputFocus}
-      />
-      {isTaxableIncome ? (
-        <View style={{ marginTop: -2, marginBottom: 12 }}>
-          <View
-            style={{
-              flexDirection: "row",
-              backgroundColor: C.bg,
-              borderRadius: 13,
-              padding: 3,
-              gap: 4,
-              borderWidth: 1,
-              borderColor: C.cardHairline,
-            }}
-          >
-            <Pressable
-              onPress={() => setUseGrossTax(false)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: !useGrossTax }}
-              style={({ pressed }) => [
-                {
-                  flex: 1,
-                  paddingVertical: 8,
-                  paddingHorizontal: 10,
-                  borderRadius: 10,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: !useGrossTax ? C.white : "transparent",
-                },
-                pressed && S.pressedSubtle,
-              ]}
-            >
-              <Text
-                numberOfLines={1}
-                style={{
-                  fontSize: 12.5,
-                  fontWeight: !useGrossTax ? "800" : "600",
-                  color: !useGrossTax ? C.green : C.sub,
-                }}
-              >
-                {tr("Netto (utbetalt)", "Net (take-home)")}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setUseGrossTax(true)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: useGrossTax }}
-              style={({ pressed }) => [
-                {
-                  flex: 1,
-                  flexDirection: "row",
-                  gap: 5,
-                  paddingVertical: 8,
-                  paddingHorizontal: 10,
-                  borderRadius: 10,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: useGrossTax ? C.white : "transparent",
-                },
-                pressed && S.pressedSubtle,
-              ]}
-            >
-              <Ionicons
-                name="calculator-outline"
-                size={14}
-                color={useGrossTax ? C.green : C.sub}
-              />
-              <Text
-                numberOfLines={1}
-                style={{
-                  fontSize: 12.5,
-                  fontWeight: useGrossTax ? "800" : "600",
-                  color: useGrossTax ? C.green : C.sub,
-                }}
-              >
-                {isSalary
-                  ? tr("Fra bruttolønn", "From gross salary")
-                  : tr("Fra brutto", "From gross")}
-              </Text>
-            </Pressable>
-          </View>
-
-          {useGrossTax ? (
-            <View
-              style={[
-                S.personInfoCard,
-                { marginTop: 8, marginBottom: 0, padding: 12 },
-              ]}
-            >
-              <View style={{ flexDirection: "row", gap: 10 }}>
-                <View style={{ flex: 1.45 }}>
-                  <Text
-                    style={[
-                      S.formLabel,
-                      { marginTop: 0, marginBottom: 5, fontSize: 12 },
-                    ]}
-                  >
-                    {isSalary
-                      ? tr("Bruttolønn", "Gross salary")
-                      : tr("Bruttobeløp", "Gross amount")}
-                    {periodUnitLabel ? ` (/${periodUnitLabel})` : ""}
-                  </Text>
-                  <TextInput
-                    value={fields.grossAmount || ""}
-                    onChangeText={handleGrossChange}
-                    onFocus={onInputFocus}
-                    keyboardType="decimal-pad"
-                    returnKeyType="done"
-                    placeholder={
-                      incomePeriod === "year"
-                        ? tr("F.eks. 650 000", "E.g. 650,000")
-                        : tr("F.eks. 55 000", "E.g. 55,000")
-                    }
-                    placeholderTextColor={C.muted}
-                    style={[S.input, { marginBottom: 0 }]}
-                  />
-                </View>
-                <View style={{ flex: 0.95 }}>
-                  <Text
-                    style={[
-                      S.formLabel,
-                      { marginTop: 0, marginBottom: 5, fontSize: 12 },
-                    ]}
-                  >
-                    {tr("Skattesats", "Tax rate")}
-                  </Text>
-                  <View
-                    style={[
-                      S.input,
-                      {
-                        flexDirection: "row",
-                        alignItems: "center",
-                        paddingVertical: 0,
-                        paddingRight: 12,
-                        marginBottom: 0,
-                      },
-                    ]}
-                  >
-                    <TextInput
-                      value={fields.taxRate || ""}
-                      onChangeText={handleTaxRateChange}
-                      onFocus={onInputFocus}
-                      keyboardType="decimal-pad"
-                      returnKeyType="done"
-                      placeholder="-"
-                      placeholderTextColor={C.muted}
-                      style={{
-                        flex: 1,
-                        paddingVertical: 13,
-                        fontSize: 15,
-                        color: C.ink,
-                      }}
-                    />
-                    <Text
-                      style={{
-                        fontSize: 15,
-                        fontWeight: "800",
-                        color: fields.taxRate?.trim() ? C.green : C.muted,
-                        marginLeft: 4,
-                      }}
-                    >
-                      %
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              {parsedGross > 0 ? (
-                <View
-                  style={{
-                    flexDirection: "row",
-                    flexWrap: "wrap",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 6,
-                    marginTop: 10,
-                    paddingTop: 9,
-                    borderTopWidth: 1,
-                    borderTopColor: C.cardHairline,
-                  }}
-                >
-                  <Text style={{ fontSize: 12, color: C.sub }}>
-                    {tr("Skatt", "Tax")} (
-                    {fmtPct(grossCalc.clampedTaxRate, locale)}):{" "}
-                    <Text style={{ fontWeight: "700", color: C.ink }}>
-                      -{kr(grossCalc.taxAmount)}
-                    </Text>
-                  </Text>
-                  <Text style={{ fontSize: 12.5, fontWeight: "800", color: C.green }}>
-                    {tr("Netto", "Net")}: {kr(grossCalc.net)}
-                    {periodUnitLabel ? `/${periodUnitLabel}` : ""}
-                  </Text>
-                </View>
-              ) : (
-                <Text style={[S.cardSub, { marginTop: 8 }]}>
-                  {tr(
-                    "Skriv inn bruttolønn og skattesats, så beregnes utbetalt beløp automatisk.",
-                    "Enter gross amount and tax rate to calculate your net payout automatically.",
-                  )}
-                </Text>
-              )}
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-      {isBusiness ? (
-        <Text style={[S.cardSub, { marginTop: -4, marginBottom: 8 }]}>
-          {tr(
-            "Før inntekter eks. mva. MVA-avsetning følges under Likviditet.",
-            "Record revenue excl. VAT. Track VAT reserves under Liquidity.",
-          )}
-        </Text>
-      ) : null}
-
-      {incomePeriod === "once" ? (
-        <FormDateField
-          label={
-            isBusiness
-              ? tr(
-                  "Fakturadato (gjelder for den måneden)",
-                  "Invoice date (applies to that month)",
-                )
-              : tr(
-                  "Dato (gjelder for den måneden)",
-                  "Date (applies to that month)",
-                )
-          }
-          value={fields.date}
-          placeholder={dateText(new Date())}
-          accessibilityLabel={tr(
-            "Velg dato for enkeltpost",
-            "Choose date for one-time item",
-          )}
-          open={showDate}
-          onOpen={() => setShowDate(true)}
-          onClose={() => setShowDate(false)}
-          onChange={(d) => setField("date", d)}
-        />
-      ) : null}
-
-      <Text style={S.formLabel}>
+      <Text style={[S.formLabel, { marginTop: 2 }]}>
         {isBusiness
           ? tr("Type driftsinntekt", "Revenue type")
-          : tr("Inntektstype", "Income type")}
+          : tr("Type inntekt", "Income type")}
       </Text>
-      <View>
-        {!incomeGroup ? (
+
+      {!incomeGroup ? (
+        <>
+          <Text style={[S.cardSub, { marginBottom: 10 }]}>
+            {isBusiness
+              ? tr(
+                  "Velg type driftsinntekt først, så tilpasses undermeny og felter automatisk.",
+                  "Choose a revenue type first to see sub-options and tailored fields.",
+                )
+              : tr(
+                  "Velg inntektstype først, så tilpasses undermeny og felter automatisk.",
+                  "Choose an income type first to see sub-options and tailored fields.",
+                )}
+          </Text>
           <View style={S.categoryGrid}>
-            {groups.map(([group]) => (
+            {groups.map(([group, items]) => (
               <Pressable
                 key={group}
                 onPress={() => {
                   autoOpenedRef.current = false;
                   setIncomeGroup(group);
+                  if (items.every((t) => isPlaceholderCategory(t))) {
+                    setTimeout(() => categoryInputRef.current?.focus(), 60);
+                  }
                 }}
                 accessibilityRole="button"
                 style={({ pressed }) => [
@@ -473,7 +229,7 @@ export function IncomeForm({
                 <View style={S.categoryIcon}>
                   <Ionicons
                     name={incomeGroupIcon(group)}
-                    size={18}
+                    size={17}
                     color={C.green}
                   />
                 </View>
@@ -481,235 +237,528 @@ export function IncomeForm({
               </Pressable>
             ))}
           </View>
-        ) : (
-          <>
-            <View style={S.categorySelectedRow}>
-              <Pressable
-                onPress={() => {
-                  autoOpenedRef.current = false;
-                  setIncomeGroup(null);
-                }}
-                accessibilityRole="button"
-                accessibilityState={{ selected: true }}
-                accessibilityHint={tr(
-                  "Trykk for å vise alle kategorier",
-                  "Tap to show all categories",
-                )}
-                style={({ pressed }) => [
-                  S.categoryChoice,
-                  S.categoryChoiceOn,
-                  pressed && S.pressedSoft,
-                ]}
-              >
-                <View style={[S.categoryIcon, S.categoryIconOn]}>
-                  <Ionicons
-                    name={incomeGroupIcon(incomeGroup)}
-                    size={18}
-                    color={C.white}
-                  />
-                </View>
-                <Text style={[S.categoryChoiceText, S.categoryChoiceTextOn]}>
-                  {trCat(incomeGroup)}
-                </Text>
-              </Pressable>
-            </View>
-            <View style={S.expenseOptionList}>
-              {(groups.find(([g]) => g === incomeGroup)?.[1] || []).map((t) => {
-                const isSelected =
-                  !isPlaceholderCategory(t) &&
-                  exactMatch?.group === incomeGroup &&
-                  exactMatch?.label === t;
-                return (
-                  <Pressable
-                    key={t}
-                    onPress={() => {
-                      autoOpenedRef.current = false;
-                      const placeholder = isPlaceholderCategory(t);
-                      setField("category", placeholder ? "" : trCat(t));
-                      if (t === "Lønn" && incomePeriod === "quarter") {
-                        setIncomePeriod("month");
-                      }
-                      if (placeholder) {
-                        categoryInputRef.current?.focus();
-                      } else if (!fields.monthly) {
-                        amountInputRef.current?.focus();
-                      } else {
-                        Keyboard.dismiss();
-                      }
-                    }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    style={({ pressed }) => [
-                      S.expenseOption,
-                      isSelected && S.expenseOptionOn,
-                      pressed && S.pressedSubtle,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        S.expenseOptionText,
-                        isSelected && S.expenseOptionTextOn,
+        </>
+      ) : (
+        <>
+          <View style={S.categorySelectedRow}>
+            <Pressable
+              onPress={() => {
+                autoOpenedRef.current = false;
+                setIncomeGroup(null);
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: true }}
+              accessibilityHint={tr(
+                "Trykk for å vise alle inntektstyper",
+                "Tap to show all income types",
+              )}
+              style={({ pressed }) => [
+                S.categoryChoice,
+                S.categoryChoiceOn,
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <View style={[S.categoryIcon, S.categoryIconOn]}>
+                <Ionicons
+                  name={incomeGroupIcon(incomeGroup)}
+                  size={17}
+                  color={C.white}
+                />
+              </View>
+              <Text style={[S.categoryChoiceText, S.categoryChoiceTextOn]}>
+                {trCat(incomeGroup)}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                autoOpenedRef.current = false;
+                setIncomeGroup(null);
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.categoryBackBottom,
+                { marginTop: 0, marginBottom: 0 },
+                pressed && S.pressedSubtle,
+              ]}
+            >
+              <Ionicons name="chevron-back" size={15} color={C.green} />
+              <Text style={S.categoryBackText}>
+                {tr("Bytt type", "Change type")}
+              </Text>
+            </Pressable>
+          </View>
+
+          {showOptionList ? (
+            <>
+              <Text style={[S.formLabel, { marginTop: 6 }]}>
+                {tr("Kategori", "Category")}
+              </Text>
+              <View style={S.expenseOptionList}>
+                {activeGroupItems.map((t) => {
+                  const isSelected =
+                    !isPlaceholderCategory(t) &&
+                    exactMatch?.group === incomeGroup &&
+                    exactMatch?.label === t;
+                  return (
+                    <Pressable
+                      key={t}
+                      onPress={() => {
+                        autoOpenedRef.current = false;
+                        const placeholder = isPlaceholderCategory(t);
+                        setField("category", placeholder ? "" : trCat(t));
+                        if (t === "Lønn" && incomePeriod === "quarter") {
+                          setIncomePeriod("month");
+                        }
+                        if (placeholder) {
+                          setTimeout(
+                            () => categoryInputRef.current?.focus(),
+                            60,
+                          );
+                        } else if (!fields.monthly) {
+                          setTimeout(() => amountInputRef.current?.focus(), 60);
+                        } else {
+                          Keyboard.dismiss();
+                        }
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      style={({ pressed }) => [
+                        S.expenseOption,
+                        isSelected && S.expenseOptionOn,
+                        pressed && S.pressedSubtle,
                       ]}
                     >
-                      {trCat(t)}
-                    </Text>
-                    {isSelected ? (
-                      <Ionicons name="checkmark" size={20} color={C.white} />
-                    ) : null}
-                  </Pressable>
-                );
-              })}
-            </View>
-          </>
-        )}
-      </View>
+                      <Text
+                        style={[
+                          S.expenseOptionText,
+                          isSelected && S.expenseOptionTextOn,
+                        ]}
+                      >
+                        {trCat(t)}
+                      </Text>
+                      {isSelected ? (
+                        <Ionicons name="checkmark" size={18} color={C.white} />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
 
-      <TextInput
-        ref={categoryInputRef}
-        key="category-input"
-        value={fields.category || ""}
-        onChangeText={handleCategoryChange}
-        onFocus={onInputFocus}
-        returnKeyType={fields.monthly ? "done" : "next"}
-        onSubmitEditing={() => {
-          if (!fields.monthly) amountInputRef.current?.focus();
-        }}
-        placeholder={
-          resolvedBudgetType === "business"
-            ? tr(
-                "F.eks. Varesalg, Fakturering eller Tilskudd",
-                "E.g. Product sales, Invoicing, or Grant",
-              )
-            : tr(
-                "Velg over eller skriv inn her",
-                "Choose above or type here",
-              )
-        }
-        style={S.input}
-      />
-
-      <TextSuggestions
-        query={fields.category || ""}
-        groups={groups}
-        suggestions={suggestions}
-        onSelect={({ group, label }) => {
-          autoOpenedRef.current = false;
-          setIncomeGroup(group);
-          setField("category", trCat(label));
-          if (label === "Lønn" && incomePeriod === "quarter") {
-            setIncomePeriod("month");
-          }
-          if (!fields.monthly) {
-            amountInputRef.current?.focus();
-          } else {
-            Keyboard.dismiss();
-          }
-        }}
-      />
-
-      {inputState.status === "custom" ? (
-        <CustomCategoryBanner
-          kind="income"
-          label={inputState.label}
-          canSave={inputState.canSave}
-          hasSuggestions={suggestions.length > 0}
-          onSave={
-            onSaveCustomCategory
-              ? (label) => {
-                  onSaveCustomCategory(label);
-                  autoOpenedRef.current = false;
-                  setIncomeGroup(CUSTOM_CATEGORY_GROUP);
-                }
-              : undefined
-          }
-        />
-      ) : null}
-
-      {incomeGroup ? (
-        <Pressable
-          onPress={() => {
-            autoOpenedRef.current = false;
-            setIncomeGroup(null);
-          }}
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            S.categoryBackBottom,
-            pressed && S.pressedSubtle,
-          ]}
-        >
-          <Ionicons name="chevron-back" size={16} color={C.green} />
-          <Text style={S.categoryBackText}>
-            {tr("Alle kategorier", "All categories")}
-          </Text>
-        </Pressable>
-      ) : null}
-
-      {isBusiness ? (
-        <>
-          <Text style={S.formLabel}>
-            {tr("Kunde eller kilde (valgfritt)", "Client or source (optional)")}
+          <Text style={[S.formLabel, { marginTop: 10 }]}>
+            {isBusiness
+              ? tr("Navn på driftsinntekt", "Revenue name")
+              : tr("Navn på inntekt", "Income name")}
           </Text>
           <TextInput
-            value={fields.origin || ""}
-            onChangeText={(v) => setField("origin", v)}
+            ref={categoryInputRef}
+            key="category-input"
+            value={fields.category || ""}
+            onChangeText={handleCategoryChange}
             onFocus={onInputFocus}
-            returnKeyType="done"
-            placeholder={tr(
-              "F.eks. kundenavn, prosjekt eller oppdragsgiver",
-              "E.g. client name, project, or payer",
-            )}
+            returnKeyType={fields.monthly ? "done" : "next"}
+            onSubmitEditing={() => {
+              if (!fields.monthly) amountInputRef.current?.focus();
+            }}
+            placeholder={
+              resolvedBudgetType === "business"
+                ? tr(
+                    "F.eks. Varesalg, Fakturering eller Tilskudd",
+                    "E.g. Product sales, Invoicing, or Grant",
+                  )
+                : tr(
+                    "Velg over eller skriv inn her",
+                    "Choose above or type here",
+                  )
+            }
+            placeholderTextColor={C.muted}
             style={S.input}
           />
-        </>
-      ) : null}
 
-      {personPicker}
+          <TextSuggestions
+            query={fields.category || ""}
+            groups={groups}
+            suggestions={suggestions}
+            onSelect={({ group, label }) => {
+              autoOpenedRef.current = false;
+              setIncomeGroup(group);
+              setField("category", trCat(label));
+              if (label === "Lønn" && incomePeriod === "quarter") {
+                setIncomePeriod("month");
+              }
+              if (!fields.monthly) {
+                amountInputRef.current?.focus();
+              } else {
+                Keyboard.dismiss();
+              }
+            }}
+          />
 
-      <Pressable
-        onPress={() => {
-          setMoreOpen(!moreOpen);
-        }}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: moreOpen }}
-        style={({ pressed }) => [S.extraToggle, pressed && S.pressedSubtle]}
-      >
-        <Text style={S.extraToggleText}>
-          {moreOpen
-            ? tr("Skjul flere detaljer", "Hide more details")
-            : tr("Flere detaljer (valgfritt)", "More details (optional)")}
-        </Text>
-        <Ionicons
-          name={moreOpen ? "chevron-up" : "chevron-down"}
-          size={17}
-          color={C.green}
-        />
-      </Pressable>
-
-      {moreOpen ? (
-        <>
-          {!isBusiness ? (
-            <TextInput
-              value={fields.origin || ""}
-              onChangeText={(v) => setField("origin", v)}
-              onFocus={onInputFocus}
-              returnKeyType="done"
-              placeholder={tr(
-                "Utbetaler eller kilde (valgfritt)",
-                "Payer or source (optional)",
-              )}
-              style={S.input}
+          {inputState.status === "custom" ? (
+            <CustomCategoryBanner
+              kind="income"
+              label={inputState.label}
+              canSave={inputState.canSave}
+              hasSuggestions={suggestions.length > 0}
+              onSave={
+                onSaveCustomCategory
+                  ? (label) => {
+                      onSaveCustomCategory(label);
+                      autoOpenedRef.current = false;
+                      setIncomeGroup(CUSTOM_CATEGORY_GROUP);
+                    }
+                  : undefined
+              }
             />
           ) : null}
-          <TextInput
-            value={fields.note || ""}
-            onChangeText={(v) => setField("note", v)}
+
+          <AmountHeroField
+            label={
+              isBusiness
+                ? tr("Beløp (eks. mva)", "Amount (excl. VAT)")
+                : isTaxableIncome && useGrossTax
+                  ? tr("Beregnet utbetalt (netto)", "Calculated net payout")
+                  : isSalary
+                    ? tr("Utbetalt beløp", "Net amount")
+                    : tr("Beløp", "Amount")
+            }
+            value={fields.monthly || ""}
+            onChangeText={(v) => {
+              if (useGrossTax) {
+                setUseGrossTax(false);
+                mergeFields({ monthly: v, grossAmount: "", taxRate: "" });
+              } else {
+                setField("monthly", v);
+              }
+            }}
+            period={incomePeriod}
+            periodOptions={periodChoices}
+            onSelectPeriod={setIncomePeriod}
+            inputRef={amountInputRef}
             onFocus={onInputFocus}
-            returnKeyType="done"
-            placeholder={tr("Notat (valgfritt)", "Note (optional)")}
-            style={S.input}
           />
+
+          {isTaxableIncome ? (
+            <View style={{ marginTop: -2, marginBottom: 12 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  backgroundColor: C.bg,
+                  borderRadius: 13,
+                  padding: 3,
+                  gap: 4,
+                  borderWidth: 1,
+                  borderColor: C.cardHairline,
+                }}
+              >
+                <Pressable
+                  onPress={() => setUseGrossTax(false)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: !useGrossTax }}
+                  style={({ pressed }) => [
+                    {
+                      flex: 1,
+                      paddingVertical: 8,
+                      paddingHorizontal: 10,
+                      borderRadius: 10,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: !useGrossTax ? C.white : "transparent",
+                    },
+                    pressed && S.pressedSubtle,
+                  ]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: !useGrossTax ? "800" : "600",
+                      color: !useGrossTax ? C.green : C.sub,
+                    }}
+                  >
+                    {tr("Netto (utbetalt)", "Net (take-home)")}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setUseGrossTax(true)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: useGrossTax }}
+                  style={({ pressed }) => [
+                    {
+                      flex: 1,
+                      flexDirection: "row",
+                      gap: 5,
+                      paddingVertical: 8,
+                      paddingHorizontal: 10,
+                      borderRadius: 10,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: useGrossTax ? C.white : "transparent",
+                    },
+                    pressed && S.pressedSubtle,
+                  ]}
+                >
+                  <Ionicons
+                    name="calculator-outline"
+                    size={14}
+                    color={useGrossTax ? C.green : C.sub}
+                  />
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: useGrossTax ? "800" : "600",
+                      color: useGrossTax ? C.green : C.sub,
+                    }}
+                  >
+                    {isSalary
+                      ? tr("Fra bruttolønn", "From gross salary")
+                      : tr("Fra brutto", "From gross")}
+                  </Text>
+                </Pressable>
+              </View>
+
+              {useGrossTax ? (
+                <View
+                  style={[
+                    S.personInfoCard,
+                    { marginTop: 8, marginBottom: 0, padding: 12 },
+                  ]}
+                >
+                  <View style={{ flexDirection: "row", gap: 10 }}>
+                    <View style={{ flex: 1.45 }}>
+                      <Text
+                        style={[
+                          S.formLabel,
+                          { marginTop: 0, marginBottom: 5, fontSize: 12 },
+                        ]}
+                      >
+                        {isSalary
+                          ? tr("Bruttolønn", "Gross salary")
+                          : tr("Bruttobeløp", "Gross amount")}
+                        {periodUnitLabel ? ` (/${periodUnitLabel})` : ""}
+                      </Text>
+                      <TextInput
+                        value={fields.grossAmount || ""}
+                        onChangeText={handleGrossChange}
+                        onFocus={onInputFocus}
+                        keyboardType="decimal-pad"
+                        returnKeyType="done"
+                        placeholder={
+                          incomePeriod === "year"
+                            ? tr("F.eks. 650 000", "E.g. 650,000")
+                            : tr("F.eks. 55 000", "E.g. 55,000")
+                        }
+                        placeholderTextColor={C.muted}
+                        style={[S.input, { marginBottom: 0 }]}
+                      />
+                    </View>
+                    <View style={{ flex: 0.95 }}>
+                      <Text
+                        style={[
+                          S.formLabel,
+                          { marginTop: 0, marginBottom: 5, fontSize: 12 },
+                        ]}
+                      >
+                        {tr("Skattesats", "Tax rate")}
+                      </Text>
+                      <View
+                        style={[
+                          S.input,
+                          {
+                            flexDirection: "row",
+                            alignItems: "center",
+                            paddingVertical: 0,
+                            paddingRight: 12,
+                            marginBottom: 0,
+                          },
+                        ]}
+                      >
+                        <TextInput
+                          value={fields.taxRate || ""}
+                          onChangeText={handleTaxRateChange}
+                          onFocus={onInputFocus}
+                          keyboardType="decimal-pad"
+                          returnKeyType="done"
+                          placeholder="-"
+                          placeholderTextColor={C.muted}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 13,
+                            fontSize: 15,
+                            color: C.ink,
+                          }}
+                        />
+                        <Text
+                          style={{
+                            fontSize: 15,
+                            fontWeight: "800",
+                            color: fields.taxRate?.trim() ? C.green : C.muted,
+                            marginLeft: 4,
+                          }}
+                        >
+                          %
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  {parsedGross > 0 ? (
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        flexWrap: "wrap",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 6,
+                        marginTop: 10,
+                        paddingTop: 9,
+                        borderTopWidth: 1,
+                        borderTopColor: C.cardHairline,
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, color: C.sub }}>
+                        {tr("Skatt", "Tax")} (
+                        {fmtPct(grossCalc.clampedTaxRate, locale)}):{" "}
+                        <Text style={{ fontWeight: "700", color: C.ink }}>
+                          -{kr(grossCalc.taxAmount)}
+                        </Text>
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: "800",
+                          color: C.green,
+                        }}
+                      >
+                        {tr("Netto", "Net")}: {kr(grossCalc.net)}
+                        {periodUnitLabel ? `/${periodUnitLabel}` : ""}
+                      </Text>
+                    </View>
+                  ) : (
+                    <Text style={[S.cardSub, { marginTop: 8 }]}>
+                      {tr(
+                        "Skriv inn bruttolønn og skattesats, så beregnes utbetalt beløp automatisk.",
+                        "Enter gross amount and tax rate to calculate your net payout automatically.",
+                      )}
+                    </Text>
+                  )}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          {isBusiness ? (
+            <Text style={[S.cardSub, { marginTop: -4, marginBottom: 8 }]}>
+              {tr(
+                "Før inntekter eks. mva. MVA-avsetning følges under Likviditet.",
+                "Record revenue excl. VAT. Track VAT reserves under Liquidity.",
+              )}
+            </Text>
+          ) : null}
+
+          {incomePeriod === "once" ? (
+            <FormDateField
+              label={
+                isBusiness
+                  ? tr(
+                      "Fakturadato (gjelder for den måneden)",
+                      "Invoice date (applies to that month)",
+                    )
+                  : tr(
+                      "Dato (gjelder for den måneden)",
+                      "Date (applies to that month)",
+                    )
+              }
+              value={fields.date}
+              placeholder={dateText(new Date())}
+              accessibilityLabel={tr(
+                "Velg dato for enkeltpost",
+                "Choose date for one-time item",
+              )}
+              open={showDate}
+              onOpen={() => setShowDate(true)}
+              onClose={() => setShowDate(false)}
+              onChange={(d) => setField("date", d)}
+            />
+          ) : null}
+
+          {isBusiness ? (
+            <>
+              <Text style={S.formLabel}>
+                {tr(
+                  "Kunde eller kilde (valgfritt)",
+                  "Client or source (optional)",
+                )}
+              </Text>
+              <TextInput
+                value={fields.origin || ""}
+                onChangeText={(v) => setField("origin", v)}
+                onFocus={onInputFocus}
+                returnKeyType="done"
+                placeholder={tr(
+                  "F.eks. kundenavn, prosjekt eller oppdragsgiver",
+                  "E.g. client name, project, or payer",
+                )}
+                placeholderTextColor={C.muted}
+                style={S.input}
+              />
+            </>
+          ) : null}
+
+          {personPicker}
+
+          <Pressable
+            onPress={() => {
+              setMoreOpen(!moreOpen);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: moreOpen }}
+            style={({ pressed }) => [S.extraToggle, pressed && S.pressedSubtle]}
+          >
+            <Text style={S.extraToggleText}>
+              {moreOpen
+                ? tr("Skjul flere detaljer", "Hide more details")
+                : tr("Flere detaljer (valgfritt)", "More details (optional)")}
+            </Text>
+            <Ionicons
+              name={moreOpen ? "chevron-up" : "chevron-down"}
+              size={17}
+              color={C.green}
+            />
+          </Pressable>
+
+          {moreOpen ? (
+            <>
+              {!isBusiness ? (
+                <TextInput
+                  value={fields.origin || ""}
+                  onChangeText={(v) => setField("origin", v)}
+                  onFocus={onInputFocus}
+                  returnKeyType="done"
+                  placeholder={tr(
+                    "Utbetaler eller kilde (valgfritt)",
+                    "Payer or source (optional)",
+                  )}
+                  placeholderTextColor={C.muted}
+                  style={S.input}
+                />
+              ) : null}
+              <TextInput
+                value={fields.note || ""}
+                onChangeText={(v) => setField("note", v)}
+                onFocus={onInputFocus}
+                returnKeyType="done"
+                placeholder={tr("Notat (valgfritt)", "Note (optional)")}
+                placeholderTextColor={C.muted}
+                style={S.input}
+              />
+            </>
+          ) : null}
         </>
-      ) : null}
+      )}
     </>
   );
 }
