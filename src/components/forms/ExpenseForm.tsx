@@ -28,8 +28,11 @@ import {
   getSubscriptionGroups,
   isPlaceholderCategory,
   matchCategoryInput,
-  normalizeCategoryText,
 } from "../../domain/categoryMatcher";
+import {
+  isDefaultLoanSplitName,
+  isLoanSplitCapable,
+} from "../../domain/debtHelpers";
 import { dateText, groupDigits, kr, num } from "../../domain/formatters";
 import {
   estimateMonthlyReferenceNok,
@@ -53,6 +56,8 @@ export function ExpenseForm({
   setSubscriptionGroup,
   expensePeriod,
   setExpensePeriod,
+  loanSplitEnabled,
+  setLoanSplitEnabled,
   moreOpen,
   setMoreOpen,
   showDate,
@@ -73,6 +78,8 @@ export function ExpenseForm({
   setSubscriptionGroup: (group: string | null) => void;
   expensePeriod: Period;
   setExpensePeriod: (period: Period) => void;
+  loanSplitEnabled: boolean;
+  setLoanSplitEnabled: (v: boolean) => void;
   moreOpen: boolean;
   setMoreOpen: (v: boolean) => void;
   showDate: boolean;
@@ -129,11 +136,9 @@ export function ExpenseForm({
   const exactMatch =
     inputState.status === "matched" ? inputState.match : undefined;
   const isBusiness = resolvedBudgetType === "business";
-  const isLoanSplit = isBusiness
-    ? exactMatch?.label === "Bedriftslån" ||
-      normalizeCategoryText(fields.name || "") === "bedriftslan"
-    : exactMatch?.label === "Boliglån" ||
-      normalizeCategoryText(fields.name || "") === "boliglan";
+  const resolvedLoanName = exactMatch?.label || fields.name || "";
+  const canLoanSplit = isLoanSplitCapable(resolvedLoanName, expenseGroup);
+  const isLoanSplit = canLoanSplit && loanSplitEnabled;
   const isNonVatBusinessExpense =
     isBusiness &&
     (expenseGroup === "Lønn og personal" || expenseGroup === "Skatt og avgifter");
@@ -173,6 +178,9 @@ export function ExpenseForm({
         setSubscriptionGroup(targetSub);
       }
       mergeFields({ name: v, category: targetGroup });
+      if (isDefaultLoanSplitName(nextState.match.label, isBusiness)) {
+        setLoanSplitEnabled(true);
+      }
     } else {
       setField("name", v);
     }
@@ -523,12 +531,16 @@ export function ExpenseForm({
                           name: placeholder ? "" : trCat(t),
                           category: expenseGroup,
                         });
+                        if (isDefaultLoanSplitName(t, isBusiness)) {
+                          setLoanSplitEnabled(true);
+                        } else if (!isLoanSplitCapable(t, expenseGroup)) {
+                          setLoanSplitEnabled(false);
+                        }
                         if (placeholder) {
                           setTimeout(() => nameInputRef.current?.focus(), 60);
                         } else if (
                           !fields.monthly &&
-                          t !== "Boliglån" &&
-                          t !== "Bedriftslån"
+                          !isDefaultLoanSplitName(t, isBusiness)
                         ) {
                           setTimeout(() => amountInputRef.current?.focus(), 60);
                         } else {
@@ -603,11 +615,15 @@ export function ExpenseForm({
                 setExpenseGroup(group);
                 setSubscriptionGroup(null);
                 mergeFields({ name: trCat(label), category: group });
+                if (isDefaultLoanSplitName(label, isBusiness)) {
+                  setLoanSplitEnabled(true);
+                } else if (!isLoanSplitCapable(label, group)) {
+                  setLoanSplitEnabled(false);
+                }
               }
               if (
                 !fields.monthly &&
-                label !== "Boliglån" &&
-                label !== "Bedriftslån"
+                !isDefaultLoanSplitName(label, isBusiness)
               ) {
                 amountInputRef.current?.focus();
               }
@@ -649,12 +665,79 @@ export function ExpenseForm({
             />
           ) : null}
 
+          {canLoanSplit ? (
+            <View
+              style={{
+                flexDirection: "row",
+                backgroundColor: C.surfaceStrong,
+                borderRadius: 12,
+                padding: 3,
+                marginTop: 10,
+                marginBottom: 4,
+              }}
+            >
+              <Pressable
+                onPress={() => {
+                  const sum = num(fields.interest) + num(fields.principal);
+                  if (sum > 0 && !num(fields.monthly)) {
+                    setField("monthly", groupDigits(String(Math.round(sum))));
+                  }
+                  setLoanSplitEnabled(false);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: !loanSplitEnabled }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 8,
+                  paddingHorizontal: 10,
+                  borderRadius: 9,
+                  alignItems: "center",
+                  backgroundColor: !loanSplitEnabled ? C.surface : "transparent",
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: !loanSplitEnabled ? "700" : "500",
+                    color: !loanSplitEnabled ? C.dark : C.sub,
+                  }}
+                >
+                  {tr("Samlet beløp", "Total payment")}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setLoanSplitEnabled(true)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: loanSplitEnabled }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 8,
+                  paddingHorizontal: 10,
+                  borderRadius: 9,
+                  alignItems: "center",
+                  backgroundColor: loanSplitEnabled ? C.surface : "transparent",
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: loanSplitEnabled ? "700" : "500",
+                    color: loanSplitEnabled ? C.dark : C.sub,
+                  }}
+                >
+                  {tr("Renter og avdrag", "Interest & principal")}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           {isLoanSplit ? (
             <View style={S.mortgageBox}>
               <Text style={[S.formLabel, { marginTop: 0 }]}>
-                {isBusiness
-                  ? tr("Fordel bedriftslånet", "Split business loan")
-                  : tr("Fordel boliglånet", "Split mortgage payment")}
+                {tr(
+                  "Fordel renter (kostnad) og avdrag (formue)",
+                  "Split interest (cost) and principal (wealth)",
+                )}
               </Text>
               <TextInput
                 value={fields.interest || ""}

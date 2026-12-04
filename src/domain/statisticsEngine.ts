@@ -14,6 +14,7 @@ import {
   normalizeSearchText,
   toMonthKey,
 } from "./formatters";
+import { getDebtItemSplit, isDebtOrLoanItem } from "./debtHelpers";
 import { PERSON_COLORS, normalizeSplits } from "./peopleEngine";
 
 export type OwnerBucketId = "shared" | string;
@@ -75,9 +76,19 @@ export type HouseholdStatistics = {
   annual: boolean;
   income: number;
   expense: number;
+  operatingExpense: number;
+  debtTotal: number;
+  debtInterest: number;
+  debtPrincipal: number;
+  debtUnsplit: number;
+  realCost: number;
   saving: number;
   left: number;
   expensePct: number;
+  operatingExpensePct: number;
+  interestPct: number;
+  principalPct: number;
+  unsplitDebtPct: number;
   savingPct: number;
   leftPct: number;
   incomeSentence: string;
@@ -488,6 +499,10 @@ export function computeStatistics(
   let filteredIncome = 0;
   let filteredExpense = 0;
   let filteredSaving = 0;
+  let debtTotal = 0;
+  let debtInterest = 0;
+  let debtPrincipal = 0;
+  let debtUnsplit = 0;
   const categoryTotals = new Map<string, number>();
 
   const allocateExpense = (params: {
@@ -570,6 +585,20 @@ export function computeStatistics(
       fullAmount: itemPeriodAmount(exp, annual),
       splits: exp.splits,
     });
+    if (isDebtOrLoanItem(exp)) {
+      const filterShare = getBudgetShareForPerson(
+        exp.splits,
+        personFilter,
+        validPersonIds,
+      );
+      if (filterShare > 0) {
+        const split = getDebtItemSplit(exp, annual, filterShare / 100);
+        debtTotal += split.total;
+        debtInterest += split.interest;
+        debtPrincipal += split.principal;
+        debtUnsplit += split.unsplit;
+      }
+    }
   }
 
   // 3. Insurances
@@ -654,11 +683,21 @@ export function computeStatistics(
   }
 
   const left = filteredIncome - filteredExpense - filteredSaving;
+  const operatingExpense = Math.max(0, filteredExpense - debtTotal);
+  const realCost = operatingExpense + debtInterest + debtUnsplit;
 
   // Income distribution percentages
   const baseIncome = filteredIncome > 0 ? filteredIncome : 0;
   const expensePct =
     baseIncome > 0 ? Math.round((filteredExpense / baseIncome) * 100) : 0;
+  const operatingExpensePct =
+    baseIncome > 0 ? Math.round((operatingExpense / baseIncome) * 100) : 0;
+  const interestPct =
+    baseIncome > 0 ? Math.round((debtInterest / baseIncome) * 100) : 0;
+  const principalPct =
+    baseIncome > 0 ? Math.round((debtPrincipal / baseIncome) * 100) : 0;
+  const unsplitDebtPct =
+    baseIncome > 0 ? Math.round((debtUnsplit / baseIncome) * 100) : 0;
   const savingPct =
     baseIncome > 0 ? Math.round((filteredSaving / baseIncome) * 100) : 0;
   const leftPct =
@@ -728,9 +767,19 @@ export function computeStatistics(
     annual,
     income: filteredIncome,
     expense: filteredExpense,
+    operatingExpense,
+    debtTotal,
+    debtInterest,
+    debtPrincipal,
+    debtUnsplit,
+    realCost,
     saving: filteredSaving,
     left,
     expensePct,
+    operatingExpensePct,
+    interestPct,
+    principalPct,
+    unsplitDebtPct,
     savingPct,
     leftPct,
     incomeSentence,

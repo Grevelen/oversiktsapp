@@ -104,12 +104,27 @@ export function StatisticsModal({
   );
 
   const showIncomeBar = stats.income > 0;
+  const hasDebtSplit = stats.debtPrincipal > 0 || stats.debtInterest > 0;
   const barExpenseFlex = Math.max(0, Math.min(100, stats.expensePct));
+  const barOperatingFlex = Math.max(0, Math.min(100, stats.operatingExpensePct));
+  const barInterestFlex = Math.max(
+    0,
+    Math.min(100, stats.interestPct + stats.unsplitDebtPct),
+  );
+  const barPrincipalFlex = Math.max(0, Math.min(100, stats.principalPct));
   const barSavingFlex = Math.max(
     0,
     Math.min(100 - barExpenseFlex, stats.savingPct),
   );
   const barLeftFlex = Math.max(0, 100 - barExpenseFlex - barSavingFlex);
+
+  const debtInterestAndUnsplit = stats.debtInterest + stats.debtUnsplit;
+  const debtInterestSharePct =
+    stats.debtTotal > 0
+      ? Math.round((debtInterestAndUnsplit / stats.debtTotal) * 100)
+      : 0;
+  const debtPrincipalSharePct =
+    stats.debtTotal > 0 ? Math.max(0, 100 - debtInterestSharePct) : 0;
 
   return (
     <Modal
@@ -182,7 +197,43 @@ export function StatisticsModal({
               {showIncomeBar ? (
                 <>
                   <View style={S.stackedBar}>
-                    {barExpenseFlex > 0 ? (
+                    {hasDebtSplit ? (
+                      <>
+                        {barOperatingFlex > 0 ? (
+                          <View
+                            style={[
+                              S.stackedBarSeg,
+                              {
+                                flex: barOperatingFlex,
+                                backgroundColor: C.red,
+                              },
+                            ]}
+                          />
+                        ) : null}
+                        {barInterestFlex > 0 ? (
+                          <View
+                            style={[
+                              S.stackedBarSeg,
+                              {
+                                flex: barInterestFlex,
+                                backgroundColor: C.amber,
+                              },
+                            ]}
+                          />
+                        ) : null}
+                        {barPrincipalFlex > 0 ? (
+                          <View
+                            style={[
+                              S.stackedBarSeg,
+                              {
+                                flex: barPrincipalFlex,
+                                backgroundColor: C.green,
+                              },
+                            ]}
+                          />
+                        ) : null}
+                      </>
+                    ) : barExpenseFlex > 0 ? (
                       <View
                         style={[
                           S.stackedBarSeg,
@@ -210,7 +261,7 @@ export function StatisticsModal({
                           S.stackedBarSeg,
                           {
                             flex: barLeftFlex,
-                            backgroundColor: C.green,
+                            backgroundColor: hasDebtSplit ? C.dark : C.green,
                           },
                         ]}
                       />
@@ -223,11 +274,37 @@ export function StatisticsModal({
                       />
                       <Text style={S.statsLegendText}>
                         {isBusiness
-                          ? tr("Kostnader", "Costs")
+                          ? tr("Drift", "Costs")
                           : tr("Utgifter", "Expenses")}{" "}
-                        {kr(Math.round(stats.expense))}
+                        {kr(
+                          Math.round(
+                            hasDebtSplit ? stats.operatingExpense : stats.expense,
+                          ),
+                        )}
                       </Text>
                     </View>
+                    {hasDebtSplit && debtInterestAndUnsplit > 0 ? (
+                      <View style={S.statsLegendItem}>
+                        <View
+                          style={[S.personDot, { backgroundColor: C.amber }]}
+                        />
+                        <Text style={S.statsLegendText}>
+                          {tr("Renteutgift", "Interest")}{" "}
+                          {kr(Math.round(debtInterestAndUnsplit))}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {hasDebtSplit && stats.debtPrincipal > 0 ? (
+                      <View style={S.statsLegendItem}>
+                        <View
+                          style={[S.personDot, { backgroundColor: C.green }]}
+                        />
+                        <Text style={S.statsLegendText}>
+                          {tr("Til formue", "To wealth")}{" "}
+                          {kr(Math.round(stats.debtPrincipal))}
+                        </Text>
+                      </View>
+                    ) : null}
                     <View style={S.statsLegendItem}>
                       <View
                         style={[
@@ -238,13 +315,16 @@ export function StatisticsModal({
                       <Text style={S.statsLegendText}>
                         {isBusiness
                           ? tr("Avsetninger", "Reserves")
-                          : tr("Sparing", "Savings")}{" "}
+                          : tr("Egenkapital", "Equity")}{" "}
                         {kr(Math.round(stats.saving))}
                       </Text>
                     </View>
                     <View style={S.statsLegendItem}>
                       <View
-                        style={[S.personDot, { backgroundColor: C.green }]}
+                        style={[
+                          S.personDot,
+                          { backgroundColor: hasDebtSplit ? C.dark : C.green },
+                        ]}
                       />
                       <Text style={S.statsLegendText}>
                         {isBusiness
@@ -258,6 +338,99 @@ export function StatisticsModal({
               ) : null}
               <Text style={S.statsSentence}>{stats.incomeSentence}</Text>
             </View>
+
+            {/* Kort 1b: Lån og gjeld — renteutgift vs. til formue */}
+            {stats.debtTotal > 0 ? (
+              <View style={S.statsCard}>
+                <Text style={S.greenKicker}>
+                  {tr("LÅN OG GJELD", "LOANS & DEBT")}
+                </Text>
+                <View style={S.statsCardHeadRow}>
+                  <Text style={S.statsCardTitle}>
+                    {tr("Renteutgift og formue", "Interest & wealth")}
+                  </Text>
+                  <Text style={S.statsCardTotal}>
+                    {kr(Math.round(stats.debtTotal))}
+                    {unit}
+                  </Text>
+                </View>
+
+                <View style={S.stackedBar}>
+                  {debtInterestAndUnsplit > 0 ? (
+                    <View
+                      style={[
+                        S.stackedBarSeg,
+                        {
+                          flex: Math.max(1, debtInterestAndUnsplit),
+                          backgroundColor: C.amber,
+                        },
+                      ]}
+                    />
+                  ) : null}
+                  {stats.debtPrincipal > 0 ? (
+                    <View
+                      style={[
+                        S.stackedBarSeg,
+                        {
+                          flex: Math.max(1, stats.debtPrincipal),
+                          backgroundColor: C.green,
+                        },
+                      ]}
+                    />
+                  ) : null}
+                </View>
+
+                <View style={S.statsList}>
+                  <View style={S.statsCatRow}>
+                    <View style={S.statsCatTop}>
+                      <View style={S.statsCatLeft}>
+                        <View
+                          style={[S.personDot, { backgroundColor: C.amber }]}
+                        />
+                        <Text style={S.statsRowName}>
+                          {stats.debtInterest > 0
+                            ? tr("Renteutgift (kostnad)", "Interest (cost)")
+                            : tr("Ufordelt gjeld", "Unsplit debt")}
+                        </Text>
+                      </View>
+                      <Text style={S.statsRowValue}>
+                        {kr(Math.round(debtInterestAndUnsplit))} •{" "}
+                        {fmtPct(debtInterestSharePct, locale)}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={S.statsCatRow}>
+                    <View style={S.statsCatTop}>
+                      <View style={S.statsCatLeft}>
+                        <View
+                          style={[S.personDot, { backgroundColor: C.green }]}
+                        />
+                        <Text style={S.statsRowName}>
+                          {tr("Til formue (avdrag)", "To wealth (principal)")}
+                        </Text>
+                      </View>
+                      <Text style={S.statsRowValue}>
+                        {kr(Math.round(stats.debtPrincipal))} •{" "}
+                        {fmtPct(debtPrincipalSharePct, locale)}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                <Text style={S.statsSentence}>
+                  {stats.debtPrincipal > 0
+                    ? tr(
+                        "Renteutgift regnes som kostnad. Avdrag reduserer gjeld og bygger formue, adskilt fra egenkapital til bruk i sparing.",
+                        "Interest counts as a cost. Principal reduces debt and builds net worth, separate from usable equity in savings.",
+                      )
+                    : tr(
+                        "Fordel renter og avdrag på lånepostene i Budsjett for å skille renteutgift fra formuesbygging.",
+                        "Split interest and principal on your loans in Budget to separate interest cost from wealth building.",
+                      )}
+                </Text>
+              </View>
+            ) : null}
 
             {/* Kort 2: Hvor går pengene? / Kostnadsdrivere */}
             <View style={S.statsCard}>

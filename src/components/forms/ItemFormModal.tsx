@@ -36,6 +36,10 @@ import { equalSplits, normalizeSplits } from "../../domain/peopleEngine";
 import { getSelectedFilterIds } from "../../domain/statisticsEngine";
 import { goalUsesTargetDate } from "../../domain/budgetEngine";
 import {
+  isDefaultLoanSplitName,
+  isLoanSplitCapable,
+} from "../../domain/debtHelpers";
+import {
   isTaxableIncomeCategory,
   upsertBalanceSnapshot,
 } from "../../domain/savingsHistoryEngine";
@@ -44,7 +48,6 @@ import {
   getIncomeGroups,
   getSubscriptionGroups,
   matchCategoryInput,
-  normalizeCategoryText,
 } from "../../domain/categoryMatcher";
 import {
   dateText,
@@ -81,6 +84,7 @@ export function ItemFormModal({
   initial,
   formSessionId,
   editing,
+  initialFocusLoanSplit = false,
   activeMonthKey,
   activePersonFilter,
   activeWorkspace,
@@ -105,6 +109,7 @@ export function ItemFormModal({
   initial?: FormInitialValue;
   formSessionId?: number;
   editing: boolean;
+  initialFocusLoanSplit?: boolean;
   activeMonthKey: string;
   activePersonFilter?: PersonFilter;
   activeWorkspace?: ActiveWorkspace;
@@ -202,6 +207,7 @@ export function ItemFormModal({
   const [showIncomeDate, setShowIncomeDate] = useState(false);
   const [showExpenseDate, setShowExpenseDate] = useState(false);
   const [incomeUseGross, setIncomeUseGross] = useState(false);
+  const [expenseLoanSplit, setExpenseLoanSplit] = useState(false);
   const [insuredValueUnit, setInsuredValueUnit] =
     useState<InsuredValueUnit>("kr");
   const [customInsuranceSelected, setCustomInsuranceSelected] = useState(false);
@@ -547,6 +553,16 @@ export function ItemFormModal({
       kind === "income" &&
         Boolean(i.grossAmount && i.grossAmount > 0 && i.taxRate !== undefined),
     );
+    setExpenseLoanSplit(
+      kind === "expense" &&
+        (initialFocusLoanSplit ||
+          Boolean((i.interest ?? 0) > 0 || (i.principal ?? 0) > 0) ||
+          (!editing &&
+            isDefaultLoanSplitName(
+              i.name || "",
+              currentBudgetType === "business",
+            ))),
+    );
     setFormError("");
     setSavedNotice("");
     setPickerResetKey((k) => k + 1);
@@ -566,7 +582,14 @@ export function ItemFormModal({
         ? equalSplits(filterPersonIds)
         : [];
     setSplits(Array.isArray(i.splits) ? i.splits : preselectedPerson);
-  }, [kind, formSessionId, activeMonthKey, editing, activePersonFilter]);
+  }, [
+    kind,
+    formSessionId,
+    activeMonthKey,
+    editing,
+    initialFocusLoanSplit,
+    activePersonFilter,
+  ]);
 
   useEffect(() => {
     if (!savedNotice) return;
@@ -671,6 +694,7 @@ export function ItemFormModal({
     setShowIncomeDate(false);
     setShowExpenseDate(false);
     setIncomeUseGross(false);
+    setExpenseLoanSplit(false);
     setPickerResetKey((k) => k + 1);
     const selectedFilterIds = activePersonFilter
       ? getSelectedFilterIds(activePersonFilter)
@@ -999,26 +1023,17 @@ export function ItemFormModal({
         ? matched.match.label
         : rawTyped || defaultFallbackName;
     const isDetectedLoanSplit =
-      bt === "business"
-        ? canonicalName === "Bedriftslån" ||
-          normalizeCategoryText(rawTyped) === "bedriftslan"
-        : canonicalName === "Boliglån" ||
-          normalizeCategoryText(rawTyped) === "boliglan";
+      expenseLoanSplit && isLoanSplitCapable(canonicalName, detectedCategory);
     const amount = isDetectedLoanSplit
       ? num(fields.interest) + num(fields.principal)
       : num(fields.monthly);
     if (amount <= 0) {
       setFormError(
         isDetectedLoanSplit
-          ? bt === "business"
-            ? tr(
-                "Skriv inn renter og/eller avdrag for bedriftslånet.",
-                "Enter interest and/or principal for the business loan.",
-              )
-            : tr(
-                "Skriv inn renter og/eller avdrag for boliglånet.",
-                "Enter interest and/or principal for the mortgage.",
-              )
+          ? tr(
+              "Skriv inn renter og/eller avdrag for lånet.",
+              "Enter interest and/or principal for the loan.",
+            )
           : tr(
               "Skriv inn et beløp større enn 0.",
               "Enter an amount greater than 0.",
@@ -1310,6 +1325,8 @@ export function ItemFormModal({
                     }}
                     expensePeriod={expensePeriod}
                     setExpensePeriod={setExpensePeriod}
+                    loanSplitEnabled={expenseLoanSplit}
+                    setLoanSplitEnabled={setExpenseLoanSplit}
                     moreOpen={moreDetailsOpen}
                     setMoreOpen={setMoreDetailsOpen}
                     showDate={showExpenseDate}

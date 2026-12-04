@@ -247,11 +247,27 @@ export type BudgetRow = BudgetItem & {
   filterShare?: number;
 };
 
+export type BudgetDebtBreakdown = {
+  /** Total cash outflow to loans & debt (interest + principal + unsplit). */
+  total: number;
+  /** Recorded interest portion (renteutgift / real cost). */
+  interest: number;
+  /** Recorded principal repayment (avdrag / formuesbygging). */
+  principal: number;
+  /** Debt payments without an explicit interest/principal split yet. */
+  unsplit: number;
+  /** Non-debt operating/living expenses (expense - total). */
+  operatingExpense: number;
+  /** True economic cost: operatingExpense + interest + unsplit. */
+  realCost: number;
+};
+
 export type BudgetPeriodTotals = {
   income: number;
   expense: number;
   saving: number;
   left: number;
+  debt: BudgetDebtBreakdown;
 };
 
 export type BudgetSummary = BudgetPeriodTotals & {
@@ -259,6 +275,10 @@ export type BudgetSummary = BudgetPeriodTotals & {
   year: number;
   rows: BudgetRow[];
   annualRows: BudgetRow[];
+  operatingRows: BudgetRow[];
+  annualOperatingRows: BudgetRow[];
+  debtRows: BudgetRow[];
+  annualDebtRows: BudgetRow[];
   savingRows: BudgetRow[];
   recurringIncome: number;
   oneTimeIncome: number;

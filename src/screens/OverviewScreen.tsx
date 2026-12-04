@@ -60,7 +60,7 @@ export function OverviewScreen({
   setData: Dispatch<SetStateAction<AppData>>;
   budget: BudgetSummary;
   openBudget: () => void;
-  openBudgetSection: (section: "income" | "expense" | "saving") => void;
+  openBudgetSection: (section: "income" | "expense" | "debt" | "saving") => void;
   openStatistics: () => void;
   openPeople: () => void;
   openQuickAdd: () => void;
@@ -1777,7 +1777,7 @@ function OverviewHero({
   budget: BudgetSummary;
   isBusiness: boolean;
   openBudget: () => void;
-  openBudgetSection: (section: "income" | "expense" | "saving") => void;
+  openBudgetSection: (section: "income" | "expense" | "debt" | "saving") => void;
   openQuickAdd: () => void;
   go: (t: Tab) => void;
   annual: boolean;

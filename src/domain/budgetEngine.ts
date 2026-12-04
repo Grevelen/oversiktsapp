@@ -1,5 +1,6 @@
 import type {
   AppData,
+  BudgetDebtBreakdown,
   BudgetItem,
   BudgetRow,
   BudgetSummary,
@@ -15,7 +16,54 @@ import {
   parseDate,
   toMonthKey,
 } from "./formatters";
+import {
+  getDebtItemSplit,
+  isDebtOrLoanItem,
+  isDefaultLoanSplitName,
+  isLoanSplitCapable,
+  type DebtItemSplit,
+} from "./debtHelpers";
 import { getBudgetShareForPerson } from "./statisticsEngine";
+
+export {
+  getDebtItemSplit,
+  isDebtOrLoanItem,
+  isDefaultLoanSplitName,
+  isLoanSplitCapable,
+  type DebtItemSplit,
+};
+
+function summarizeDebtBreakdown(
+  debtRows: BudgetRow[],
+  totalExpense: number,
+  annual: boolean,
+): BudgetDebtBreakdown {
+  let total = 0;
+  let interest = 0;
+  let principal = 0;
+  let unsplit = 0;
+
+  for (const row of debtRows) {
+    const shareRatio = (row.filterShare ?? 100) / 100;
+    const split = getDebtItemSplit(row, annual, shareRatio);
+    total += split.total;
+    interest += split.interest;
+    principal += split.principal;
+    unsplit += split.unsplit;
+  }
+
+  const operatingExpense = Math.max(0, totalExpense - total);
+  const realCost = operatingExpense + interest + unsplit;
+
+  return {
+    total,
+    interest,
+    principal,
+    unsplit,
+    operatingExpense,
+    realCost,
+  };
+}
 
 const isItemActiveInMonth = (item: BudgetItem, monthKey: string): boolean =>
   item.registeredPeriod !== "once" || item.monthKey === monthKey;
@@ -142,6 +190,12 @@ export function calculateBudget(
 
   const rows = buildRows(activeExpenses);
   const annualRows = buildRows(annualExpenses);
+  const isDebtRow = (row: BudgetRow) =>
+    row.source === "manual" && isDebtOrLoanItem(row);
+  const debtRows = rows.filter(isDebtRow);
+  const operatingRows = rows.filter((r) => !isDebtRow(r));
+  const annualDebtRows = annualRows.filter(isDebtRow);
+  const annualOperatingRows = annualRows.filter((r) => !isDebtRow(r));
 
   const savingRows: BudgetRow[] = data.goals
     .filter((x) => x.monthly > 0)
@@ -212,11 +266,18 @@ export function calculateBudget(
   const annualExpense = recurringExpense * 12 + annualOneTimeExpense;
   const annualSaving = saving * 12;
 
+  const monthlyDebt = summarizeDebtBreakdown(debtRows, expense, false);
+  const annualDebt = summarizeDebtBreakdown(annualDebtRows, annualExpense, true);
+
   return {
     monthKey,
     year,
     rows,
     annualRows,
+    operatingRows,
+    annualOperatingRows,
+    debtRows,
+    annualDebtRows,
     savingRows,
     recurringIncome,
     oneTimeIncome,
@@ -226,11 +287,13 @@ export function calculateBudget(
     expense,
     saving,
     left: income - expense - saving,
+    debt: monthlyDebt,
     annual: {
       income: annualIncome,
       expense: annualExpense,
       saving: annualSaving,
       left: annualIncome - annualExpense - annualSaving,
+      debt: annualDebt,
     },
   };
 }

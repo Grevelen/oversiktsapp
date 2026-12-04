@@ -42,7 +42,10 @@ import {
   workspaceKey,
 } from "../src/domain/migrations";
 import { normalizeTabForBudgetType } from "../src/domain/catalogs";
-import { calculateBudget } from "../src/domain/budgetEngine";
+import {
+  calculateBudget,
+  isDebtOrLoanItem,
+} from "../src/domain/budgetEngine";
 import {
   removeBalanceSnapshot,
   upsertBalanceSnapshot,
@@ -136,6 +139,7 @@ export default function App() {
   const [formSessionId, setFormSessionId] = useState(0);
   const savedInFormRef = useRef(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [formFocusLoanSplit, setFormFocusLoanSplit] = useState(false);
   const [duplicateDraft, setDuplicateDraft] = useState<BudgetItem | null>(null);
   const [undo, setUndo] = useState<{
     data: AppData;
@@ -168,7 +172,7 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [cloudStatusOpen, setCloudStatusOpen] = useState(false);
   const [budgetOpenRequest, setBudgetOpenRequest] = useState<{
-    section: "income" | "expense" | "saving";
+    section: "income" | "expense" | "debt" | "saving";
     token: number;
   } | null>(null);
   const mainScrollRef = useRef<ScrollViewHandle>(null);
@@ -444,7 +448,7 @@ export default function App() {
   }, [data.expenses]);
 
   const requestOpenBudgetSection = useCallback(
-    (section: "income" | "expense" | "saving") => {
+    (section: "income" | "expense" | "debt" | "saving") => {
       setTab("Budsjett");
       setBudgetOpenRequest((prev) => ({
         section,
@@ -515,13 +519,30 @@ export default function App() {
 
   const openAdd = (kind: Exclude<FormKind, null>) => {
     setEditId(null);
+    setFormFocusLoanSplit(false);
     setDuplicateDraft(null);
     setFormSessionId((v) => v + 1);
     setForm(kind);
   };
 
+  const openAddDebt = () => {
+    setEditId(null);
+    setFormFocusLoanSplit(false);
+    setDuplicateDraft({
+      id: "draft-debt",
+      name: "",
+      category: "Gjeld",
+      monthly: 0,
+      registeredAmount: 0,
+      registeredPeriod: "month",
+    });
+    setFormSessionId((v) => v + 1);
+    setForm("expense");
+  };
+
   const openQuickOneTimeExpense = () => {
     setEditId(null);
+    setFormFocusLoanSplit(false);
     setDuplicateDraft({
       id: "draft-once",
       name: "",
@@ -536,8 +557,13 @@ export default function App() {
     setForm("expense");
   };
 
-  const openEdit = (kind: Exclude<FormKind, null>, id: string) => {
+  const openEdit = (
+    kind: Exclude<FormKind, null>,
+    id: string,
+    opts?: { focusLoanSplit?: boolean },
+  ) => {
     setDuplicateDraft(null);
+    setFormFocusLoanSplit(Boolean(opts?.focusLoanSplit));
     setEditId(id);
     setFormSessionId((v) => v + 1);
     setForm(kind);
@@ -546,6 +572,7 @@ export default function App() {
   const closeForm = () => {
     setForm(null);
     setEditId(null);
+    setFormFocusLoanSplit(false);
     setDuplicateDraft(null);
   };
 
@@ -1006,13 +1033,16 @@ export default function App() {
 
   const editIncome = (id: string) => openEdit("income", id);
 
-  const editExpense = (row: BudgetRow) => {
+  const editExpense = (
+    row: BudgetRow,
+    opts?: { focusLoanSplit?: boolean },
+  ) => {
     if (row.source === "insurance") return openEdit("insurance", row.sourceId!);
     if (row.source === "subscription") {
       return openEdit("subscription", row.sourceId!);
     }
     if (row.source === "saving") return openEdit("goal", row.sourceId!);
-    openEdit("expense", row.id);
+    openEdit("expense", row.id, opts);
   };
 
   const saveIncome = (
@@ -1204,7 +1234,7 @@ export default function App() {
     notifyIfHiddenByFilter(x.splits);
     if (!editId && (tab === "Budsjett" || tab === "Resultat")) {
       setBudgetOpenRequest((prev) => ({
-        section: "expense",
+        section: isDebtOrLoanItem(x) ? "debt" : "expense",
         token: (prev?.token ?? 0) + 1,
       }));
     }
@@ -1605,6 +1635,7 @@ export default function App() {
                 annual={annualView}
                 monthKey={activeMonthKey}
                 onChangeMonth={setActiveMonthKey}
+                onToggleAnnual={() => setAnnualView(true)}
                 personFilter={activePersonFilter}
                 onResetPersonFilter={() => setActivePersonFilter("all")}
                 data={data}
@@ -1613,6 +1644,7 @@ export default function App() {
                 openSectionRequest={budgetOpenRequest}
                 addIncome={() => openAdd("income")}
                 addExpense={() => openAdd("expense")}
+                addDebt={openAddDebt}
                 addGoal={() => openAdd("goal")}
                 go={navigateTab}
                 deleteIncome={deleteIncome}
@@ -1995,6 +2027,7 @@ export default function App() {
             formSessionId={formSessionId}
             initial={initialForm}
             editing={!!editId}
+            initialFocusLoanSplit={formFocusLoanSplit}
             activeMonthKey={activeMonthKey}
             activePersonFilter={activePersonFilter}
             activeWorkspace={workspace}

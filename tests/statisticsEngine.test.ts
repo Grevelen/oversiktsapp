@@ -483,6 +483,67 @@ describe("computeStatistics", () => {
 
     setFormattingPreferences("NOK", "nb");
   });
+
+  it("tracks interest cost and principal wealth separately from usable savings equity", () => {
+    const data = makeData({
+      incomes: [
+        {
+          id: "in1",
+          category: "Lønn",
+          name: "Lønn",
+          monthly: 60000,
+        },
+      ],
+      expenses: [
+        {
+          id: "ex-loan",
+          category: "Bolig",
+          name: "Boliglån",
+          monthly: 20000,
+          interest: 9000,
+          principal: 11000,
+          splits: [
+            { personId: "p-ola", share: 50 },
+            { personId: "p-sara", share: 50 },
+          ],
+        },
+        {
+          id: "ex-food",
+          category: "Mat og husholdning",
+          name: "Dagligvarer",
+          monthly: 8000,
+        },
+      ],
+      goals: [
+        {
+          id: "g1",
+          name: "Buffer",
+          category: "Buffer",
+          monthly: 4000,
+          saved: 20000,
+          target: 50000,
+          targetDate: "",
+        },
+      ],
+    });
+
+    const all = computeStatistics(data, "2026-11", false, "all");
+    assert.equal(all.operatingExpense, 8000);
+    assert.equal(all.debtTotal, 20000);
+    assert.equal(all.debtInterest, 9000);
+    assert.equal(all.debtPrincipal, 11000);
+    assert.equal(all.debtUnsplit, 0);
+    assert.equal(all.realCost, 17000);
+    assert.equal(all.saving, 4000);
+    assert.equal(all.interestPct, 15);
+    assert.equal(all.principalPct, 18);
+
+    // Filtered to Ola (50% of mortgage only)
+    const ola = computeStatistics(data, "2026-11", false, ["p-ola"]);
+    assert.equal(ola.debtTotal, 10000);
+    assert.equal(ola.debtInterest, 4500);
+    assert.equal(ola.debtPrincipal, 5500);
+  });
 });
 
 describe("getBudgetShareForPerson & isSharedItem", () => {

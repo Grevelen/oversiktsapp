@@ -4,6 +4,8 @@ import {
   calculateBudget,
   calculateGoalMetrics,
   getIncomesForMonthFiltered,
+  isDebtOrLoanItem,
+  isLoanSplitCapable,
 } from "../src/domain/budgetEngine";
 import { migrateAppData } from "../src/domain/migrations";
 
@@ -287,5 +289,64 @@ describe("budgetEngine", () => {
     assert.equal(shared.expense, 8000);
     assert.equal(shared.saving, 2000);
     assert.equal(shared.rows.length, 1);
+  });
+
+  it("separates operating expenses from loans and splits interest vs principal wealth building", () => {
+    const data = migrateAppData({
+      onboardingComplete: true,
+      incomes: [{ id: "in1", name: "Lønn", category: "Lønn", monthly: 70000 }],
+      expenses: [
+        {
+          id: "e-loan",
+          name: "Boliglån",
+          category: "Bolig",
+          monthly: 20000,
+          interest: 8000,
+          principal: 12000,
+        },
+        {
+          id: "e-car",
+          name: "Billån",
+          category: "Transport",
+          monthly: 3500,
+        },
+        {
+          id: "e-food",
+          name: "Mat og dagligvarer",
+          category: "Mat og husholdning",
+          monthly: 10000,
+        },
+      ],
+      goals: [
+        {
+          id: "g1",
+          name: "Indeksfond",
+          category: "Fond",
+          monthly: 5000,
+          saved: 50000,
+          target: 0,
+          targetDate: "",
+        },
+      ],
+    });
+
+    const summary = calculateBudget(data, "2026-11");
+    assert.equal(summary.debtRows.length, 2);
+    assert.equal(summary.operatingRows.length, 1);
+    assert.equal(summary.debt.total, 23500);
+    assert.equal(summary.debt.interest, 8000);
+    assert.equal(summary.debt.principal, 12000);
+    assert.equal(summary.debt.unsplit, 3500);
+    assert.equal(summary.debt.operatingExpense, 10000);
+    assert.equal(summary.debt.realCost, 21500); // 10000 living + 8000 interest + 3500 unsplit
+    assert.equal(summary.saving, 5000); // equity / usable savings kept separate from principal
+    assert.equal(summary.left, 70000 - 33500 - 5000);
+    assert.equal(summary.annual.debt.principal, 12000 * 12);
+    assert.equal(summary.annual.debt.realCost, 21500 * 12);
+
+    assert.equal(isDebtOrLoanItem({ name: "Studielån", category: "Gjeld" }), true);
+    assert.equal(isDebtOrLoanItem({ name: "Husleie", category: "Bolig" }), false);
+    assert.equal(isLoanSplitCapable("Billån", "Transport"), true);
+    assert.equal(isLoanSplitCapable("Renter og gebyrer", "Gjeld"), false);
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Modal, Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type {
   AppData,
@@ -12,7 +12,10 @@ import type {
   SortMode,
   Tab,
 } from "../domain/types";
-import { getIncomesForMonthFiltered } from "../domain/budgetEngine";
+import {
+  getDebtItemSplit,
+  getIncomesForMonthFiltered,
+} from "../domain/budgetEngine";
 import {
   expenseGroupIcon,
   goalIcon,
@@ -26,7 +29,7 @@ import {
   buildMergedGroupDraft,
   type DragEntryMeta,
 } from "../domain/groupingEngine";
-import { countText, formatShortMonth, kr } from "../domain/formatters";
+import { countText, fmtPct, formatShortMonth, kr } from "../domain/formatters";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
   formatFilteredShareHint,
@@ -38,6 +41,7 @@ import {
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
+import { applyBrandTypography } from "../theme/typography";
 import {
   EmptyState,
   MonthNavigator,
@@ -59,10 +63,13 @@ import {
   type SelectedBudgetDetail,
 } from "../components/BudgetDetailModal";
 
+export type BudgetViewTab = "all" | "income" | "expense" | "debt" | "saving";
+
 export function BudgetScreen({
   annual,
   monthKey,
   onChangeMonth,
+  onToggleAnnual,
   personFilter,
   onResetPersonFilter,
   data,
@@ -71,6 +78,7 @@ export function BudgetScreen({
   openSectionRequest,
   addIncome,
   addExpense,
+  addDebt,
   addGoal,
   go,
   deleteIncome,
@@ -83,71 +91,57 @@ export function BudgetScreen({
   annual: boolean;
   monthKey: string;
   onChangeMonth: (next: string) => void;
+  onToggleAnnual?: () => void;
   personFilter: PersonFilter;
   onResetPersonFilter: () => void;
   data: AppData;
   budget: BudgetSummary;
   organization: OrganizationProps;
   openSectionRequest?: {
-    section: "income" | "expense" | "saving";
+    section: "income" | "expense" | "debt" | "saving";
     token: number;
   } | null;
   addIncome: () => void;
   addExpense: () => void;
+  addDebt: () => void;
   addGoal: () => void;
   go: (t: Tab) => void;
   deleteIncome: (id: string) => void;
   deleteExpense: (row: BudgetRow) => void;
   editIncome: (id: string) => void;
-  editExpense: (row: BudgetRow) => void;
+  editExpense: (row: BudgetRow, opts?: { focusLoanSplit?: boolean }) => void;
   duplicateIncome: (id: string) => void;
   duplicateExpense: (row: BudgetRow) => void;
 }) {
   const { tr, trCat, locale, isBusiness } = useI18n();
-  const [showLeftInfo, setShowLeftInfo] = useState(false);
-  const [openSections, setOpenSections] = useState({
-    income: false,
-    expense: false,
-    saving: false,
-  });
+  const [activeTab, setActiveTab] = useState<BudgetViewTab>("all");
+  const [showFormula, setShowFormula] = useState(false);
+  const [addChooserOpen, setAddChooserOpen] = useState(false);
   const [editSections, setEditSections] = useState({
     income: false,
     expense: false,
+    debt: false,
     saving: false,
   });
   const [openSwipeRowId, setOpenSwipeRowId] = useState<string | null>(null);
   const [selectedTarget, setSelectedTarget] = useState<{
-    section: "income" | "expense" | "saving";
+    section: "income" | "expense" | "debt" | "saving";
     id: string;
   } | null>(null);
 
   useEffect(() => {
     setOpenSwipeRowId(null);
-  }, [monthKey, personFilter, annual]);
+  }, [monthKey, personFilter, annual, activeTab]);
 
   useEffect(() => {
     if (!openSectionRequest) return;
-    setOpenSections((current) => ({
-      ...current,
-      [openSectionRequest.section]: true,
-    }));
+    setActiveTab(openSectionRequest.section);
+    setAddChooserOpen(false);
   }, [openSectionRequest]);
 
-  const toggleSection = (section: "income" | "expense" | "saving") => {
-    setOpenSwipeRowId(null);
-    setOpenSections((current) => {
-      const nextOpen = !current[section];
-      if (!nextOpen) {
-        setEditSections((e) => ({ ...e, [section]: false }));
-      }
-      return {
-        ...current,
-        [section]: nextOpen,
-      };
-    });
-  };
-
-  const toggleEditSection = (section: "income" | "expense" | "saving") => {
+  const toggleEditSection = (
+    section: "income" | "expense" | "debt" | "saving",
+  ) => {
     setOpenSwipeRowId(null);
     setEditSections((current) => ({
       ...current,
@@ -170,14 +164,26 @@ export function BudgetScreen({
     [data, monthKey, annual],
   );
 
-  const sourceExpenseRows = annual ? budget.annualRows : budget.rows;
-  const filteredExpenseRows = useMemo(
+  const sourceOperatingRows = annual
+    ? budget.annualOperatingRows
+    : budget.operatingRows;
+  const filteredOperatingRows = useMemo(
     () =>
-      sourceExpenseRows.map((row) => ({
+      sourceOperatingRows.map((row) => ({
         row,
         share: row.filterShare ?? 100,
       })),
-    [sourceExpenseRows],
+    [sourceOperatingRows],
+  );
+
+  const sourceDebtRows = annual ? budget.annualDebtRows : budget.debtRows;
+  const filteredDebtRows = useMemo(
+    () =>
+      sourceDebtRows.map((row) => ({
+        row,
+        share: row.filterShare ?? 100,
+      })),
+    [sourceDebtRows],
   );
 
   const hasAnyExpensesInPeriod = useMemo(() => {
@@ -188,7 +194,14 @@ export function BudgetScreen({
         e.registeredPeriod !== "once" ||
         (annual ? e.monthKey?.startsWith(yearPrefix) : e.monthKey === monthKey),
     );
-  }, [data.expenses, data.insurance.length, data.subscriptions.length, annual, budget.year, monthKey]);
+  }, [
+    data.expenses,
+    data.insurance.length,
+    data.subscriptions.length,
+    annual,
+    budget.year,
+    monthKey,
+  ]);
 
   const filteredSavingRows = useMemo(
     () =>
@@ -200,19 +213,33 @@ export function BudgetScreen({
   );
 
   const totals = annual ? budget.annual : budget;
+  const debt = totals.debt;
   const annualTotals = budget.annual;
+  const annualDebt = annualTotals.debt;
+  const mult = annual ? 12 : 1;
+  const unit = annual ? tr("/år", "/yr") : tr("/mnd", "/mo");
+
   const operatingResult = totals.income - totals.expense;
   const operatingMarginPct =
     totals.income > 0 ? Math.round((operatingResult / totals.income) * 100) : null;
-  const operatingMarginLabel =
-    operatingMarginPct !== null
-      ? locale === "en"
-        ? `Operating margin ${operatingMarginPct}% · before reserves`
-        : `Driftsmargin ${operatingMarginPct} % · før avsetninger`
-      : tr(
-          "Inntekter minus kostnader · før avsetninger",
-          "Revenue minus costs · before reserves",
-        );
+
+  const safeIncome = totals.income > 0 ? totals.income : 0;
+  const pctOperating =
+    safeIncome > 0 ? Math.round((debt.operatingExpense / safeIncome) * 100) : 0;
+  const pctInterest =
+    safeIncome > 0
+      ? Math.round(((debt.interest + debt.unsplit) / safeIncome) * 100)
+      : 0;
+  const pctPrincipal =
+    safeIncome > 0 ? Math.round((debt.principal / safeIncome) * 100) : 0;
+  const pctDebtTotal =
+    safeIncome > 0 ? Math.round((debt.total / safeIncome) * 100) : 0;
+  const pctSaving =
+    safeIncome > 0 ? Math.round((totals.saving / safeIncome) * 100) : 0;
+  const pctLeft =
+    safeIncome > 0 && totals.left >= 0
+      ? Math.max(0, Math.round((totals.left / safeIncome) * 100))
+      : 0;
 
   const peopleBadgeFor = (splits: BudgetRow["splits"]): string => {
     const summary = formatSplitsSummary(splits, data.people);
@@ -235,7 +262,7 @@ export function BudgetScreen({
     const displayName = hasOrigin ? x.origin! : trCat(x.category);
     return {
       kicker: isBusiness
-        ? tr("DRIFTSINNTEKT (EKS. MVA)", "OPERATING REVENUE (EXCL. MVA)")
+        ? tr("DRIFTSINNTEKT (EKS. MVA)", "OPERATING REVENUE (EXCL. VAT)")
         : tr("INNTEKT", "INCOME"),
       icon: incomeIcon(x.category),
       title: displayName,
@@ -246,6 +273,14 @@ export function BudgetScreen({
       details: [
         ...(peopleTag
           ? [{ label: tr("Tilknyttet", "Assigned to"), value: peopleTag }]
+          : []),
+        ...(x.grossAmount && x.taxRate !== undefined
+          ? [
+              {
+                label: tr("Brutto / skatt", "Gross / tax"),
+                value: `${kr(Math.round(x.grossAmount))} · ${fmtPct(x.taxRate, locale)}`,
+              },
+            ]
           : []),
         ...(isOneTime && x.date
           ? [{ label: tr("Dato", "Date"), value: x.date }]
@@ -267,6 +302,7 @@ export function BudgetScreen({
   const buildExpenseDetail = (
     x: BudgetRow,
     share: number,
+    isDebtRow = false,
   ): SelectedBudgetDetail => {
     const manualItem =
       x.source === "manual"
@@ -299,9 +335,14 @@ export function BudgetScreen({
         manualItem.origin !== "Ikke registrert" &&
         manualItem.origin !== "Not specified",
     );
+    const loanSplit =
+      isDebtRow && manualItem
+        ? getDebtItemSplit(manualItem, annual, share / 100)
+        : null;
     return {
-      kicker:
-        x.source === "insurance"
+      kicker: isDebtRow
+        ? tr("LÅN OG GJELD", "LOANS & DEBT")
+        : x.source === "insurance"
           ? isBusiness
             ? tr("BEDRIFTSFORSIKRING", "BUSINESS INSURANCE")
             : tr("FORSIKRING", "INSURANCE")
@@ -321,6 +362,18 @@ export function BudgetScreen({
       details: [
         ...(peopleTag
           ? [{ label: tr("Tilknyttet", "Assigned to"), value: peopleTag }]
+          : []),
+        ...(loanSplit && loanSplit.hasSplit
+          ? [
+              {
+                label: tr("Renteutgift (kostnad)", "Interest (cost)"),
+                value: `${kr(Math.round(loanSplit.interest))}${unit}`,
+              },
+              {
+                label: tr("Avdrag (til formue)", "Principal (to wealth)"),
+                value: `${kr(Math.round(loanSplit.principal))}${unit}`,
+              },
+            ]
           : []),
         ...(hasProvider
           ? [{ label: tr("Selskap", "Provider"), value: linkedIns!.provider }]
@@ -365,10 +418,10 @@ export function BudgetScreen({
         ...(isOneTime && manualItem?.date
           ? [{ label: tr("Dato", "Date"), value: manualItem.date }]
           : []),
-        ...(manualItem?.interest
-          ? [{ label: tr("Renter", "Interest"), value: kr(manualItem.interest) }]
+        ...(!isDebtRow && manualItem?.interest
+          ? [{ label: tr("Renteutgift", "Interest"), value: kr(manualItem.interest) }]
           : []),
-        ...(manualItem?.principal
+        ...(!isDebtRow && manualItem?.principal
           ? [
               {
                 label: tr("Avdrag", "Principal"),
@@ -416,7 +469,7 @@ export function BudgetScreen({
     return {
       kicker: isBusiness
         ? tr("AVSETNING / KONTO", "RESERVE / ACCOUNT")
-        : tr("SPARING", "SAVINGS"),
+        : tr("SPARING (EGENKAPITAL)", "SAVINGS (EQUITY)"),
       icon: linkedGoal ? goalIcon(linkedGoal) : "flag-outline",
       title: trCat(x.name),
       category: x.category,
@@ -465,11 +518,15 @@ export function BudgetScreen({
       const match = activeIncomes.find((e) => e.item.id === selectedTarget.id);
       return match ? buildIncomeDetail(match.item, match.share) : null;
     }
+    if (selectedTarget.section === "debt") {
+      const match = filteredDebtRows.find((e) => e.row.id === selectedTarget.id);
+      return match ? buildExpenseDetail(match.row, match.share, true) : null;
+    }
     if (selectedTarget.section === "expense") {
-      const match = filteredExpenseRows.find(
+      const match = filteredOperatingRows.find(
         (e) => e.row.id === selectedTarget.id,
       );
-      return match ? buildExpenseDetail(match.row, match.share) : null;
+      return match ? buildExpenseDetail(match.row, match.share, false) : null;
     }
     const match = filteredSavingRows.find(
       (e) => e.row.id === selectedTarget.id,
@@ -478,12 +535,383 @@ export function BudgetScreen({
   }, [
     selectedTarget,
     activeIncomes,
-    filteredExpenseRows,
+    filteredOperatingRows,
+    filteredDebtRows,
     filteredSavingRows,
     data,
     locale,
     isBusiness,
+    annual,
   ]);
+
+  const incomeGroupRows: BudgetGroupRow[] = useMemo(
+    () =>
+      activeIncomes.map(({ item: x, share }) => {
+        const isOneTime = x.registeredPeriod === "once";
+        const peopleTag = peopleBadgeFor(x.splits);
+        const shareHint = formatFilteredShareHint(
+          share,
+          kr(Math.round(x.monthly * (!isOneTime && annual ? 12 : 1))),
+        );
+        const hasOrigin = Boolean(
+          x.origin && x.origin !== "Ikke oppgitt" && x.origin !== "Not specified",
+        );
+        const displayName = hasOrigin ? x.origin! : trCat(x.category);
+        const subParts = [
+          hasOrigin && isBusiness ? trCat(x.category) : null,
+          shareHint || peopleTag || null,
+          isOneTime
+            ? `${tr("Enkeltpost", "One-time")}${x.monthKey ? ` · ${formatShortMonth(x.monthKey, locale)}` : ""}`
+            : null,
+          x.note || null,
+        ].filter(Boolean);
+        return {
+          id: x.id,
+          name: displayName,
+          sub: subParts.join(" · "),
+          category: x.category,
+          personKey: getPersonSortKey(x.splits, data.people),
+          monthly: x.monthly * (share / 100),
+          isOneTime,
+          icon: incomeIcon(x.category),
+          onPress: () => setSelectedTarget({ section: "income", id: x.id }),
+          onEdit: () => editIncome(x.id),
+          onDelete: () => deleteIncome(x.id),
+        };
+      }),
+    [activeIncomes, annual, isBusiness, locale, data.people, trCat],
+  );
+
+  const operatingGroupRows: BudgetGroupRow[] = useMemo(
+    () =>
+      filteredOperatingRows.map(({ row: x, share }) => {
+        const manualItem =
+          x.source === "manual"
+            ? data.expenses.find((e) => e.id === x.id)
+            : undefined;
+        const linkedSub =
+          x.source === "subscription"
+            ? data.subscriptions.find((s) => s.id === x.sourceId)
+            : undefined;
+        const isOneTime = Boolean(x.isOneTime);
+        const peopleTag = peopleBadgeFor(x.splits);
+        const shareHint = formatFilteredShareHint(
+          share,
+          kr(Math.round(x.monthly * (!isOneTime && annual ? 12 : 1))),
+        );
+        const hasManualVendor = Boolean(
+          isBusiness &&
+            manualItem?.origin &&
+            manualItem.origin !== "Ikke oppgitt" &&
+            manualItem.origin !== "Ikke registrert" &&
+            manualItem.origin !== "Not specified",
+        );
+        const subParts = [
+          hasManualVendor ? manualItem!.origin! : null,
+          trCat(x.category),
+          shareHint || peopleTag || null,
+          isOneTime
+            ? `${tr("Enkeltpost", "One-time")}${x.monthKey ? ` · ${formatShortMonth(x.monthKey, locale)}` : ""}`
+            : null,
+          manualItem?.note || null,
+        ].filter(Boolean);
+        const rowIcon: Icon =
+          x.source === "insurance"
+            ? insIcon(x.name)
+            : x.source === "subscription"
+              ? subIcon(x.name, linkedSub?.category)
+              : expenseGroupIcon(x.category);
+        return {
+          id: x.id,
+          name: trCat(x.name),
+          sub: subParts.join(" · "),
+          category: x.category,
+          personKey: getPersonSortKey(x.splits, data.people),
+          monthly: x.monthly * (share / 100),
+          isOneTime,
+          icon: rowIcon,
+          onPress: () => setSelectedTarget({ section: "expense", id: x.id }),
+          onEdit: () => editExpense(x),
+          onDelete: () => deleteExpense(x),
+        };
+      }),
+    [
+      filteredOperatingRows,
+      data.expenses,
+      data.subscriptions,
+      data.people,
+      annual,
+      isBusiness,
+      locale,
+      trCat,
+    ],
+  );
+
+  const savingGroupRows: BudgetGroupRow[] = useMemo(
+    () =>
+      filteredSavingRows.map(({ row: x, share }) => {
+        const linkedGoal = data.goals.find((g) => g.id === x.sourceId);
+        const peopleTag = peopleBadgeFor(x.splits);
+        const shareHint = formatFilteredShareHint(
+          share,
+          kr(Math.round(x.monthly * (annual ? 12 : 1))),
+        );
+        const subParts = [
+          trCat(x.category),
+          shareHint || peopleTag || null,
+        ].filter(Boolean);
+        return {
+          id: x.id,
+          linkId: x.sourceId || x.id,
+          name: trCat(x.name),
+          sub: subParts.join(" · "),
+          category: x.category,
+          personKey: getPersonSortKey(x.splits, data.people),
+          monthly: x.monthly * (share / 100),
+          icon: linkedGoal ? goalIcon(linkedGoal) : ("flag-outline" as Icon),
+          onPress: () => setSelectedTarget({ section: "saving", id: x.id }),
+          onEdit: () => editExpense(x),
+          onDelete: () => deleteExpense(x),
+        };
+      }),
+    [filteredSavingRows, data.goals, data.people, annual, trCat],
+  );
+
+  const tabs: { key: BudgetViewTab; label: string }[] = [
+    { key: "all", label: tr("Alle", "All") },
+    {
+      key: "income",
+      label: isBusiness ? tr("Inntekt", "Revenue") : tr("Inntekter", "Income"),
+    },
+    {
+      key: "expense",
+      label: isBusiness ? tr("Drift", "Costs") : tr("Utgifter", "Expenses"),
+    },
+    { key: "debt", label: tr("Gjeld", "Debt") },
+    {
+      key: "saving",
+      label: isBusiness ? tr("Avsetning", "Reserves") : tr("Sparing", "Savings"),
+    },
+  ];
+
+  const primaryAddLabel =
+    activeTab === "income"
+      ? tr("+ Inntekt", "+ Income")
+      : activeTab === "expense"
+        ? isBusiness
+          ? tr("+ Kostnad", "+ Cost")
+          : tr("+ Utgift", "+ Expense")
+        : activeTab === "debt"
+          ? tr("+ Lån", "+ Loan")
+          : activeTab === "saving"
+            ? isBusiness
+              ? tr("+ Avsetning", "+ Reserve")
+              : tr("+ Sparing", "+ Savings")
+            : tr("+ Legg til", "+ Add");
+
+  const handlePrimaryAdd = () => {
+    if (activeTab === "income") {
+      addIncome();
+      return;
+    }
+    if (activeTab === "expense") {
+      addExpense();
+      return;
+    }
+    if (activeTab === "debt") {
+      addDebt();
+      return;
+    }
+    if (activeTab === "saving") {
+      addGoal();
+      return;
+    }
+    setAddChooserOpen((prev) => !prev);
+  };
+
+  const listHeading =
+    activeTab === "all"
+      ? isBusiness
+        ? tr("Resultatoversikt", "Result overview")
+        : tr("Budsjettoversikt", "Budget overview")
+      : activeTab === "income"
+        ? isBusiness
+          ? tr("Driftsinntekter", "Operating revenue")
+          : tr("Inntekter", "Income")
+        : activeTab === "expense"
+          ? isBusiness
+            ? tr("Driftskostnader", "Operating costs")
+            : tr("Løpende utgifter", "Living expenses")
+          : activeTab === "debt"
+            ? isBusiness
+              ? tr("Finans og lån", "Financing & loans")
+              : tr("Lån og gjeld", "Loans & debt")
+            : isBusiness
+              ? tr("Avsetninger", "Reserves")
+              : tr("Sparing (egenkapital)", "Savings (equity)");
+
+  const heroTitle =
+    totals.left < 0
+      ? annual
+        ? tr(`Underskudd i ${budget.year}`, `Deficit in ${budget.year}`)
+        : tr("Underskudd denne måneden", "Deficit this month")
+      : isBusiness
+        ? annual
+          ? tr(`Fritt overskudd i ${budget.year}`, `Net surplus in ${budget.year}`)
+          : tr("Fritt overskudd denne måneden", "Net surplus this month")
+        : annual
+          ? tr(`Til overs i ${budget.year}`, `Left over in ${budget.year}`)
+          : tr("Til overs denne måneden", "Left over this month");
+
+  const renderDebtRow = (row: BudgetRow, share: number, isFirst: boolean) => {
+    const manualItem = data.expenses.find((e) => e.id === row.id);
+    const split = getDebtItemSplit(manualItem || row, annual, share / 100);
+    const peopleTag = peopleBadgeFor(row.splits);
+    const shareHint = formatFilteredShareHint(
+      share,
+      kr(Math.round(row.monthly * (!row.isOneTime && annual ? 12 : 1))),
+    );
+    const subParts = [
+      trCat(row.category),
+      shareHint || peopleTag || null,
+      manualItem?.note || null,
+    ].filter(Boolean);
+    const interestPct =
+      split.hasSplit && split.total > 0
+        ? Math.round((split.interest / split.total) * 100)
+        : 0;
+    const principalPct = split.hasSplit ? Math.max(0, 100 - interestPct) : 0;
+
+    return (
+      <Pressable
+        key={row.id}
+        onPress={() => setSelectedTarget({ section: "debt", id: row.id })}
+        accessibilityRole="button"
+        style={({ pressed }) => [
+          BS.ledgerRow,
+          !isFirst && BS.ledgerRowDivider,
+          pressed && S.pressedSubtle,
+        ]}
+      >
+        <View style={BS.ledgerRowTop}>
+          <View style={BS.ledgerRowLeft}>
+            <Text numberOfLines={1} style={BS.rowTitle}>
+              {trCat(row.name)}
+            </Text>
+            {subParts.length > 0 ? (
+              <Text numberOfLines={1} style={BS.rowSub}>
+                {subParts.join(" · ")}
+              </Text>
+            ) : null}
+          </View>
+          <View style={BS.ledgerRowRight}>
+            <Text style={BS.rowValue}>{kr(Math.round(split.total))}</Text>
+            <Text style={BS.rowUnit}>
+              {row.isOneTime ? tr("engang", "once") : unit}
+            </Text>
+          </View>
+        </View>
+
+        {split.hasSplit ? (
+          <View style={BS.debtBarWrap}>
+            <View style={BS.debtTrack}>
+              {interestPct > 0 ? (
+                <View
+                  style={[
+                    BS.debtSeg,
+                    { flex: interestPct, backgroundColor: C.amber },
+                  ]}
+                />
+              ) : null}
+              {principalPct > 0 ? (
+                <View
+                  style={[
+                    BS.debtSeg,
+                    { flex: principalPct, backgroundColor: C.green },
+                  ]}
+                />
+              ) : null}
+            </View>
+            <View style={BS.debtSplitLabels}>
+              <Text style={[BS.debtSplitText, { color: C.amber }]}>
+                {tr("Renteutgift", "Interest")} {kr(Math.round(split.interest))}{" "}
+                ({fmtPct(interestPct, locale)})
+              </Text>
+              <Text style={[BS.debtSplitText, { color: C.green }]}>
+                {tr("Formue", "Wealth")} {kr(Math.round(split.principal))} (
+                {fmtPct(principalPct, locale)})
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <View style={BS.debtUnsplitRow}>
+            <Text style={BS.debtUnsplitHint}>
+              {tr(
+                "Renter og avdrag ikke fordelt",
+                "Interest and principal not split",
+              )}
+            </Text>
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation();
+                editExpense(row, { focusLoanSplit: true });
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              style={({ pressed }) => pressed && S.pressedSubtle}
+            >
+              <Text style={BS.debtSplitAction}>
+                {tr("Fordel ›", "Split ›")}
+              </Text>
+            </Pressable>
+          </View>
+        )}
+      </Pressable>
+    );
+  };
+
+  const renderSummaryListRow = (
+    item: BudgetGroupRow,
+    isFirst: boolean,
+    valueColor?: string,
+  ) => {
+    const val = item.isOneTime ? item.monthly : item.monthly * mult;
+    return (
+      <Pressable
+        key={item.id}
+        onPress={item.onPress}
+        accessibilityRole="button"
+        style={({ pressed }) => [
+          BS.ledgerRow,
+          !isFirst && BS.ledgerRowDivider,
+          pressed && S.pressedSubtle,
+        ]}
+      >
+        <View style={BS.ledgerRowTop}>
+          <View style={BS.ledgerRowLeft}>
+            <Text numberOfLines={1} style={BS.rowTitle}>
+              {item.name}
+            </Text>
+            {item.sub ? (
+              <Text numberOfLines={1} style={BS.rowSub}>
+                {item.sub}
+              </Text>
+            ) : null}
+          </View>
+          <View style={BS.ledgerRowRight}>
+            <Text
+              style={[BS.rowValue, valueColor ? { color: valueColor } : null]}
+            >
+              {kr(Math.round(val))}
+            </Text>
+            <Text style={BS.rowUnit}>
+              {item.isOneTime ? tr("engang", "once") : unit}
+            </Text>
+          </View>
+        </View>
+      </Pressable>
+    );
+  };
 
   return (
     <>
@@ -492,781 +920,1155 @@ export function BudgetScreen({
         onChange={onChangeMonth}
         annual={annual}
       />
-      <BudgetHero
-        label={
-          isBusiness
-            ? tr("DRIFTSINNTEKTER (EKS. MVA)", "OPERATING REVENUE (EXCL. VAT)")
-            : tr("INNTEKTER", "INCOME")
-        }
-        value={totals.income}
-        detail={countText(
-          activeIncomes.length,
-          isBusiness
-            ? tr("registrert inntektskilde", "recorded revenue stream")
-            : tr("registrert inntekt", "recorded income"),
-          isBusiness
-            ? tr("registrerte inntektskilder", "recorded revenue streams")
-            : tr("registrerte inntekter", "recorded incomes"),
-        )}
-        color={C.dark}
-        open={openSections.income}
-        onPress={() => toggleSection("income")}
-        onAdd={addIncome}
-      />
-      {openSections.income ? (
-        <>
-          {activeIncomes.length === 0 ? (() => {
-            const isFiltered = !isAllPersonFilter(personFilter);
-            const selectedIds = getSelectedFilterIds(personFilter);
-            const isSharedOnly =
-              selectedIds.length === 1 && selectedIds[0] === "shared";
-            return (
-            <EmptyState
-              icon="cash-outline"
-              title={
-                isFiltered && hasAnyIncomesInPeriod
-                  ? isSharedOnly
-                    ? tr("Ingen felles inntekter", "No shared income")
-                    : tr(
-                        "Ingen inntekter for dette valget",
-                        "No income for this selection",
-                      )
-                  : isBusiness
-                    ? tr(
-                        "Ingen driftsinntekter registrert",
-                        "No operating revenue recorded",
-                      )
-                    : tr("Ingen inntekter registrert", "No income recorded")
-              }
-              subtitle={
-                isFiltered && hasAnyIncomesInPeriod
-                  ? tr(
-                      "Velg «Alle» i toppteksten eller legg til en inntekt.",
-                      "Select “All” in the header or add an income.",
-                    )
-                  : isBusiness
-                    ? tr(
-                        "Legg til faste kundeavtaler, varesalg eller enkeltfakturaer (eks. mva).",
-                        "Add recurring client contracts, product sales, or one-time invoices (excl. VAT).",
-                      )
-                    : tr(
-                        "Legg til lønn, tillegg eller en enkeltinntekt for denne perioden.",
-                        "Add salary, bonus, or a one-time payout for this period.",
-                      )
-              }
-              actionLabel={
-                isFiltered && hasAnyIncomesInPeriod
-                  ? tr("Vis alle", "Show all")
-                  : isBusiness
-                    ? tr("Legg til inntekt", "Add revenue")
-                    : tr("Legg til inntekt", "Add income")
-              }
-              actionIcon={
-                isFiltered && hasAnyIncomesInPeriod
-                  ? "people-outline"
-                  : "add"
-              }
-              onAction={
-                isFiltered && hasAnyIncomesInPeriod
-                  ? onResetPersonFilter
-                  : addIncome
-              }
-            />
-            );
-          })() : (
-            <BudgetGroups
-              scope="income"
-              organization={organization}
-              showPersonSort={data.people.length > 0}
-              kind="amount"
-              annual={annual}
-              editMode={editSections.income}
-              onToggleEdit={() => toggleEditSection("income")}
-              openRowId={openSwipeRowId}
-              onOpenRow={setOpenSwipeRowId}
-              rows={activeIncomes.map(({ item: x, share }) => {
-                const isOneTime = x.registeredPeriod === "once";
-                const peopleTag = peopleBadgeFor(x.splits);
-                const shareHint = formatFilteredShareHint(
-                  share,
-                  kr(Math.round(x.monthly * (!isOneTime && annual ? 12 : 1))),
-                );
-                const hasOrigin = Boolean(
-                  x.origin &&
-                    x.origin !== "Ikke oppgitt" &&
-                    x.origin !== "Not specified",
-                );
-                const displayName = hasOrigin ? x.origin! : trCat(x.category);
-                const subParts = [
-                  hasOrigin && isBusiness ? trCat(x.category) : null,
-                  shareHint || peopleTag || null,
-                  isOneTime
-                    ? `${tr("Enkeltpost", "One-time")}${x.monthKey ? ` • ${formatShortMonth(x.monthKey, locale)}` : ""}`
-                    : null,
-                  x.note || null,
-                ].filter(Boolean);
-                return {
-                  id: x.id,
-                  name: displayName,
-                  sub: subParts.join(" • "),
-                  category: x.category,
-                  personKey: getPersonSortKey(x.splits, data.people),
-                  monthly: x.monthly * (share / 100),
-                  isOneTime,
-                  icon: incomeIcon(x.category),
-                  onPress: () =>
-                    setSelectedTarget({ section: "income", id: x.id }),
-                  onEdit: () => editIncome(x.id),
-                  onDelete: () => deleteIncome(x.id),
-                };
-              })}
-            />
-          )}
+
+      {/* 1. UNIFIED BALANCE SHEET */}
+      <View style={BS.balanceCard}>
+        <View style={BS.balanceTop}>
+          <View style={BS.balanceHeroCol}>
+            <Text style={BS.balanceSubtitle}>{heroTitle}</Text>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
+              style={[
+                BS.balanceValue,
+                { color: totals.left >= 0 ? C.dark : C.red },
+              ]}
+            >
+              {kr(Math.round(totals.left))}
+            </Text>
+            {isBusiness ? (
+              <Text style={BS.businessMarginLine}>
+                {operatingMarginPct !== null
+                  ? locale === "en"
+                    ? `Operating result ${kr(Math.round(operatingResult))} · ${operatingMarginPct}% margin`
+                    : `Driftsresultat ${kr(Math.round(operatingResult))} · ${operatingMarginPct} % margin`
+                  : tr(
+                      `Driftsresultat ${kr(Math.round(operatingResult))}`,
+                      `Operating result ${kr(Math.round(operatingResult))}`,
+                    )}
+              </Text>
+            ) : null}
+          </View>
           <Pressable
-            onPress={() => toggleSection("income")}
+            onPress={() => setShowFormula((v) => !v)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showFormula }}
             style={({ pressed }) => [
-              S.collapseButton,
+              BS.formulaPill,
+              showFormula && BS.formulaPillOpen,
               pressed && S.pressedSubtle,
             ]}
-            accessibilityRole="button"
           >
-            <Ionicons name="chevron-up" size={16} color={C.green} />
-            <Text style={S.collapseButtonText}>
-              {tr("Lukk inntekter", "Collapse income")}
+            <Text
+              style={[
+                BS.formulaPillText,
+                showFormula && { color: C.dark },
+              ]}
+            >
+              {tr("Regnestykke", "Formula")}
             </Text>
+            <Ionicons
+              name={showFormula ? "chevron-up" : "information-circle-outline"}
+              size={15}
+              color={showFormula ? C.dark : C.sub}
+            />
           </Pressable>
-        </>
-      ) : null}
+        </View>
 
-      <BudgetHero
-        label={
-          isBusiness
-            ? tr("DRIFTSKOSTNADER (EKS. MVA)", "OPERATING EXPENSES (EXCL. VAT)")
-            : tr("UTGIFTER", "EXPENSES")
-        }
-        value={totals.expense}
-        detail={countText(
-          filteredExpenseRows.length,
-          isBusiness
-            ? tr("registrert kostnad", "recorded cost")
-            : tr("registrert utgift", "recorded expense"),
-          isBusiness
-            ? tr("registrerte kostnader", "recorded costs")
-            : tr("registrerte utgifter", "recorded expenses"),
-        )}
-        color={C.red}
-        open={openSections.expense}
-        onPress={() => toggleSection("expense")}
-        onAdd={addExpense}
-      />
-      {openSections.expense ? (
-        <>
-          {filteredExpenseRows.length === 0 ? (() => {
-            const isFiltered = !isAllPersonFilter(personFilter);
-            const selectedIds = getSelectedFilterIds(personFilter);
-            const isSharedOnly =
-              selectedIds.length === 1 && selectedIds[0] === "shared";
-            return (
-            <EmptyState
-              icon="card-outline"
-              title={
-                isFiltered && hasAnyExpensesInPeriod
-                  ? isSharedOnly
-                    ? isBusiness
-                      ? tr("Ingen felles kostnader", "No shared costs")
-                      : tr("Ingen felles utgifter", "No shared expenses")
-                    : isBusiness
-                      ? tr(
-                          "Ingen kostnader for dette valget",
-                          "No costs for this selection",
-                        )
-                      : tr(
-                          "Ingen utgifter for dette valget",
-                          "No expenses for this selection",
-                        )
-                  : isBusiness
-                    ? tr(
-                        "Ingen driftskostnader registrert",
-                        "No operating expenses recorded",
-                      )
-                    : tr("Ingen utgifter registrert", "No expenses recorded")
-              }
-              subtitle={
-                isFiltered && hasAnyExpensesInPeriod
-                  ? tr(
-                      "Velg «Alle» i toppteksten eller legg til en post.",
-                      "Select “All” in the header or add an item.",
-                    )
-                  : isBusiness
-                    ? tr(
-                        "Legg til lønn, kontorleie, varekjøp eller markedsføring (eks. mva).",
-                        "Add payroll, office rent, inventory, or marketing costs (excl. VAT).",
-                      )
-                    : tr(
-                        "Legg til bolig, mat, transport eller en enkeltpost for denne perioden.",
-                        "Add housing, groceries, transport, or a one-time expense for this period.",
-                      )
-              }
-              actionLabel={
-                isFiltered && hasAnyExpensesInPeriod
-                  ? tr("Vis alle", "Show all")
-                  : isBusiness
-                    ? tr("Legg til kostnad", "Add cost")
-                    : tr("Legg til utgift", "Add expense")
-              }
-              actionIcon={
-                isFiltered && hasAnyExpensesInPeriod
-                  ? "people-outline"
-                  : "add"
-              }
-              onAction={
-                isFiltered && hasAnyExpensesInPeriod
-                  ? onResetPersonFilter
-                  : addExpense
-              }
-            />
-            );
-          })() : (
-            <BudgetGroups
-              scope="expense"
-              organization={organization}
-              showPersonSort={data.people.length > 0}
-              kind="cost"
-              annual={annual}
-              editMode={editSections.expense}
-              onToggleEdit={() => toggleEditSection("expense")}
-              openRowId={openSwipeRowId}
-              onOpenRow={setOpenSwipeRowId}
-              rows={filteredExpenseRows.map(({ row: x, share }) => {
-                const manualItem =
-                  x.source === "manual"
-                    ? data.expenses.find((e) => e.id === x.id)
-                    : undefined;
-                const linkedSub =
-                  x.source === "subscription"
-                    ? data.subscriptions.find((s) => s.id === x.sourceId)
-                    : undefined;
-                const isOneTime = Boolean(x.isOneTime);
-                const peopleTag = peopleBadgeFor(x.splits);
-                const shareHint = formatFilteredShareHint(
-                  share,
-                  kr(Math.round(x.monthly * (!isOneTime && annual ? 12 : 1))),
-                );
-                const hasManualVendor = Boolean(
-                  isBusiness &&
-                    manualItem?.origin &&
-                    manualItem.origin !== "Ikke oppgitt" &&
-                    manualItem.origin !== "Ikke registrert" &&
-                    manualItem.origin !== "Not specified",
-                );
-                const subParts = [
-                  hasManualVendor ? manualItem!.origin! : null,
-                  shareHint || peopleTag || null,
-                  isOneTime
-                    ? `${tr("Enkeltpost", "One-time")}${x.monthKey ? ` • ${formatShortMonth(x.monthKey, locale)}` : ""}`
-                    : null,
-                  manualItem?.note || null,
-                ].filter(Boolean);
-                const rowIcon: Icon =
-                  x.source === "insurance"
-                    ? insIcon(x.name)
-                    : x.source === "subscription"
-                      ? subIcon(x.name, linkedSub?.category)
-                      : expenseGroupIcon(x.category);
-                return {
-                  id: x.id,
-                  name: trCat(x.name),
-                  sub: subParts.join(" • "),
-                  category: x.category,
-                  personKey: getPersonSortKey(x.splits, data.people),
-                  monthly: x.monthly * (share / 100),
-                  isOneTime,
-                  icon: rowIcon,
-                  onPress: () =>
-                    setSelectedTarget({ section: "expense", id: x.id }),
-                  onEdit: () => editExpense(x),
-                  onDelete: () => deleteExpense(x),
-                };
-              })}
-            />
-          )}
-          <Pressable
-            onPress={() => toggleSection("expense")}
-            style={({ pressed }) => [
-              S.collapseButton,
-              pressed && S.pressedSubtle,
-            ]}
-            accessibilityRole="button"
-          >
-            <Ionicons name="chevron-up" size={16} color={C.green} />
-            <Text style={S.collapseButtonText}>
-              {isBusiness
-                ? tr("Lukk driftskostnader", "Collapse costs")
-                : tr("Lukk utgifter", "Collapse expenses")}
-            </Text>
-          </Pressable>
-        </>
-      ) : null}
-
-      {isBusiness ? (
-        <BudgetHero
-          label={tr("DRIFTSRESULTAT", "OPERATING RESULT")}
-          value={operatingResult}
-          detail={operatingMarginLabel}
-          color={operatingResult >= 0 ? C.green : C.red}
-          open={false}
-        />
-      ) : null}
-
-      <BudgetHero
-        label={
-          isBusiness
-            ? tr("AVSETNINGER", "RESERVES")
-            : tr("SPARING", "SAVINGS")
-        }
-        value={totals.saving}
-        detail={countText(
-          filteredSavingRows.length,
-          isBusiness
-            ? tr("fast avsetning", "recurring reserve")
-            : tr("fast sparepost", "fixed saving"),
-          isBusiness
-            ? tr("faste avsetninger", "recurring reserves")
-            : tr("faste spareposter", "fixed savings"),
-        )}
-        color={C.savingBlue}
-        open={openSections.saving}
-        onPress={() => toggleSection("saving")}
-        onAdd={addGoal}
-      />
-      {openSections.saving ? (
-        <>
-          {filteredSavingRows.length === 0 ? (() => {
-            const isFiltered = !isAllPersonFilter(personFilter);
-            const selectedIds = getSelectedFilterIds(personFilter);
-            const isSharedOnly =
-              selectedIds.length === 1 && selectedIds[0] === "shared";
-            return (
-            <EmptyState
-              icon={isBusiness ? "wallet-outline" : "flag-outline"}
-              title={
-                isFiltered && data.goals.some((g) => g.monthly > 0)
-                  ? isSharedOnly
-                    ? isBusiness
-                      ? tr("Ingen felles avsetninger", "No shared reserves")
-                      : tr("Ingen felles sparing", "No shared savings")
-                    : isBusiness
-                      ? tr(
-                          "Ingen avsetninger for dette valget",
-                          "No reserves for this selection",
-                        )
-                      : tr(
-                          "Ingen sparing for dette valget",
-                          "No savings for this selection",
-                        )
-                  : isBusiness
-                    ? tr(
-                        "Ingen faste avsetninger ennå",
-                        "No recurring reserves yet",
-                      )
-                    : tr("Ingen fast sparing ennå", "No fixed savings yet")
-              }
-              subtitle={
-                isFiltered && data.goals.some((g) => g.monthly > 0)
-                  ? tr(
-                      "Velg «Alle» i toppteksten eller legg til en post.",
-                      "Select “All” in the header or add an item.",
-                    )
-                  : isBusiness
-                    ? tr(
-                        "Sett av fast per måned til skatt, MVA, driftsbuffer eller planlagte investeringer.",
-                        "Set aside monthly amounts for taxes, VAT, operating reserves, or planned investments.",
-                      )
-                    : tr(
-                        "Opprett et sparemål eller månedlig fondstrekk for å se det i budsjettet.",
-                        "Create a savings goal or recurring deposit to include it in your budget.",
-                      )
-              }
-              actionLabel={
-                isFiltered && data.goals.some((g) => g.monthly > 0)
-                  ? tr("Vis alle", "Show all")
-                  : isBusiness
-                    ? tr("Legg til avsetning", "Add reserve")
-                    : tr("Legg til sparing", "Add savings")
-              }
-              actionIcon={
-                isFiltered && data.goals.some((g) => g.monthly > 0)
-                  ? "people-outline"
-                  : "add"
-              }
-              onAction={
-                isFiltered && data.goals.some((g) => g.monthly > 0)
-                  ? onResetPersonFilter
-                  : addGoal
-              }
-            />
-            );
-          })() : (
-            <BudgetGroups
-              scope="goal"
-              organization={organization}
-              showPersonSort={data.people.length > 0}
-              kind="amount"
-              annual={annual}
-              editMode={editSections.saving}
-              onToggleEdit={() => toggleEditSection("saving")}
-              openRowId={openSwipeRowId}
-              onOpenRow={setOpenSwipeRowId}
-              rows={filteredSavingRows.map(({ row: x, share }) => {
-                const linkedGoal = data.goals.find((g) => g.id === x.sourceId);
-                const peopleTag = peopleBadgeFor(x.splits);
-                const shareHint = formatFilteredShareHint(
-                  share,
-                  kr(Math.round(x.monthly * (annual ? 12 : 1))),
-                );
-                return {
-                  id: x.id,
-                  linkId: x.sourceId || x.id,
-                  name: trCat(x.name),
-                  sub: shareHint || peopleTag || "",
-                  category: x.category,
-                  personKey: getPersonSortKey(x.splits, data.people),
-                  monthly: x.monthly * (share / 100),
-                  icon: linkedGoal ? goalIcon(linkedGoal) : ("flag-outline" as Icon),
-                  onPress: () =>
-                    setSelectedTarget({ section: "saving", id: x.id }),
-                  onEdit: () => editExpense(x),
-                  onDelete: () => deleteExpense(x),
-                };
-              })}
-            />
-          )}
-          <Pressable
-            onPress={() => toggleSection("saving")}
-            style={({ pressed }) => [
-              S.collapseButton,
-              pressed && S.pressedSubtle,
-            ]}
-            accessibilityRole="button"
-          >
-            <Ionicons name="chevron-up" size={16} color={C.green} />
-            <Text style={S.collapseButtonText}>
-              {isBusiness
-                ? tr("Lukk avsetninger", "Collapse reserves")
-                : tr("Lukk sparing", "Collapse savings")}
-            </Text>
-          </Pressable>
-        </>
-      ) : null}
-
-      <BudgetHero
-        label={
-          totals.left < 0
-            ? isBusiness
-              ? tr("UNDERSKUDD", "DEFICIT")
-              : tr("MINUS", "DEFICIT")
-            : isBusiness
-              ? tr("FRITT OVERSKUDD", "NET SURPLUS")
-              : tr("TIL OVERS", "LEFT OVER")
-        }
-        value={totals.left}
-        detail={
-          isBusiness
-            ? totals.saving > 0
-              ? tr(
-                  `Etter ${kr(Math.round(totals.saving))} i avsetninger`,
-                  `After ${kr(Math.round(totals.saving))} in reserves`,
-                )
-              : tr(
-                  "Etter avsetninger (0 kr satt av)",
-                  "After reserves (0 set aside)",
-                )
-            : ""
-        }
-        color={totals.left >= 0 ? C.dark : C.red}
-        open={false}
-      />
-
-      <Modal
-        visible={showLeftInfo}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setShowLeftInfo(false)}
-      >
-        <View style={S.moneyInfoRoot}>
-          <Pressable
-            style={S.moneyInfoBackdrop}
-            onPress={() => setShowLeftInfo(false)}
-          />
-          <View style={S.moneyInfoCard}>
-            <View style={S.moneyInfoHead}>
-              <View style={S.moneyInfoIcon}>
-                <Ionicons
-                  name="help-circle-outline"
-                  size={22}
-                  color={C.green}
-                />
-              </View>
-              <View style={S.flex}>
-                <Text style={S.moneyInfoKicker}>
-                  {isBusiness
-                    ? tr("RESULTAT OG LIKVIDITET", "RESULT & LIQUIDITY")
-                    : tr("TIL OVERS", "LEFT OVER")}
+        {showFormula ? (
+          <View style={BS.formulaBox}>
+            <View style={BS.formulaRow}>
+              <Text style={BS.formulaLabel}>
+                {isBusiness
+                  ? tr("Driftsinntekter", "Operating revenue")
+                  : tr("Inntekter", "Income")}
+              </Text>
+              <Text style={[BS.formulaVal, { color: C.ink }]}>
+                {kr(Math.round(totals.income))}
+              </Text>
+            </View>
+            <View style={BS.formulaRow}>
+              <Text style={BS.formulaLabel}>
+                −{" "}
+                {isBusiness
+                  ? tr("Driftskostnader", "Operating costs")
+                  : tr("Løpende utgifter", "Living expenses")}
+              </Text>
+              <Text style={BS.formulaVal}>
+                {kr(Math.round(debt.operatingExpense))}
+              </Text>
+            </View>
+            {debt.interest > 0 ? (
+              <View style={BS.formulaRow}>
+                <Text style={BS.formulaLabel}>
+                  − {tr("Renteutgift (kostnad)", "Interest (cost)")}
                 </Text>
-                <Text style={S.moneyInfoTitle}>
-                  {tr("Slik regner Overs", "How Overs calculates")}
+                <Text style={BS.formulaVal}>
+                  {kr(Math.round(debt.interest))}
                 </Text>
               </View>
-              <Pressable
-                onPress={() => setShowLeftInfo(false)}
-                accessibilityRole="button"
-                accessibilityLabel={tr("Lukk", "Close")}
-                style={({ pressed }) => [
-                  S.closeCircle,
-                  pressed && S.pressedSoft,
+            ) : null}
+            {debt.unsplit > 0 ? (
+              <View style={BS.formulaRow}>
+                <Text style={BS.formulaLabel}>
+                  − {tr("Lån (ikke fordelt)", "Loans (unsplit)")}
+                </Text>
+                <Text style={BS.formulaVal}>
+                  {kr(Math.round(debt.unsplit))}
+                </Text>
+              </View>
+            ) : null}
+            {debt.principal > 0 ? (
+              <View style={BS.formulaRow}>
+                <Text style={BS.formulaLabel}>
+                  − {tr("Avdrag på lån (formue)", "Loan principal (wealth)")}
+                </Text>
+                <Text style={BS.formulaVal}>
+                  {kr(Math.round(debt.principal))}
+                </Text>
+              </View>
+            ) : null}
+            <View style={BS.formulaRow}>
+              <Text style={BS.formulaLabel}>
+                −{" "}
+                {isBusiness
+                  ? tr("Faste avsetninger", "Recurring reserves")
+                  : tr("Sparing (egenkapital)", "Savings (equity)")}
+              </Text>
+              <Text style={BS.formulaVal}>
+                {kr(Math.round(totals.saving))}
+              </Text>
+            </View>
+            <View style={BS.formulaDivider} />
+            <View style={BS.formulaRow}>
+              <Text style={BS.formulaResultLabel}>
+                ={" "}
+                {isBusiness
+                  ? tr("Fritt overskudd", "Net surplus")
+                  : tr("Til overs på konto", "Left over in cash")}
+              </Text>
+              <Text
+                style={[
+                  BS.formulaResultVal,
+                  { color: totals.left >= 0 ? C.dark : C.red },
                 ]}
               >
-                <Ionicons name="close" size={21} color={C.ink} />
-              </Pressable>
+                {kr(Math.round(totals.left))}
+              </Text>
             </View>
-            <Text style={S.moneyInfoText}>
-              {isBusiness
-                ? tr(
-                    "Driftsresultat er driftsinntekter minus driftskostnader (inkl. faste avtaler og forsikringer). Fritt overskudd viser hva som gjenstår etter planlagte avsetninger til skatt, MVA og buffer.",
-                    "Operating result equals operating revenue minus operating costs (including software and insurance). Net surplus shows what remains after planned tax, VAT, and reserve transfers.",
-                  )
-                : tr(
-                    "Til overs viser hva som er igjen etter registrerte inntekter, utgifter og fast sparing. Enkeltposter telles kun i måneden de tilhører (og én gang i årsoversikten).",
-                    "Left over shows what remains after recorded income, expenses, and fixed savings. One-time items count only in their month (and once in annual totals).",
-                  )}
+          </View>
+        ) : null}
+
+        {/* Proportional Cashflow Bar */}
+        {totals.income > 0 ? (
+          <View style={BS.barSection}>
+            <View style={BS.barHeadRow}>
+              <Text style={BS.barCaption}>
+                {tr(
+                  `Fordeling av ${kr(Math.round(totals.income))}`,
+                  `Split of ${kr(Math.round(totals.income))}`,
+                )}
+              </Text>
+              <Text
+                style={[
+                  BS.barRightPct,
+                  { color: totals.left >= 0 ? C.green : C.red },
+                ]}
+              >
+                {totals.left >= 0
+                  ? tr(
+                      `${fmtPct(pctLeft, locale)} til overs`,
+                      `${fmtPct(pctLeft, locale)} left`,
+                    )
+                  : tr("I minus", "In deficit")}
+              </Text>
+            </View>
+            <View style={BS.stackedTrack}>
+              {pctOperating > 0 ? (
+                <View
+                  style={[
+                    BS.stackedSeg,
+                    { flex: pctOperating, backgroundColor: C.red },
+                  ]}
+                />
+              ) : null}
+              {pctInterest > 0 ? (
+                <View
+                  style={[
+                    BS.stackedSeg,
+                    { flex: pctInterest, backgroundColor: C.amber },
+                  ]}
+                />
+              ) : null}
+              {pctPrincipal > 0 ? (
+                <View
+                  style={[
+                    BS.stackedSeg,
+                    { flex: pctPrincipal, backgroundColor: C.green },
+                  ]}
+                />
+              ) : null}
+              {pctSaving > 0 ? (
+                <View
+                  style={[
+                    BS.stackedSeg,
+                    { flex: pctSaving, backgroundColor: C.savingBlue },
+                  ]}
+                />
+              ) : null}
+              {pctLeft > 0 ? (
+                <View
+                  style={[
+                    BS.stackedSeg,
+                    { flex: pctLeft, backgroundColor: C.dark },
+                  ]}
+                />
+              ) : null}
+            </View>
+            <View style={BS.legendRow}>
+              <View style={BS.legendItem}>
+                <View style={[BS.legendDot, { backgroundColor: C.red }]} />
+                <Text style={BS.legendText}>
+                  {isBusiness ? tr("Drift", "Costs") : tr("Utgifter", "Expenses")}
+                </Text>
+              </View>
+              {debt.interest + debt.unsplit > 0 ? (
+                <View style={BS.legendItem}>
+                  <View style={[BS.legendDot, { backgroundColor: C.amber }]} />
+                  <Text style={BS.legendText}>
+                    {debt.interest > 0
+                      ? tr("Renteutgift", "Interest")
+                      : tr("Gjeld", "Debt")}
+                  </Text>
+                </View>
+              ) : null}
+              {debt.principal > 0 ? (
+                <View style={BS.legendItem}>
+                  <View style={[BS.legendDot, { backgroundColor: C.green }]} />
+                  <Text style={BS.legendText}>
+                    {tr("Formue", "Wealth")}
+                  </Text>
+                </View>
+              ) : null}
+              <View style={BS.legendItem}>
+                <View
+                  style={[BS.legendDot, { backgroundColor: C.savingBlue }]}
+                />
+                <Text style={BS.legendText}>
+                  {isBusiness
+                    ? tr("Avsetning", "Reserves")
+                    : tr("Egenkapital", "Equity")}
+                </Text>
+              </View>
+            </View>
+          </View>
+        ) : null}
+
+        {/* 3-Column Economic Separation: Costs | Equity (usable) | Wealth (principal) */}
+        <View style={BS.kpiRow}>
+          <View style={BS.kpiCol}>
+            <Text numberOfLines={1} style={BS.kpiLabel}>
+              {tr("Kostnader", "Costs")}
             </Text>
-            <View style={S.moneyInfoFormula}>
-              <View style={S.moneyInfoFormulaRow}>
-                <Text style={S.moneyInfoFormulaLabel}>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              style={BS.kpiValue}
+            >
+              {kr(Math.round(debt.realCost))}
+            </Text>
+            <Text numberOfLines={1} style={BS.kpiSub}>
+              {debt.interest > 0
+                ? isBusiness
+                  ? tr("Drift + renter", "Ops + interest")
+                  : tr("Utgifter + renter", "Living + interest")
+                : isBusiness
+                  ? tr("Driftskostnader", "Operating")
+                  : tr("Løpende forbruk", "Living costs")}
+            </Text>
+          </View>
+
+          <View style={[BS.kpiCol, BS.kpiColBorder]}>
+            <Text numberOfLines={1} style={BS.kpiLabel}>
+              {isBusiness
+                ? tr("Avsetninger", "Reserves")
+                : tr("Egenkapital", "Equity")}
+            </Text>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              style={[BS.kpiValue, { color: C.savingBlue }]}
+            >
+              {kr(Math.round(totals.saving))}
+            </Text>
+            <Text numberOfLines={1} style={BS.kpiSub}>
+              {isBusiness
+                ? tr("Faste avsetninger", "Cash reserves")
+                : tr("Midler til bruk", "Usable savings")}
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={() => {
+              if (debt.total > 0) setActiveTab("debt");
+            }}
+            disabled={debt.total === 0}
+            style={[BS.kpiCol, BS.kpiColBorder]}
+          >
+            <Text numberOfLines={1} style={BS.kpiLabel}>
+              {isBusiness
+                ? tr("Avdrag", "Principal")
+                : tr("Formue", "Wealth")}
+            </Text>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              style={[
+                BS.kpiValue,
+                { color: debt.principal > 0 ? C.green : C.ink },
+              ]}
+            >
+              {kr(Math.round(debt.principal))}
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[
+                BS.kpiSub,
+                debt.principal === 0 && debt.unsplit > 0
+                  ? { color: C.green, fontWeight: "600" }
+                  : null,
+              ]}
+            >
+              {debt.principal === 0 && debt.unsplit > 0
+                ? tr("Fordel lån ›", "Split loan ›")
+                : tr("Avdrag på lån", "Loan principal")}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+
+      {/* 2. CONNECTED SEGMENTED SECTION TABS */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={BS.tabsScrollContent}
+        style={BS.tabsScroll}
+      >
+        <View style={BS.tabsTrack}>
+          {tabs.map((t) => {
+            const active = activeTab === t.key;
+            return (
+              <Pressable
+                key={t.key}
+                onPress={() => {
+                  setActiveTab(t.key);
+                  setAddChooserOpen(false);
+                }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                style={[BS.tabItem, active && BS.tabItemActive]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[BS.tabText, active && BS.tabTextActive]}
+                >
+                  {t.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </ScrollView>
+
+      {/* 3. WORKSPACE HEADER + SINGLE PRIMARY CTA */}
+      <View style={BS.toolbarRow}>
+        <Text numberOfLines={1} style={BS.toolbarTitle}>
+          {listHeading}
+        </Text>
+        <Pressable
+          onPress={handlePrimaryAdd}
+          accessibilityRole="button"
+          style={({ pressed }) => [BS.addPrimaryBtn, pressed && S.pressedSoft]}
+        >
+          <Text style={BS.addPrimaryText}>{primaryAddLabel}</Text>
+        </Pressable>
+      </View>
+
+      {/* Inline Quick Chooser when tapping "+ Legg til" on "Alle" tab */}
+      {activeTab === "all" && addChooserOpen ? (
+        <View style={BS.quickChooser}>
+          <Pressable
+            onPress={() => {
+              setAddChooserOpen(false);
+              addIncome();
+            }}
+            style={({ pressed }) => [
+              BS.quickChooserBtn,
+              pressed && S.pressedSubtle,
+            ]}
+          >
+            <View style={[BS.legendDot, { backgroundColor: C.dark }]} />
+            <Text style={BS.quickChooserText}>
+              {isBusiness ? tr("Inntekt", "Revenue") : tr("Inntekt", "Income")}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setAddChooserOpen(false);
+              addExpense();
+            }}
+            style={({ pressed }) => [
+              BS.quickChooserBtn,
+              pressed && S.pressedSubtle,
+            ]}
+          >
+            <View style={[BS.legendDot, { backgroundColor: C.red }]} />
+            <Text style={BS.quickChooserText}>
+              {isBusiness ? tr("Kostnad", "Cost") : tr("Utgift", "Expense")}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setAddChooserOpen(false);
+              addDebt();
+            }}
+            style={({ pressed }) => [
+              BS.quickChooserBtn,
+              pressed && S.pressedSubtle,
+            ]}
+          >
+            <View style={[BS.legendDot, { backgroundColor: C.amber }]} />
+            <Text style={BS.quickChooserText}>
+              {tr("Lån / gjeld", "Loan / debt")}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setAddChooserOpen(false);
+              addGoal();
+            }}
+            style={({ pressed }) => [
+              BS.quickChooserBtn,
+              pressed && S.pressedSubtle,
+            ]}
+          >
+            <View style={[BS.legendDot, { backgroundColor: C.savingBlue }]} />
+            <Text style={BS.quickChooserText}>
+              {isBusiness ? tr("Avsetning", "Reserve") : tr("Sparing", "Savings")}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {/* 4. ACTIVE TAB CONTENT */}
+      {activeTab === "all" ? (
+        <View style={BS.ledgerStack}>
+          {/* Incomes Section Card */}
+          <View style={BS.ledgerCard}>
+            <Pressable
+              onPress={() => setActiveTab("income")}
+              style={({ pressed }) => [
+                BS.ledgerCardHead,
+                pressed && S.pressedSubtle,
+              ]}
+            >
+              <View style={BS.ledgerHeadLeft}>
+                <View style={[BS.sectionDot, { backgroundColor: C.dark }]} />
+                <Text style={BS.ledgerHeadTitle}>
                   {isBusiness
                     ? tr("Driftsinntekter", "Operating revenue")
                     : tr("Inntekter", "Income")}
                 </Text>
-                <Text style={S.moneyInfoFormulaValue}>
-                  {kr(Math.round(totals.income))}
+                <Text style={BS.ledgerHeadCount}>
+                  {incomeGroupRows.length}
                 </Text>
               </View>
-              <View style={S.moneyInfoFormulaRow}>
-                <Text style={S.moneyInfoFormulaLabel}>
-                  −{" "}
+              <Text style={BS.ledgerHeadTotal}>
+                {kr(Math.round(totals.income))}
+              </Text>
+            </Pressable>
+            {incomeGroupRows.length === 0 ? (
+              <Pressable
+                onPress={addIncome}
+                style={({ pressed }) => [
+                  BS.ledgerEmptyRow,
+                  pressed && S.pressedSubtle,
+                ]}
+              >
+                <Text style={BS.ledgerEmptyText}>
+                  {tr("Ingen inntekter registrert", "No income recorded")}
+                </Text>
+                <Text style={BS.ledgerEmptyAction}>
+                  {tr("+ Legg til", "+ Add")}
+                </Text>
+              </Pressable>
+            ) : (
+              <>
+                {incomeGroupRows
+                  .slice(0, 3)
+                  .map((item, idx) =>
+                    renderSummaryListRow(item, idx === 0, C.dark),
+                  )}
+                {incomeGroupRows.length > 3 ? (
+                  <Pressable
+                    onPress={() => setActiveTab("income")}
+                    style={({ pressed }) => [
+                      BS.ledgerCardFooter,
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Text style={BS.ledgerFooterLink}>
+                      {tr(
+                        `Vis alle ${incomeGroupRows.length} poster ›`,
+                        `View all ${incomeGroupRows.length} items ›`,
+                      )}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </>
+            )}
+          </View>
+
+          {/* Operating Expenses Section Card */}
+          <View style={BS.ledgerCard}>
+            <Pressable
+              onPress={() => setActiveTab("expense")}
+              style={({ pressed }) => [
+                BS.ledgerCardHead,
+                pressed && S.pressedSubtle,
+              ]}
+            >
+              <View style={BS.ledgerHeadLeft}>
+                <View style={[BS.sectionDot, { backgroundColor: C.red }]} />
+                <Text style={BS.ledgerHeadTitle}>
                   {isBusiness
                     ? tr("Driftskostnader", "Operating costs")
                     : tr("Utgifter", "Expenses")}
                 </Text>
-                <Text style={S.moneyInfoFormulaValue}>
-                  {kr(Math.round(totals.expense))}
-                </Text>
-              </View>
-              {isBusiness ? (
-                <View style={S.moneyInfoFormulaRow}>
-                  <Text style={S.moneyInfoResultLabel}>
-                    = {tr("Driftsresultat", "Operating result")}
+                {totals.income > 0 ? (
+                  <Text style={BS.ledgerHeadPct}>
+                    {fmtPct(pctOperating, locale)}
                   </Text>
-                  <Text style={S.moneyInfoResultValue}>
-                    {kr(Math.round(operatingResult))}
-                  </Text>
-                </View>
-              ) : null}
-              <View style={S.moneyInfoFormulaRow}>
-                <Text style={S.moneyInfoFormulaLabel}>
-                  −{" "}
-                  {isBusiness
-                    ? tr("Faste avsetninger", "Recurring reserves")
-                    : tr("Fast sparing", "Fixed savings")}
-                </Text>
-                <Text style={S.moneyInfoFormulaValue}>
-                  {kr(Math.round(totals.saving))}
-                </Text>
+                ) : null}
               </View>
-              <View style={S.moneyInfoDivider} />
-              <View style={S.moneyInfoFormulaRow}>
-                <Text style={S.moneyInfoResultLabel}>
+              <Text style={BS.ledgerHeadTotal}>
+                {kr(Math.round(debt.operatingExpense))}
+              </Text>
+            </Pressable>
+            {operatingGroupRows.length === 0 ? (
+              <Pressable
+                onPress={addExpense}
+                style={({ pressed }) => [
+                  BS.ledgerEmptyRow,
+                  pressed && S.pressedSubtle,
+                ]}
+              >
+                <Text style={BS.ledgerEmptyText}>
                   {isBusiness
-                    ? tr("Fritt overskudd", "Net surplus")
-                    : tr("Til overs", "Left over")}
+                    ? tr("Ingen driftskostnader registrert", "No costs recorded")
+                    : tr("Ingen utgifter registrert", "No expenses recorded")}
                 </Text>
-                <Text style={S.moneyInfoResultValue}>
-                  {kr(Math.round(totals.left))}
+                <Text style={BS.ledgerEmptyAction}>
+                  {tr("+ Legg til", "+ Add")}
                 </Text>
-              </View>
-            </View>
+              </Pressable>
+            ) : (
+              <>
+                {operatingGroupRows
+                  .slice(0, 4)
+                  .map((item, idx) => renderSummaryListRow(item, idx === 0))}
+                {operatingGroupRows.length > 4 ? (
+                  <Pressable
+                    onPress={() => setActiveTab("expense")}
+                    style={({ pressed }) => [
+                      BS.ledgerCardFooter,
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Text style={BS.ledgerFooterLink}>
+                      {tr(
+                        `Vis alle ${operatingGroupRows.length} poster ›`,
+                        `View all ${operatingGroupRows.length} items ›`,
+                      )}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </>
+            )}
+          </View>
+
+          {/* Loans & Debt Section Card */}
+          <View style={BS.ledgerCard}>
             <Pressable
-              onPress={() => setShowLeftInfo(false)}
-              accessibilityRole="button"
+              onPress={() => setActiveTab("debt")}
               style={({ pressed }) => [
-                S.primary,
-                { marginTop: 12 },
-                pressed && S.pressedSoft,
+                BS.ledgerCardHead,
+                pressed && S.pressedSubtle,
               ]}
             >
-              <Text style={S.primaryText}>{tr("Forstått", "Got it")}</Text>
+              <View style={BS.ledgerHeadLeft}>
+                <View style={[BS.sectionDot, { backgroundColor: C.amber }]} />
+                <Text style={BS.ledgerHeadTitle}>
+                  {isBusiness
+                    ? tr("Finans og lån", "Financing & loans")
+                    : tr("Lån og gjeld", "Loans & debt")}
+                </Text>
+                {totals.income > 0 && debt.total > 0 ? (
+                  <Text style={BS.ledgerHeadPct}>
+                    {fmtPct(pctDebtTotal, locale)}
+                  </Text>
+                ) : null}
+              </View>
+              <Text style={BS.ledgerHeadTotal}>
+                {kr(Math.round(debt.total))}
+              </Text>
             </Pressable>
+            {filteredDebtRows.length === 0 ? (
+              <Pressable
+                onPress={addDebt}
+                style={({ pressed }) => [
+                  BS.ledgerEmptyRow,
+                  pressed && S.pressedSubtle,
+                ]}
+              >
+                <Text style={BS.ledgerEmptyText}>
+                  {tr("Ingen lån registrert", "No loans recorded")}
+                </Text>
+                <Text style={BS.ledgerEmptyAction}>
+                  {tr("+ Legg til", "+ Add")}
+                </Text>
+              </Pressable>
+            ) : (
+              <>
+                {filteredDebtRows.map(({ row, share }, idx) =>
+                  renderDebtRow(row, share, idx === 0),
+                )}
+                <View style={BS.debtFooterRow}>
+                  <Text style={BS.debtFooterText}>
+                    {tr("Renteutgift", "Interest")}:{" "}
+                    <Text style={{ fontWeight: "700", color: C.amber }}>
+                      {kr(Math.round(debt.interest + debt.unsplit))}
+                    </Text>
+                  </Text>
+                  <Text style={BS.debtFooterText}>
+                    {tr("Til formue", "To wealth")}:{" "}
+                    <Text style={{ fontWeight: "700", color: C.green }}>
+                      {kr(Math.round(debt.principal))}
+                    </Text>
+                  </Text>
+                </View>
+              </>
+            )}
+          </View>
+
+          {/* Savings (Equity) Section Card */}
+          <View style={BS.ledgerCard}>
+            <Pressable
+              onPress={() => setActiveTab("saving")}
+              style={({ pressed }) => [
+                BS.ledgerCardHead,
+                pressed && S.pressedSubtle,
+              ]}
+            >
+              <View style={BS.ledgerHeadLeft}>
+                <View
+                  style={[BS.sectionDot, { backgroundColor: C.savingBlue }]}
+                />
+                <Text style={BS.ledgerHeadTitle}>
+                  {isBusiness
+                    ? tr("Avsetninger", "Reserves")
+                    : tr("Sparing", "Savings")}
+                </Text>
+                {totals.income > 0 && totals.saving > 0 ? (
+                  <Text style={BS.ledgerHeadPct}>
+                    {fmtPct(pctSaving, locale)}
+                  </Text>
+                ) : null}
+              </View>
+              <Text style={BS.ledgerHeadTotal}>
+                {kr(Math.round(totals.saving))}
+              </Text>
+            </Pressable>
+            {savingGroupRows.length === 0 ? (
+              <Pressable
+                onPress={addGoal}
+                style={({ pressed }) => [
+                  BS.ledgerEmptyRow,
+                  pressed && S.pressedSubtle,
+                ]}
+              >
+                <Text style={BS.ledgerEmptyText}>
+                  {isBusiness
+                    ? tr("Ingen faste avsetninger", "No recurring reserves")
+                    : tr("Ingen fast sparing ennå", "No fixed savings yet")}
+                </Text>
+                <Text style={BS.ledgerEmptyAction}>
+                  {tr("+ Legg til", "+ Add")}
+                </Text>
+              </Pressable>
+            ) : (
+              <>
+                {savingGroupRows
+                  .slice(0, 3)
+                  .map((item, idx) =>
+                    renderSummaryListRow(item, idx === 0, C.savingBlue),
+                  )}
+                {savingGroupRows.length > 3 ? (
+                  <Pressable
+                    onPress={() => setActiveTab("saving")}
+                    style={({ pressed }) => [
+                      BS.ledgerCardFooter,
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Text style={BS.ledgerFooterLink}>
+                      {tr(
+                        `Vis alle ${savingGroupRows.length} poster ›`,
+                        `View all ${savingGroupRows.length} items ›`,
+                      )}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </>
+            )}
           </View>
         </View>
-      </Modal>
+      ) : null}
+
+      {activeTab === "income" ? (
+        incomeGroupRows.length === 0 ? (
+          (() => {
+            const isFiltered = !isAllPersonFilter(personFilter);
+            const selectedIds = getSelectedFilterIds(personFilter);
+            const isSharedOnly =
+              selectedIds.length === 1 && selectedIds[0] === "shared";
+            return (
+              <EmptyState
+                icon="cash-outline"
+                title={
+                  isFiltered && hasAnyIncomesInPeriod
+                    ? isSharedOnly
+                      ? tr("Ingen felles inntekter", "No shared income")
+                      : tr(
+                          "Ingen inntekter for dette valget",
+                          "No income for this selection",
+                        )
+                    : isBusiness
+                      ? tr(
+                          "Ingen driftsinntekter registrert",
+                          "No operating revenue recorded",
+                        )
+                      : tr("Ingen inntekter registrert", "No income recorded")
+                }
+                subtitle={
+                  isFiltered && hasAnyIncomesInPeriod
+                    ? tr(
+                        "Velg «Alle» i toppteksten eller legg til en inntekt.",
+                        "Select “All” in the header or add an income.",
+                      )
+                    : isBusiness
+                      ? tr(
+                          "Legg til faste kundeavtaler, varesalg eller enkeltfakturaer (eks. mva).",
+                          "Add recurring client contracts, product sales, or one-time invoices (excl. VAT).",
+                        )
+                      : tr(
+                          "Legg til lønn, tillegg eller en enkeltinntekt for denne perioden.",
+                          "Add salary, bonus, or a one-time payout for this period.",
+                        )
+                }
+                actionLabel={
+                  isFiltered && hasAnyIncomesInPeriod
+                    ? tr("Vis alle", "Show all")
+                    : isBusiness
+                      ? tr("Legg til inntekt", "Add revenue")
+                      : tr("Legg til inntekt", "Add income")
+                }
+                actionIcon={
+                  isFiltered && hasAnyIncomesInPeriod
+                    ? "people-outline"
+                    : "add"
+                }
+                onAction={
+                  isFiltered && hasAnyIncomesInPeriod
+                    ? onResetPersonFilter
+                    : addIncome
+                }
+              />
+            );
+          })()
+        ) : (
+          <BudgetGroups
+            scope="income"
+            organization={organization}
+            showPersonSort={data.people.length > 0}
+            kind="amount"
+            annual={annual}
+            editMode={editSections.income}
+            onToggleEdit={() => toggleEditSection("income")}
+            openRowId={openSwipeRowId}
+            onOpenRow={setOpenSwipeRowId}
+            rows={incomeGroupRows}
+          />
+        )
+      ) : null}
+
+      {activeTab === "expense" ? (
+        operatingGroupRows.length === 0 ? (
+          (() => {
+            const isFiltered = !isAllPersonFilter(personFilter);
+            const selectedIds = getSelectedFilterIds(personFilter);
+            const isSharedOnly =
+              selectedIds.length === 1 && selectedIds[0] === "shared";
+            return (
+              <EmptyState
+                icon="card-outline"
+                title={
+                  isFiltered && hasAnyExpensesInPeriod
+                    ? isSharedOnly
+                      ? isBusiness
+                        ? tr("Ingen felles kostnader", "No shared costs")
+                        : tr("Ingen felles utgifter", "No shared expenses")
+                      : isBusiness
+                        ? tr(
+                            "Ingen kostnader for dette valget",
+                            "No costs for this selection",
+                          )
+                        : tr(
+                            "Ingen utgifter for dette valget",
+                            "No expenses for this selection",
+                          )
+                    : isBusiness
+                      ? tr(
+                          "Ingen driftskostnader registrert",
+                          "No operating expenses recorded",
+                        )
+                      : tr("Ingen utgifter registrert", "No expenses recorded")
+                }
+                subtitle={
+                  isFiltered && hasAnyExpensesInPeriod
+                    ? tr(
+                        "Velg «Alle» i toppteksten eller legg til en post.",
+                        "Select “All” in the header or add an item.",
+                      )
+                    : isBusiness
+                      ? tr(
+                          "Legg til lønn, kontorleie, varekjøp eller markedsføring (eks. mva).",
+                          "Add payroll, office rent, inventory, or marketing costs (excl. VAT).",
+                        )
+                      : tr(
+                          "Legg til boligdrift, mat, transport eller en enkeltpost for denne perioden.",
+                          "Add housing, groceries, transport, or a one-time expense for this period.",
+                        )
+                }
+                actionLabel={
+                  isFiltered && hasAnyExpensesInPeriod
+                    ? tr("Vis alle", "Show all")
+                    : isBusiness
+                      ? tr("Legg til kostnad", "Add cost")
+                      : tr("Legg til utgift", "Add expense")
+                }
+                actionIcon={
+                  isFiltered && hasAnyExpensesInPeriod
+                    ? "people-outline"
+                    : "add"
+                }
+                onAction={
+                  isFiltered && hasAnyExpensesInPeriod
+                    ? onResetPersonFilter
+                    : addExpense
+                }
+              />
+            );
+          })()
+        ) : (
+          <BudgetGroups
+            scope="expense"
+            organization={organization}
+            showPersonSort={data.people.length > 0}
+            kind="cost"
+            annual={annual}
+            editMode={editSections.expense}
+            onToggleEdit={() => toggleEditSection("expense")}
+            openRowId={openSwipeRowId}
+            onOpenRow={setOpenSwipeRowId}
+            rows={operatingGroupRows}
+          />
+        )
+      ) : null}
+
+      {activeTab === "debt" ? (
+        filteredDebtRows.length === 0 ? (
+          <EmptyState
+            icon="business-outline"
+            title={tr("Ingen lån eller gjeld registrert", "No loans or debt recorded")}
+            subtitle={tr(
+              "Legg til boliglån, billån, studielån eller annen gjeld og fordel i renteutgift og avdrag.",
+              "Add mortgage, car loan, student loan, or other debt and split into interest and principal.",
+            )}
+            actionLabel={tr("Legg til lån", "Add loan")}
+            actionIcon="add"
+            onAction={addDebt}
+          />
+        ) : (
+          <View style={BS.ledgerStack}>
+            {/* Debt summary card: Total payment split into Interest (cost) vs Principal (wealth) */}
+            <View style={BS.debtSummaryCard}>
+              <View style={BS.debtSummaryTop}>
+                <View>
+                  <Text style={BS.balanceSubtitle}>
+                    {tr("Total termin til lån og gjeld", "Total loan payments")}
+                  </Text>
+                  <Text style={BS.debtSummaryTotal}>
+                    {kr(Math.round(debt.total))}
+                    <Text style={BS.debtSummaryUnit}>{unit}</Text>
+                  </Text>
+                </View>
+                <Text style={BS.debtSummaryCount}>
+                  {countText(
+                    filteredDebtRows.length,
+                    tr("lån", "loan"),
+                    tr("lån", "loans"),
+                  )}
+                </Text>
+              </View>
+              {debt.total > 0 ? (
+                <>
+                  <View style={[BS.debtTrack, { height: 8, marginTop: 12 }]}>
+                    {debt.interest + debt.unsplit > 0 ? (
+                      <View
+                        style={[
+                          BS.debtSeg,
+                          {
+                            flex: Math.max(1, debt.interest + debt.unsplit),
+                            backgroundColor: C.amber,
+                          },
+                        ]}
+                      />
+                    ) : null}
+                    {debt.principal > 0 ? (
+                      <View
+                        style={[
+                          BS.debtSeg,
+                          {
+                            flex: Math.max(1, debt.principal),
+                            backgroundColor: C.green,
+                          },
+                        ]}
+                      />
+                    ) : null}
+                  </View>
+                  <View style={BS.debtSummaryCols}>
+                    <View style={BS.kpiCol}>
+                      <Text style={BS.kpiLabel}>
+                        {tr("Renteutgift", "Interest cost")}
+                      </Text>
+                      <Text style={[BS.kpiValue, { color: C.amber }]}>
+                        {kr(Math.round(debt.interest + debt.unsplit))}
+                      </Text>
+                      <Text style={BS.kpiSub}>
+                        {debt.unsplit > 0 && debt.interest === 0
+                          ? tr("Ikke fordelt ennå", "Not split yet")
+                          : tr("Regnes som kostnad", "Counts as cost")}
+                      </Text>
+                    </View>
+                    <View style={[BS.kpiCol, BS.kpiColBorder]}>
+                      <Text style={BS.kpiLabel}>
+                        {tr("Avdrag (til formue)", "Principal (to wealth)")}
+                      </Text>
+                      <Text style={[BS.kpiValue, { color: C.green }]}>
+                        {kr(Math.round(debt.principal))}
+                      </Text>
+                      <Text style={BS.kpiSub}>
+                        {tr("Bygger formue", "Builds net worth")}
+                      </Text>
+                    </View>
+                  </View>
+                </>
+              ) : null}
+            </View>
+
+            <View style={BS.ledgerCard}>
+              {filteredDebtRows.map(({ row, share }, idx) =>
+                renderDebtRow(row, share, idx === 0),
+              )}
+            </View>
+          </View>
+        )
+      ) : null}
+
+      {activeTab === "saving" ? (
+        savingGroupRows.length === 0 ? (
+          (() => {
+            const isFiltered = !isAllPersonFilter(personFilter);
+            const selectedIds = getSelectedFilterIds(personFilter);
+            const isSharedOnly =
+              selectedIds.length === 1 && selectedIds[0] === "shared";
+            return (
+              <EmptyState
+                icon={isBusiness ? "wallet-outline" : "flag-outline"}
+                title={
+                  isFiltered && data.goals.some((g) => g.monthly > 0)
+                    ? isSharedOnly
+                      ? isBusiness
+                        ? tr("Ingen felles avsetninger", "No shared reserves")
+                        : tr("Ingen felles sparing", "No shared savings")
+                      : isBusiness
+                        ? tr(
+                            "Ingen avsetninger for dette valget",
+                            "No reserves for this selection",
+                          )
+                        : tr(
+                            "Ingen sparing for dette valget",
+                            "No savings for this selection",
+                          )
+                    : isBusiness
+                      ? tr(
+                          "Ingen faste avsetninger ennå",
+                          "No recurring reserves yet",
+                        )
+                      : tr("Ingen fast sparing ennå", "No fixed savings yet")
+                }
+                subtitle={
+                  isFiltered && data.goals.some((g) => g.monthly > 0)
+                    ? tr(
+                        "Velg «Alle» i toppteksten eller legg til en post.",
+                        "Select “All” in the header or add an item.",
+                      )
+                    : isBusiness
+                      ? tr(
+                          "Sett av fast per måned til skatt, MVA, driftsbuffer eller planlagte investeringer.",
+                          "Set aside monthly amounts for taxes, VAT, operating reserves, or planned investments.",
+                        )
+                      : tr(
+                          "Opprett et sparemål eller månedlig fondstrekk for å bygge tilgjengelig egenkapital.",
+                          "Create a savings goal or recurring deposit to build usable equity.",
+                        )
+                }
+                actionLabel={
+                  isFiltered && data.goals.some((g) => g.monthly > 0)
+                    ? tr("Vis alle", "Show all")
+                    : isBusiness
+                      ? tr("Legg til avsetning", "Add reserve")
+                      : tr("Legg til sparing", "Add savings")
+                }
+                actionIcon={
+                  isFiltered && data.goals.some((g) => g.monthly > 0)
+                    ? "people-outline"
+                    : "add"
+                }
+                onAction={
+                  isFiltered && data.goals.some((g) => g.monthly > 0)
+                    ? onResetPersonFilter
+                    : addGoal
+                }
+              />
+            );
+          })()
+        ) : (
+          <BudgetGroups
+            scope="goal"
+            organization={organization}
+            showPersonSort={data.people.length > 0}
+            kind="amount"
+            annual={annual}
+            editMode={editSections.saving}
+            onToggleEdit={() => toggleEditSection("saving")}
+            openRowId={openSwipeRowId}
+            onOpenRow={setOpenSwipeRowId}
+            rows={savingGroupRows}
+          />
+        )
+      ) : null}
+
+      {/* 5. COMPACT ANNUAL OVERVIEW CARD (Monthly mode only) */}
+      {!annual ? (
+        <View style={BS.annualCard}>
+          <View style={BS.annualHead}>
+            <Text style={BS.annualTitle}>
+              {tr(`Helårsbilde ${budget.year}`, `Full year ${budget.year}`)}
+            </Text>
+            {onToggleAnnual ? (
+              <Pressable
+                onPress={onToggleAnnual}
+                hitSlop={8}
+                accessibilityRole="button"
+                style={({ pressed }) => pressed && S.pressedSubtle}
+              >
+                <Text style={BS.annualLink}>
+                  {tr("Vis årsbudsjett ›", "View annual ›")}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <View style={BS.annualGrid}>
+            <View style={BS.annualCell}>
+              <Text style={BS.annualCellLabel}>
+                {isBusiness ? tr("Omsetning", "Revenue") : tr("Inntekt", "Income")}
+              </Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={BS.annualCellVal}
+              >
+                {kr(Math.round(annualTotals.income))}
+              </Text>
+            </View>
+            <View style={BS.annualCell}>
+              <Text style={BS.annualCellLabel}>
+                {tr("Kostnader", "Costs")}
+              </Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={BS.annualCellVal}
+              >
+                {kr(Math.round(annualDebt.realCost))}
+              </Text>
+            </View>
+            <View style={BS.annualCell}>
+              <Text style={BS.annualCellLabel}>
+                {isBusiness
+                  ? tr("Avsetninger", "Reserves")
+                  : tr("Egenkapital", "Equity")}
+              </Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={[BS.annualCellVal, { color: C.savingBlue }]}
+              >
+                {kr(Math.round(annualTotals.saving))}
+              </Text>
+            </View>
+            <View style={BS.annualCell}>
+              <Text style={BS.annualCellLabel}>
+                {isBusiness ? tr("Avdrag", "Principal") : tr("Formue", "Wealth")}
+              </Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={[BS.annualCellVal, { color: C.green }]}
+              >
+                {kr(Math.round(annualDebt.principal))}
+              </Text>
+            </View>
+          </View>
+        </View>
+      ) : null}
 
       <BudgetDetailModal
         selected={selected}
         annual={annual}
         close={() => setSelectedTarget(null)}
       />
-
-      {!annual ? (
-        <View style={S.yearRow}>
-          <Text style={S.yearLabel}>
-            {isBusiness
-              ? tr(
-                  `Årlig omsetning (${budget.year})`,
-                  `Annual revenue (${budget.year})`,
-                )
-              : tr(
-                  `Årlig inntekt (${budget.year})`,
-                  `Annual income (${budget.year})`,
-                )}
-          </Text>
-          <Text style={S.yearValue}>{kr(Math.round(annualTotals.income))}</Text>
-          <Text style={S.yearLabel}>
-            {isBusiness
-              ? tr(
-                  `Årlige kostnader (${budget.year})`,
-                  `Annual costs (${budget.year})`,
-                )
-              : tr(
-                  `Årlige utgifter (${budget.year})`,
-                  `Annual expenses (${budget.year})`,
-                )}
-          </Text>
-          <Text style={S.yearValue}>
-            {kr(Math.round(annualTotals.expense))}
-          </Text>
-          <Text style={S.yearLabel}>
-            {isBusiness
-              ? tr(
-                  `Årlige avsetninger (${budget.year})`,
-                  `Annual reserves (${budget.year})`,
-                )
-              : tr(
-                  `Årlig sparing (${budget.year})`,
-                  `Annual savings (${budget.year})`,
-                )}
-          </Text>
-          <Text style={S.yearValue}>{kr(Math.round(annualTotals.saving))}</Text>
-        </View>
-      ) : null}
     </>
-  );
-}
-
-function BudgetHero({
-  label,
-  value,
-  detail,
-  color,
-  open,
-  onPress,
-  onAdd,
-  onInfo,
-}: {
-  label: string;
-  value: number;
-  detail: string;
-  color: string;
-  open: boolean;
-  onPress?: () => void;
-  onAdd?: () => void;
-  onInfo?: () => void;
-}) {
-  const { tr } = useI18n();
-  const content = (
-    <>
-      <View style={[S.flex, { minWidth: 0, paddingRight: 10 }]}>
-        <Text style={S.budgetHeroLabel}>{label}</Text>
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.72}
-          style={S.budgetHeroValue}
-        >
-          {kr(Math.round(value))}
-        </Text>
-        {detail ? <Text style={S.budgetHeroDetail}>{detail}</Text> : null}
-      </View>
-      <View style={S.budgetHeroRightCol}>
-        <View style={S.budgetHeroActions}>
-          {onInfo ? (
-            <Pressable
-              onPress={(e) => {
-                e.stopPropagation();
-                onInfo();
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={tr(
-                "Slik beregnes til overs",
-                "How left over is calculated",
-              )}
-              style={({ pressed }) => [
-                S.budgetInfoButton,
-                pressed && S.pressedSoft,
-              ]}
-            >
-              <Ionicons
-                name="help-circle-outline"
-                size={22}
-                color={C.heroMuted}
-              />
-            </Pressable>
-          ) : null}
-          {onAdd ? (
-            <Pressable
-              onPress={(e) => {
-                e.stopPropagation();
-                onAdd();
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={tr("Legg til", "Add")}
-              style={({ pressed }) => [
-                S.heroAddButton,
-                pressed && S.pressedSoft,
-              ]}
-            >
-              <Ionicons name="add" size={26} color={C.white} />
-            </Pressable>
-          ) : null}
-          {onPress ? (
-            <Ionicons
-              name={open ? "chevron-up" : "chevron-down"}
-              size={22}
-              color={C.heroMuted}
-            />
-          ) : null}
-        </View>
-      </View>
-    </>
-  );
-
-  if (!onPress) {
-    return <View style={[S.budgetHero, { backgroundColor: color }]}>{content}</View>;
-  }
-
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      style={({ pressed }) => [
-        S.budgetHero,
-        { backgroundColor: color },
-        pressed && S.pressedSoft,
-      ]}
-    >
-      {content}
-    </Pressable>
   );
 }
 
@@ -1544,9 +2346,7 @@ function BudgetGroups({
 
   const sectionHeading =
     scope === "income"
-      ? isBusiness
-        ? tr("Inntektsposter", "Revenue items")
-        : tr("Inntektsposter", "Income items")
+      ? tr("Poster", "Items")
       : scope === "goal"
         ? isBusiness
           ? tr("Avsetninger", "Reserves")
@@ -1670,3 +2470,547 @@ function BudgetGroups({
     </View>
   );
 }
+
+const BS = StyleSheet.create(
+  applyBrandTypography({
+    balanceCard: {
+      backgroundColor: C.surface,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: C.cardHairline,
+      padding: 16,
+      marginBottom: 14,
+    },
+    balanceTop: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    balanceHeroCol: {
+      flex: 1,
+      minWidth: 0,
+    },
+    balanceSubtitle: {
+      fontSize: 13,
+      fontWeight: "500",
+      color: C.muted,
+    },
+    balanceValue: {
+      fontSize: 32,
+      fontWeight: "800",
+      letterSpacing: -0.9,
+      marginTop: 2,
+      fontVariant: ["tabular-nums"],
+    },
+    businessMarginLine: {
+      fontSize: 13,
+      fontWeight: "500",
+      color: C.sub,
+      marginTop: 4,
+      fontVariant: ["tabular-nums"],
+    },
+    formulaPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 11,
+      paddingVertical: 7,
+      borderRadius: 99,
+      backgroundColor: C.bg,
+    },
+    formulaPillOpen: {
+      backgroundColor: C.pale,
+    },
+    formulaPillText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: C.sub,
+    },
+    formulaBox: {
+      marginTop: 14,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: C.cardHairline,
+      gap: 6,
+    },
+    formulaRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 12,
+    },
+    formulaLabel: {
+      fontSize: 13,
+      color: C.sub,
+      flex: 1,
+    },
+    formulaVal: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: C.sub,
+      fontVariant: ["tabular-nums"],
+    },
+    formulaDivider: {
+      height: 1,
+      backgroundColor: C.cardHairline,
+      marginVertical: 4,
+    },
+    formulaResultLabel: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: C.ink,
+    },
+    formulaResultVal: {
+      fontSize: 14,
+      fontWeight: "800",
+      fontVariant: ["tabular-nums"],
+    },
+    barSection: {
+      marginTop: 16,
+    },
+    barHeadRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 7,
+      gap: 8,
+    },
+    barCaption: {
+      fontSize: 13,
+      color: C.sub,
+      fontVariant: ["tabular-nums"],
+    },
+    barRightPct: {
+      fontSize: 13,
+      fontWeight: "700",
+      fontVariant: ["tabular-nums"],
+    },
+    stackedTrack: {
+      height: 9,
+      borderRadius: 99,
+      backgroundColor: C.track,
+      flexDirection: "row",
+      overflow: "hidden",
+      gap: 2,
+    },
+    stackedSeg: {
+      height: "100%",
+    },
+    legendRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 12,
+      rowGap: 6,
+      marginTop: 9,
+    },
+    legendItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+    },
+    legendDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 4,
+    },
+    legendText: {
+      fontSize: 13,
+      color: C.sub,
+    },
+    kpiRow: {
+      flexDirection: "row",
+      marginTop: 16,
+      paddingTop: 14,
+      borderTopWidth: 1,
+      borderTopColor: C.cardHairline,
+    },
+    kpiCol: {
+      flex: 1,
+      minWidth: 0,
+      paddingRight: 8,
+    },
+    kpiColBorder: {
+      paddingLeft: 10,
+      paddingRight: 4,
+      borderLeftWidth: 1,
+      borderLeftColor: C.cardHairline,
+    },
+    kpiLabel: {
+      fontSize: 13,
+      fontWeight: "500",
+      color: C.muted,
+    },
+    kpiValue: {
+      fontSize: 16,
+      fontWeight: "800",
+      color: C.ink,
+      marginTop: 3,
+      fontVariant: ["tabular-nums"],
+    },
+    kpiSub: {
+      fontSize: 12.5,
+      color: C.sub,
+      marginTop: 2,
+    },
+    tabsScroll: {
+      marginHorizontal: -20,
+      marginBottom: 14,
+    },
+    tabsScrollContent: {
+      paddingHorizontal: 20,
+      minWidth: "100%",
+    },
+    tabsTrack: {
+      flexDirection: "row",
+      backgroundColor: C.surfaceStrong,
+      borderRadius: 14,
+      padding: 3,
+      borderWidth: 1,
+      borderColor: C.cardHairline,
+      flex: 1,
+    },
+    tabItem: {
+      flex: 1,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      borderRadius: 11,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    tabItemActive: {
+      backgroundColor: C.surface,
+      shadowColor: C.ink,
+      shadowOpacity: 0.06,
+      shadowRadius: 3,
+      shadowOffset: { width: 0, height: 1 },
+      elevation: 1,
+    },
+    tabText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: C.sub,
+    },
+    tabTextActive: {
+      color: C.dark,
+      fontWeight: "700",
+    },
+    toolbarRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 10,
+      gap: 10,
+    },
+    toolbarTitle: {
+      fontSize: 17,
+      fontWeight: "700",
+      color: C.ink,
+      flex: 1,
+    },
+    addPrimaryBtn: {
+      backgroundColor: C.dark,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 11,
+    },
+    addPrimaryText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: C.white,
+    },
+    quickChooser: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      marginBottom: 12,
+      backgroundColor: C.surface,
+      borderRadius: 14,
+      padding: 10,
+      borderWidth: 1,
+      borderColor: C.cardHairline,
+    },
+    quickChooserBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 11,
+      paddingVertical: 8,
+      borderRadius: 10,
+      backgroundColor: C.bg,
+    },
+    quickChooserText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: C.ink,
+    },
+    ledgerStack: {
+      gap: 12,
+    },
+    ledgerCard: {
+      backgroundColor: C.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: C.cardHairline,
+      overflow: "hidden",
+    },
+    ledgerCardHead: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 15,
+      paddingVertical: 13,
+      borderBottomWidth: 1,
+      borderBottomColor: C.cardHairline,
+      gap: 10,
+    },
+    ledgerHeadLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      flex: 1,
+      minWidth: 0,
+    },
+    sectionDot: {
+      width: 9,
+      height: 9,
+      borderRadius: 5,
+    },
+    ledgerHeadTitle: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: C.ink,
+    },
+    ledgerHeadPct: {
+      fontSize: 13,
+      fontWeight: "500",
+      color: C.muted,
+      fontVariant: ["tabular-nums"],
+    },
+    ledgerHeadCount: {
+      fontSize: 13,
+      fontWeight: "500",
+      color: C.muted,
+      fontVariant: ["tabular-nums"],
+    },
+    ledgerHeadTotal: {
+      fontSize: 15,
+      fontWeight: "800",
+      color: C.ink,
+      fontVariant: ["tabular-nums"],
+    },
+    ledgerRow: {
+      paddingHorizontal: 15,
+      paddingVertical: 12,
+    },
+    ledgerRowDivider: {
+      borderTopWidth: 1,
+      borderTopColor: C.cardHairline,
+    },
+    ledgerRowTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    ledgerRowLeft: {
+      flex: 1,
+      minWidth: 0,
+    },
+    rowTitle: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: C.ink,
+    },
+    rowSub: {
+      fontSize: 13,
+      color: C.muted,
+      marginTop: 2,
+    },
+    ledgerRowRight: {
+      alignItems: "flex-end",
+      flexShrink: 0,
+    },
+    rowValue: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: C.ink,
+      fontVariant: ["tabular-nums"],
+    },
+    rowUnit: {
+      fontSize: 12.5,
+      color: C.muted,
+      marginTop: 1,
+    },
+    ledgerEmptyRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 15,
+      paddingVertical: 14,
+    },
+    ledgerEmptyText: {
+      fontSize: 13,
+      color: C.muted,
+    },
+    ledgerEmptyAction: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: C.green,
+    },
+    ledgerCardFooter: {
+      paddingHorizontal: 15,
+      paddingVertical: 11,
+      borderTopWidth: 1,
+      borderTopColor: C.cardHairline,
+      backgroundColor: "#F8FAF8",
+    },
+    ledgerFooterLink: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: C.green,
+    },
+    debtBarWrap: {
+      marginTop: 10,
+    },
+    debtTrack: {
+      height: 5,
+      borderRadius: 99,
+      backgroundColor: C.track,
+      flexDirection: "row",
+      overflow: "hidden",
+      gap: 2,
+    },
+    debtSeg: {
+      height: "100%",
+    },
+    debtSplitLabels: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 6,
+      gap: 8,
+    },
+    debtSplitText: {
+      fontSize: 12.5,
+      fontWeight: "600",
+      fontVariant: ["tabular-nums"],
+    },
+    debtUnsplitRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 8,
+      gap: 8,
+    },
+    debtUnsplitHint: {
+      fontSize: 12.5,
+      color: C.muted,
+    },
+    debtSplitAction: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: C.green,
+    },
+    debtFooterRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingHorizontal: 15,
+      paddingVertical: 11,
+      borderTopWidth: 1,
+      borderTopColor: C.cardHairline,
+      backgroundColor: "#F8FAF8",
+      gap: 10,
+    },
+    debtFooterText: {
+      fontSize: 13,
+      color: C.sub,
+      fontVariant: ["tabular-nums"],
+    },
+    debtSummaryCard: {
+      backgroundColor: C.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: C.cardHairline,
+      padding: 15,
+    },
+    debtSummaryTop: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+      gap: 10,
+    },
+    debtSummaryTotal: {
+      fontSize: 22,
+      fontWeight: "800",
+      color: C.ink,
+      marginTop: 2,
+      fontVariant: ["tabular-nums"],
+    },
+    debtSummaryUnit: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: C.muted,
+    },
+    debtSummaryCount: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: C.muted,
+    },
+    debtSummaryCols: {
+      flexDirection: "row",
+      marginTop: 14,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: C.cardHairline,
+    },
+    annualCard: {
+      backgroundColor: C.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: C.cardHairline,
+      padding: 15,
+      marginTop: 16,
+    },
+    annualHead: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 12,
+    },
+    annualTitle: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: C.ink,
+    },
+    annualLink: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: C.green,
+    },
+    annualGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      rowGap: 12,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: C.cardHairline,
+    },
+    annualCell: {
+      width: "50%",
+      paddingRight: 8,
+    },
+    annualCellLabel: {
+      fontSize: 13,
+      color: C.muted,
+    },
+    annualCellVal: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: C.ink,
+      marginTop: 2,
+      fontVariant: ["tabular-nums"],
+    },
+  }),
+);

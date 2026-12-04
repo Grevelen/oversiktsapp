@@ -34,7 +34,7 @@ export type OverviewCardTone = "neutral" | "positive" | "warning" | "danger";
 export type OverviewCardAction =
   | { type: "statistics" }
   | { type: "budget" }
-  | { type: "budgetSection"; section: "income" | "expense" | "saving" }
+  | { type: "budgetSection"; section: "income" | "expense" | "debt" | "saving" }
   | { type: "tab"; tab: Tab }
   | { type: "add"; kind: Exclude<FormKind, null> }
   | { type: "people" };
@@ -1837,8 +1837,8 @@ export function buildOverviewDashboard({
                 ),
               }
             : undefined,
-          action: { type: "budgetSection", section: "expense" },
-          actionLabel: tr("Se lån", "View loans"),
+          action: { type: "budgetSection", section: "debt" },
+          actionLabel: tr("Se lån og gjeld", "View loans & debt"),
         };
       }
 
