@@ -3,9 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Overs – Calm financial clarity, no bank linking required</title>
+  <title>Overs | Calm financial clarity without bank linking</title>
   <meta name="description" content="Overs brings income, expenses, insurance, subscriptions, and savings together in one calm overview. Works offline without an account or bank connection, with optional cloud sync and shared budgets.">
-  <meta name="theme-color" content="#173D32">
+  <meta name="theme-color" content="#0B3427">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="icon" type="image/png" href="/assets/icon.png">
   <link rel="apple-touch-icon" href="/assets/icon.png">
   <link rel="stylesheet" href="/styles.css">
@@ -13,89 +16,208 @@
   <link rel="alternate" hreflang="en" href="https://oversfinance.no/en/">
 </head>
 <body>
-  <header class="site-header">
+  <header class="site-header site-header--hero">
     <div class="wrap nav">
       <a class="brand" href="/en/">
         <img src="/assets/icon.png" alt="Overs icon">
         <span>Overs</span>
       </a>
       <nav class="nav-links" aria-label="Main navigation">
-        <a href="#features">Features</a>
+        <a href="#features" class="nav-hide-sm">Features</a>
+        <a href="#budgets" class="nav-hide-sm">Budgets</a>
         <a href="/en/support">Support</a>
         <a href="/en/privacy">Privacy</a>
-        <a href="/en/terms">Terms</a>
-        <a class="lang-pill" href="/" lang="nb">Norsk</a>
+        <a class="lang-link" href="/" lang="nb">Norsk</a>
       </nav>
     </div>
   </header>
 
-  <main class="wrap">
-    <section class="hero">
-      <div class="eyebrow">Personal finance · no bank linking</div>
-      <h1>See what’s actually left over.</h1>
-      <p class="hero-lead">Overs gathers your income, expenses, insurance, subscriptions, and savings in one calm, structured overview — without bank logins, ads, or clutter.</p>
-      <div class="hero-actions">
-        <a class="btn btn-light" href="https://apps.apple.com/app/id6829312788" rel="noopener">Download on the App Store</a>
-        <a class="btn btn-outline-light" href="/en/privacy">Read privacy policy</a>
-      </div>
-      <div class="trust-row">
-        <span>• Works locally with no account required</span>
-        <span>• Zero bank logins or card details</span>
-        <span>• Optional cloud sync & shared budgets</span>
-      </div>
-    </section>
-
-    <section class="section" id="features">
-      <p class="section-kicker">Everything that matters</p>
-      <h2>Designed for clarity and calm</h2>
-      <p class="section-lead">Start solo in under a minute, and expand whenever you need — with multiple budget sheets, people, departments, and real-time sync across devices.</p>
-      <div class="grid-3">
-        <article class="card">
-          <div class="card-badge" aria-hidden="true">€</div>
-          <h3>Monthly & annual budgets</h3>
-          <p>Track recurring and one-time income, expenses, and savings. Switch seamlessly between monthly and yearly totals.</p>
-        </article>
-        <article class="card">
-          <div class="card-badge" aria-hidden="true">✓</div>
-          <h3>Insurance & subscriptions</h3>
-          <p>Keep recurring policies, memberships, and renewal dates organized so you always see their combined cost.</p>
-        </article>
-        <article class="card">
-          <div class="card-badge" aria-hidden="true">↗</div>
-          <h3>Savings & goals</h3>
-          <p>Follow recurring savings, emergency funds, and specific targets with clear progress and projected completion dates.</p>
-        </article>
-        <article class="card">
-          <div class="card-badge" aria-hidden="true">▤</div>
-          <h3>Multiple budget sheets</h3>
-          <p>Keep personal finances, family budgets, side projects, or business sheets cleanly separated — and move entries between them.</p>
-        </article>
-        <article class="card">
-          <div class="card-badge" aria-hidden="true">◎</div>
-          <h3>People & departments</h3>
-          <p>Assign entries to household members or departments, split shared costs by percentage, and review clear statistics.</p>
-        </article>
-        <article class="card">
-          <div class="card-badge" aria-hidden="true">⚿</div>
-          <h3>Private by default</h3>
-          <p>Everything stays on your device. Sign in with Apple, Google, or email only when you want cloud backup or shared budgets.</p>
-        </article>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="callout">
-        <strong>Clear overview — not financial advice.</strong> Overs organizes and summarizes the figures you enter yourself. The app does not provide financial advice, product recommendations, or investment guidance.
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="split-banner">
-        <div>
-          <h3>Questions or feedback?</h3>
-          <p>Browse answers about cloud sync, shared budgets, and account deletion, or reach out directly by email.</p>
+  <main>
+    <section class="hero-stage">
+      <div class="wrap">
+        <div class="hero-header">
+          <h1>See what stays left over.</h1>
+          <p class="hero-copy">Bring income, expenses, insurance, subscriptions, and savings into one calm overview with no bank linking or account required.</p>
+          <div class="hero-cta">
+            <a class="btn btn-light" href="https://apps.apple.com/app/id6829312788" rel="noopener">Download on the App Store</a>
+          </div>
         </div>
-        <a class="btn btn-primary" href="/en/support">Visit support</a>
+
+        <div class="workbench" data-workbench aria-label="Interactive Overs preview">
+          <div class="workbench-bar">
+            <div class="segmented" role="group" aria-label="Select budget type">
+              <button type="button" data-mode="personal" aria-pressed="true">Personal</button>
+              <button type="button" data-mode="family" aria-pressed="false">Family</button>
+              <button type="button" data-mode="business" aria-pressed="false">Business</button>
+            </div>
+            <div class="segmented" role="group" aria-label="Select period">
+              <button type="button" data-period="month" aria-pressed="true">Month</button>
+              <button type="button" data-period="year" aria-pressed="false">Year</button>
+            </div>
+          </div>
+
+          <div class="workbench-grid">
+            <div class="workbench-summary">
+              <div>
+                <p class="wb-sheet-title" data-wb-title>Personal budget · Left over</p>
+                <p class="wb-net-amount tabular" data-wb-net>€1,000 / mo</p>
+                <p class="wb-net-sub" data-wb-sub>Remaining after fixed expenses, plans, and savings each month</p>
+              </div>
+
+              <div class="wb-bar-wrap">
+                <div class="wb-bar" aria-hidden="true">
+                  <div class="wb-bar-seg wb-bar-seg--expense" data-seg-expense style="width: 58%"></div>
+                  <div class="wb-bar-seg wb-bar-seg--saving" data-seg-saving style="width: 18%"></div>
+                  <div class="wb-bar-seg wb-bar-seg--left" data-seg-left style="width: 24%"></div>
+                </div>
+                <div class="wb-bar-legend tabular">
+                  <span class="wb-legend-item"><span class="wb-dot" style="background: var(--dark)"></span>Expenses <strong data-pct-expense>58%</strong></span>
+                  <span class="wb-legend-item"><span class="wb-dot" style="background: var(--fjord)"></span>Savings <strong data-pct-saving>18%</strong></span>
+                  <span class="wb-legend-item"><span class="wb-dot" style="background: var(--accent-light)"></span>Left over <strong data-pct-left>24%</strong></span>
+                </div>
+              </div>
+
+              <div class="wb-metrics">
+                <div>
+                  <span class="wb-metric-label">Income</span>
+                  <span class="wb-metric-value" data-wb-income>€4,200</span>
+                </div>
+                <div>
+                  <span class="wb-metric-label">Expenses</span>
+                  <span class="wb-metric-value" data-wb-expenses>€2,450</span>
+                </div>
+                <div>
+                  <span class="wb-metric-label">Savings</span>
+                  <span class="wb-metric-value" data-wb-saving>€750</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="workbench-rows">
+              <div class="wb-rows-head">
+                <span>Summary of entries</span>
+                <span data-wb-period-label>Monthly total</span>
+              </div>
+              <ul class="wb-list" data-wb-list></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="features">
+      <div class="wrap editorial-split">
+        <div class="editorial-sticky">
+          <h2 class="section-title">Designed for clarity and calm.</h2>
+          <p class="section-intro">Start solo in under a minute. Add multiple budgets, people, departments, and optional cloud sync whenever you need them.</p>
+        </div>
+
+        <div class="ledger-list">
+          <article class="ledger-item">
+            <h3>Monthly and annual budgets</h3>
+            <p>Track recurring and one-time income, expenses, and savings. Switch between monthly and yearly totals with a single tap.</p>
+          </article>
+          <article class="ledger-item">
+            <h3>Insurance and subscriptions</h3>
+            <p>Keep recurring policies, providers, renewal dates, and memberships organized so you always see their combined cost.</p>
+          </article>
+          <article class="ledger-item">
+            <h3>Savings and goals</h3>
+            <p>Follow recurring savings, cash accounts, emergency funds, and specific targets with clear progress and projected dates.</p>
+          </article>
+          <article class="ledger-item">
+            <h3>Multiple budgets</h3>
+            <p>Keep personal finances, family budgets, side projects, or business operations cleanly separated, and move entries as needed.</p>
+          </article>
+          <article class="ledger-item">
+            <h3>People and departments</h3>
+            <p>Assign entries to household members or departments, split shared costs by percentage, and review clear category statistics.</p>
+          </article>
+          <article class="ledger-item">
+            <h3>Spreadsheet import</h3>
+            <p>Bring existing figures from Excel or CSV straight into Overs and sort them cleanly into matching categories.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band--dark" id="budgets">
+      <div class="wrap modes-grid">
+        <div>
+          <h2 class="section-title">One structure for personal, family, and business.</h2>
+          <p class="section-intro">Each budget keeps its own people or departments, currency, and targets. Business budgets unlock dedicated views for operating result, margin, ex. VAT totals, and cash runway.</p>
+        </div>
+
+        <table class="modes-table" aria-label="Overview of budget modes in Overs">
+          <thead>
+            <tr>
+              <th scope="col">Budget</th>
+              <th scope="col">Focus</th>
+              <th scope="col">Sync and sharing</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <span class="modes-sheet-name">Personal</span>
+                <span class="modes-sheet-desc">Individual finances</span>
+              </td>
+              <td>Income, expenses, insurance, subscriptions, and goals</td>
+              <td>Local or cloud</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="modes-sheet-name">Family</span>
+                <span class="modes-sheet-desc">Shared household</span>
+              </td>
+              <td>Member splits, shared costs, and 8-digit invite codes</td>
+              <td>Real-time sync</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="modes-sheet-name">Business</span>
+                <span class="modes-sheet-desc">Small company</span>
+              </td>
+              <td>Operating result ex. VAT, departments, agreements, and runway</td>
+              <td>Multiple members</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="band band--surface">
+      <div class="wrap principles-grid">
+        <div>
+          <h2 class="section-title">Private by default, synced when you choose.</h2>
+          <p class="section-intro">Overs never asks for bank logins, account numbers, or payment cards. You keep full ownership of your figures.</p>
+          <p class="sober-note"><strong>Clear overview, not financial advice.</strong> Overs organizes and summarizes the figures you enter yourself. The app does not provide financial advice, product recommendations, or investment guidance.</p>
+        </div>
+
+        <div class="principle-stack">
+          <div class="principle-block">
+            <h3>Works locally without an account</h3>
+            <p>While signed out, every entry stays exclusively on your phone. No ads, no third-party tracking across apps or websites.</p>
+          </div>
+          <div class="principle-block">
+            <h3>Optional cloud backup and shared budgets</h3>
+            <p>Sign in with Apple, Google, or a one-time email code only when you want EU/EEA cloud backup or real-time sharing with others.</p>
+          </div>
+          <div class="principle-block">
+            <h3>Full control over export and deletion</h3>
+            <p>Export everything as JSON or permanently delete your account and cloud data directly inside the app at any time.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band--compact">
+      <div class="wrap closing-panel">
+        <div>
+          <h2>Ready for calmer numbers?</h2>
+          <p>Download Overs for iPhone, or browse support, sync details, and privacy documentation.</p>
+        </div>
+        <a class="btn btn-primary" href="/en/download">Download Overs</a>
       </div>
     </section>
   </main>
@@ -104,12 +226,15 @@
     <div class="wrap footer-inner">
       <span>© 2026 Overs · oversfinance.no</span>
       <div class="footer-links">
+        <a href="/en/download">Download</a>
+        <a href="/en/support">Support</a>
         <a href="/en/privacy">Privacy</a>
         <a href="/en/terms">Terms</a>
-        <a href="/en/support">Support</a>
         <a href="mailto:hei@oversfinance.no">hei@oversfinance.no</a>
       </div>
     </div>
   </footer>
+
+  <script src="/app.js" defer></script>
 </body>
 </html>

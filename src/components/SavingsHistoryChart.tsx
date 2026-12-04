@@ -8,6 +8,7 @@ import {
 } from "../domain/savingsHistoryEngine";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
+import { applyBrandTypography } from "../theme/typography";
 
 const shortAxisDate = (dateStr: string): string => {
   const parts = dateStr.split(".");
@@ -281,20 +282,19 @@ export function SavingsHistoryChart({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create(applyBrandTypography({
   container: {
     marginTop: 12,
-    padding: 12,
-    borderRadius: 14,
+    padding: 13,
+    borderRadius: 16,
     backgroundColor: C.bg,
     borderWidth: 1,
     borderColor: C.cardHairline,
   },
   title: {
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.1,
     color: C.muted,
     marginBottom: 6,
   },
@@ -431,4 +431,4 @@ const styles = StyleSheet.create({
     marginTop: 4,
     lineHeight: 16,
   },
-});
+}));

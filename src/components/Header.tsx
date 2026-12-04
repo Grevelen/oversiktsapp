@@ -166,12 +166,12 @@ export function Header({
                       : "layers-outline"
                   }
                   size={13}
-                  color={C.green}
+                  color={C.dark}
                 />
                 <Text numberOfLines={1} style={S.headerBudgetText}>
                   {workspaceLabel}
                 </Text>
-                <Ionicons name="chevron-down" size={12} color={C.green} />
+                <Ionicons name="chevron-down" size={12} color={C.muted} />
               </Pressable>
             ) : null}
           </View>
@@ -204,7 +204,7 @@ export function Header({
               <Ionicons
                 name={cloudIcon}
                 size={18}
-                color={cloudSyncStatus === "error" ? C.red : C.green}
+                color={cloudSyncStatus === "error" ? C.red : C.dark}
               />
             </Pressable>
             <Pressable
@@ -221,7 +221,7 @@ export function Header({
               )}
               style={({ pressed }) => [S.avatar, pressed && S.pressedSoft]}
             >
-              <Ionicons name="menu-outline" size={21} color={C.green} />
+              <Ionicons name="menu-outline" size={21} color={C.dark} />
             </Pressable>
           </View>
         </View>

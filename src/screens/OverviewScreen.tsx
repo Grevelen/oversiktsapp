@@ -251,21 +251,21 @@ export function OverviewScreen({
 }
 
 const BENTO_ACCENT: Record<OverviewCardId, string> = {
-  "weekly-safe-spend": "#0C624E",
-  "money-leaks": "#0C624E",
-  "goals-on-track": "#2E5E8C",
-  "expense-split": "#2B7A78",
-  "upcoming-renewals": "#95610F",
-  "loan-breakdown": "#A8453C",
-  "fixed-baseline": "#5B6661",
-  "insurance-subs": "#6B4C7A",
-  "business-result": "#0C624E",
-  "break-even-runway": "#2E5E8C",
-  "owner-payout": "#0C624E",
-  "state-money": "#95610F",
-  departments: "#2B7A78",
-  "software-saas": "#6B4C7A",
-  "payroll-cogs": "#A8453C",
+  "weekly-safe-spend": "#0B6B50",
+  "money-leaks": "#0B6B50",
+  "goals-on-track": "#1F5E7A",
+  "expense-split": "#236B6E",
+  "upcoming-renewals": "#945F0B",
+  "loan-breakdown": "#B33A3A",
+  "fixed-baseline": "#5B6B65",
+  "insurance-subs": "#5E4973",
+  "business-result": "#0B6B50",
+  "break-even-runway": "#1F5E7A",
+  "owner-payout": "#0B6B50",
+  "state-money": "#945F0B",
+  departments: "#236B6E",
+  "software-saas": "#5E4973",
+  "payroll-cogs": "#B33A3A",
 };
 
 function BentoRingChart({

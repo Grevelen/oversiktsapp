@@ -1,12 +1,13 @@
 # Overs — Prosjektstatus og veikart
 
-> **Sist oppdatert:** 2026-12-01
+> **Sist oppdatert:** 2026-12-04
 > **Versjon:** `0.2.0` på TestFlight (`production`-kanal)
 > **TestFlight Auto-Deploy:** `ON` *(slås av ved App Store v1.0-lansering)*
 
 ---
 
 ## Hva som er ferdig (produktkjerne)
+- Full visuell overgang til **Nordisk kalk & dyp skog** (`#F3F5F3` / `#FFFFFF` / `#0B3427` / `#0B6B50`) og **`Plus Jakarta Sans`** på tvers av både hele appen og alle 10 sider på `oversfinance.no` (inkl. interaktiv hero-forhåndsvisning for Privat, Familie og Bedrift).
 - Multi-budsjett («Budsjetter») og «Personer og avdelinger» (`PersonKind`) med auto-oppretting av egen bruker ved første person.
 - Dedikert oppsett for **Bedriftsbudsjett** (`budgetType === "business"`) med egne 5 hovedfaner (`Oversikt`, `Resultat`, `Inntekter`, `Avtaler`, `Likviditet`), 4-stegs bedrifts-onboarding, `eks. mva`-skjemaer, driftsresultat med margin og likviditets-/runway-oversikt.
 - Solo-onboarding som standard + «Har du en invitasjonskode?» direkte på oversikten.

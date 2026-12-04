@@ -14,7 +14,7 @@ Compact project guide loaded automatically in every new chat. For current launch
 - `src/components/` — Modals (`MoreMenuModal`, `ItemFormModal`, `CloudStatusModal`, `StatisticsModal`), `Header`, `Common`, and `forms/` (`IncomeForm`, `ExpenseForm`, `InsuranceForm`, `SubscriptionForm`, `GoalForm`).
 - `src/screens/` — Main tab screens (`OverviewScreen`, etc.).
 - `src/services/` & `src/hooks/` — Supabase client, auth (`authService.ts`), cloud sync (`useCloudSync.ts`).
-- `src/i18n/` & `src/theme/` — Translations (`nb` + `en`), copy, warm-paper design tokens (`#EEE7D6`, `#FBF8F1`, `#173D32`, `#0C624E`).
+- `src/i18n/` & `src/theme/` — Translations (`nb` + `en`), copy, Nordisk kalk & dyp skog design tokens (`#F3F5F3`, `#FFFFFF`, `#0B3427`, `#0B6B50`) + `Plus Jakarta Sans`.
 - `supabase/` — SQL migrations and Edge Functions (e.g. Apple token revoke).
 - `tests/` — Unit tests (`node:test`).
 

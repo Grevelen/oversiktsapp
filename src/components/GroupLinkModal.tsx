@@ -18,6 +18,7 @@ import { GROUP_ICON_CHOICES, suggestGroupName } from "../domain/groupingEngine";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
+import { applyBrandTypography } from "../theme/typography";
 import { SheetHandle } from "./Common";
 
 export type GroupLinkCandidate = {
@@ -329,7 +330,7 @@ export function GroupLinkModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create(applyBrandTypography({
   intro: {
     fontSize: 12.5,
     lineHeight: 18,
@@ -338,13 +339,13 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 12,
-    fontWeight: "800",
+    fontWeight: "700",
     color: C.sub,
     marginBottom: 5,
   },
   input: {
     backgroundColor: C.white,
-    borderWidth: 1.25,
+    borderWidth: 1,
     borderColor: C.line,
     borderRadius: 14,
     paddingHorizontal: 13,
@@ -455,4 +456,4 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: C.red,
   },
-});
+}));

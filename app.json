@@ -7,7 +7,7 @@
     "splash": {
       "image": "./assets/images/icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#EEE7D6"
+      "backgroundColor": "#F3F5F3"
     },
     "orientation": "portrait",
     "scheme": [

@@ -51,14 +51,14 @@ export function NavBar({
             {item.name === "Budsjett" || item.name === "Resultat" ? (
               <MaterialCommunityIcons
                 name={isActive ? "file-table" : "file-table-outline"}
-                size={22}
-                color={isActive ? C.green : C.muted}
+                size={21}
+                color={isActive ? C.dark : C.muted}
               />
             ) : (
               <Ionicons
                 name={isActive ? ACTIVE_TAB_ICONS[item.name] : item.icon}
-                size={21}
-                color={isActive ? C.green : C.muted}
+                size={20}
+                color={isActive ? C.dark : C.muted}
               />
             )}
             <Text

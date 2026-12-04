@@ -23,6 +23,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
+import { applyBrandTypography } from "../theme/typography";
 
 const ONBOARDING_ART_1 = require("../../assets/images/onboarding-1.png");
 const ONBOARDING_ART_2 = require("../../assets/images/onboarding-2.png");
@@ -437,7 +438,7 @@ export function OnboardingFlow({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create(applyBrandTypography({
   root: {
     flex: 1,
     backgroundColor: C.bg,
@@ -459,7 +460,7 @@ const styles = StyleSheet.create({
     width: 6,
     height: 5,
     borderRadius: 999,
-    backgroundColor: "rgba(19, 35, 30, 0.2)",
+    backgroundColor: "rgba(11, 52, 39, 0.2)",
   },
   dotActive: {
     width: 24,
@@ -582,7 +583,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   primaryPillUnlocking: {
-    backgroundColor: "rgba(23, 61, 50, 0.24)",
+    backgroundColor: "rgba(11, 52, 39, 0.22)",
     shadowOpacity: 0.04,
   },
   primaryPillFill: {
@@ -603,4 +604,4 @@ const styles = StyleSheet.create({
   primaryPillTextUnlocking: {
     opacity: 0.92,
   },
-});
+}));

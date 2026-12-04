@@ -3,9 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Support & FAQ – Overs</title>
+  <title>Support & FAQ | Overs</title>
   <meta name="description" content="Frequently asked questions and support contact for Overs.">
-  <meta name="theme-color" content="#173D32">
+  <meta name="theme-color" content="#0B3427">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="icon" type="image/png" href="/assets/icon.png">
   <link rel="apple-touch-icon" href="/assets/icon.png">
   <link rel="stylesheet" href="/styles.css">
@@ -13,38 +16,37 @@
   <link rel="alternate" hreflang="en" href="https://oversfinance.no/en/support">
 </head>
 <body>
-  <header class="site-header">
+  <header class="site-header site-header--solid">
     <div class="wrap-narrow nav">
       <a class="brand" href="/en/">
         <img src="/assets/icon.png" alt="Overs icon">
         <span>Overs</span>
       </a>
       <nav class="nav-links" aria-label="Main navigation">
-        <a href="/en/">Home</a>
+        <a href="/en/" class="nav-hide-sm">Home</a>
         <a href="/en/support" aria-current="page">Support</a>
         <a href="/en/privacy">Privacy</a>
-        <a href="/en/terms">Terms</a>
-        <a class="lang-pill" href="/support" lang="nb">Norsk</a>
+        <a href="/en/terms" class="nav-hide-sm">Terms</a>
+        <a class="lang-link" href="/support" lang="nb">Norsk</a>
       </nav>
     </div>
   </header>
 
-  <main class="wrap-narrow">
-    <div class="doc-hero">
-      <p class="section-kicker">Support</p>
-      <h1>Help & frequently asked questions</h1>
-      <p class="doc-meta">Can’t find what you’re looking for? Email us at <a href="mailto:support@oversfinance.no">support@oversfinance.no</a>.</p>
+  <main class="wrap-narrow page-main">
+    <div class="doc-header">
+      <h1>Help and frequently asked questions</h1>
+      <p class="doc-meta">Cannot find what you are looking for? Email us at <a href="mailto:support@oversfinance.no">support@oversfinance.no</a>.</p>
     </div>
 
-    <section class="section" style="padding-top: 20px;">
+    <section class="faq-list" aria-label="Frequently asked questions">
       <details class="faq-item" open>
         <summary>Do I need an account or bank connection to use Overs?</summary>
-        <p>No. Overs works completely offline with no account required and never connects to your bank. Signing in (with Apple, Google, or an email one-time code) is only needed if you want cloud backup, multi-device sync, multiple budget sheets, or shared budgets.</p>
+        <p>No. Overs works completely offline with no account required and never connects to your bank. Signing in (with Apple, Google, or an email one-time code) is only needed if you want cloud backup, multi-device sync, multiple budgets, or shared budgets.</p>
       </details>
 
       <details class="faq-item">
         <summary>How do I create multiple budgets or share with family?</summary>
-        <p>Sign in under <strong>Menu → Account & cloud</strong>, then open <strong>Menu → Budgets</strong>. From there you can create additional budget sheets (e.g. <em>Family</em> or <em>Business</em>), generate an 8-digit invite code for others, or redeem a code you received.</p>
+        <p>Sign in under <strong>Menu → Account & cloud</strong>, then open <strong>Menu → Budgets</strong>. From there you can create additional budgets (for example <em>Family</em> or <em>Business</em>), generate an 8-digit invite code for others, or redeem a code you received.</p>
       </details>
 
       <details class="faq-item">
@@ -54,12 +56,12 @@
 
       <details class="faq-item">
         <summary>How do people and departments work?</summary>
-        <p>Inside each budget sheet you can add <strong>People</strong> (e.g. household members) or <strong>Departments</strong> (e.g. Ops, Sales, IT). Every entry can be marked as Shared, assigned to one person/department, or split by percentage across multiple — with full breakdowns in <strong>Statistics</strong>.</p>
+        <p>Inside each budget you can add <strong>People</strong> (for example household members) or <strong>Departments</strong> (for example Ops, Sales, IT). Every entry can be marked as Shared, assigned to one person or department, or split by percentage across multiple with full breakdowns in <strong>Statistics</strong>.</p>
       </details>
 
       <details class="faq-item">
         <summary>How do I export my data or delete my account?</summary>
-        <p>To export everything as JSON: open <strong>Menu → Data & privacy → Export my data</strong>. To permanently delete your account and cloud data: open <strong>Menu → Account & cloud → Delete account</strong>. If you own a shared budget with other members, remove those members (or delete the budget) first under <strong>Menu → Budgets</strong>.</p>
+        <p>To export everything as JSON: open <strong>Menu → Data & privacy → Export my data</strong>. To permanently delete your account and cloud data: open <strong>Menu → Account & cloud → Delete account</strong>. If you own a shared budget with other members, remove those members or delete the budget first under <strong>Menu → Budgets</strong>.</p>
       </details>
 
       <details class="faq-item">
@@ -68,17 +70,12 @@
       </details>
     </section>
 
-    <section class="section" style="padding-top: 8px;">
-      <div class="split-banner">
-        <div>
-          <h3>Get in touch directly</h3>
-          <p>Found a bug, have a feature idea, or need help with your account? We typically reply within 1–2 business days.</p>
-        </div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <a class="btn btn-primary" href="mailto:support@oversfinance.no?subject=Overs%20Support">Email support</a>
-          <a class="btn btn-secondary" href="mailto:privacy@oversfinance.no?subject=Overs%20Privacy">Privacy inquiry</a>
-        </div>
+    <section class="support-panel">
+      <div>
+        <h2>Get in touch directly</h2>
+        <p>Found a bug, have a feature idea, or need help with your account? We typically reply within 1 to 2 business days. For privacy requests, write to <a href="mailto:privacy@oversfinance.no">privacy@oversfinance.no</a>.</p>
       </div>
+      <a class="btn btn-primary" href="mailto:support@oversfinance.no?subject=Overs%20Support">Email support</a>
     </section>
   </main>
 

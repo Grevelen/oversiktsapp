@@ -363,13 +363,13 @@ const STATE_GOAL_KEYWORDS = [
 ];
 
 const COLORS = {
-  green: "#0C624E",
-  savingBlue: "#2E5E8C",
-  red: "#A8453C",
-  amber: "#95610F",
-  muted: "#5B6661",
-  purple: "#6B4C7A",
-  teal: "#2B7A78",
+  green: "#0B6B50",
+  savingBlue: "#1F5E7A",
+  red: "#B33A3A",
+  amber: "#945F0B",
+  muted: "#5B6B65",
+  purple: "#5E4973",
+  teal: "#236B6E",
 } as const;
 
 function isLoanOrDebtItem(item: BudgetItem): boolean {

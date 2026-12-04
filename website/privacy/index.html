@@ -3,9 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Personvernerklæring – Overs</title>
+  <title>Personvernerklæring | Overs</title>
   <meta name="description" content="Les hvordan Overs behandler personopplysninger, lokal lagring, valgfri skysynkronisering, delte budsjetter og sletting av konto.">
-  <meta name="theme-color" content="#173D32">
+  <meta name="theme-color" content="#0B3427">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="icon" type="image/png" href="/assets/icon.png">
   <link rel="apple-touch-icon" href="/assets/icon.png">
   <link rel="stylesheet" href="/styles.css">
@@ -13,30 +16,29 @@
   <link rel="alternate" hreflang="en" href="https://oversfinance.no/en/privacy">
 </head>
 <body>
-  <header class="site-header">
+  <header class="site-header site-header--solid">
     <div class="wrap-narrow nav">
       <a class="brand" href="/">
         <img src="/assets/icon.png" alt="Overs-ikon">
         <span>Overs</span>
       </a>
       <nav class="nav-links" aria-label="Hovednavigasjon">
-        <a href="/">Forside</a>
+        <a href="/" class="nav-hide-sm">Forside</a>
         <a href="/support">Støtte</a>
         <a href="/privacy" aria-current="page">Personvern</a>
-        <a href="/terms">Vilkår</a>
-        <a class="lang-pill" href="/en/privacy" lang="en">English</a>
+        <a href="/terms" class="nav-hide-sm">Vilkår</a>
+        <a class="lang-link" href="/en/privacy" lang="en">English</a>
       </nav>
     </div>
   </header>
 
-  <main class="wrap-narrow">
-    <div class="doc-hero">
-      <p class="section-kicker">Personvern</p>
+  <main class="wrap-narrow page-main">
+    <div class="doc-header">
       <h1>Personvernerklæring for Overs</h1>
       <p class="doc-meta">Sist oppdatert: 30. november 2026</p>
     </div>
 
-    <article class="doc-card">
+    <article class="doc-body">
       <h2>1. Behandlingsansvarlig og kontakt</h2>
       <p>Overs («vi», «oss») er ansvarlig for behandlingen av personopplysninger som beskrives i denne erklæringen. Har du spørsmål om personvern eller ønsker å utøve rettighetene dine, kan du kontakte oss på <a href="mailto:privacy@oversfinance.no">privacy@oversfinance.no</a>.</p>
 
@@ -52,7 +54,7 @@
       </ul>
 
       <h2>4. Formål og behandlingsgrunnlag</h2>
-      <p>Opplysningene behandles for å levere funksjonene du selv ber om – kontoinnlogging, sikkerhetskopiering og synkronisering mellom enheter, deling av budsjetter med personer du inviterer, samt sikkerhet og misbruksbeskyttelse (bl.a. hastighetsbegrensning på invitasjonskoder). Behandlingsgrunnlaget er avtale med deg (GDPR art. 6 nr. 1 bokstav b) og berettiget interesse i å sikre tjenesten (GDPR art. 6 nr. 1 bokstav f).</p>
+      <p>Opplysningene behandles for å levere funksjonene du selv ber om: kontoinnlogging, sikkerhetskopiering og synkronisering mellom enheter, deling av budsjetter med personer du inviterer, samt sikkerhet og misbruksbeskyttelse (bl.a. hastighetsbegrensning på invitasjonskoder). Behandlingsgrunnlaget er avtale med deg (GDPR art. 6 nr. 1 bokstav b) og berettiget interesse i å sikre tjenesten (GDPR art. 6 nr. 1 bokstav f).</p>
 
       <h2>5. Databehandlere og lagringsregion</h2>
       <ul>
@@ -63,7 +65,7 @@
       </ul>
 
       <h2>6. Delte budsjetter og invitasjonskoder</h2>
-      <p>Når du oppretter et ekstra budsjettark og velger å invitere andre, genereres en tilfeldig 8-sifret engangskode. Kun en kryptografisk hash av koden lagres. Koden utløper etter 24 timer og kan bare brukes én gang. Den som løser inn koden må være innlogget og aktivt bekrefte deltakelse, og får da lese- og redigeringstilgang til dataene i det aktuelle budsjettet. Ditt private budsjett forblir alltid separat.</p>
+      <p>Når du oppretter et ekstra budsjett og velger å invitere andre, genereres en tilfeldig 8-sifret engangskode. Kun en kryptografisk hash av koden lagres. Koden utløper etter 24 timer og kan bare brukes én gang. Den som løser inn koden må være innlogget og aktivt bekrefte deltakelse, og får da lese- og redigeringstilgang til dataene i det aktuelle budsjettet. Ditt private budsjett forblir alltid separat.</p>
 
       <h2>7. Sikkerhet</h2>
       <p>All kommunikasjon skjer kryptert over HTTPS/TLS. Tilgang til skydata håndheves i databasen med autentisering og Row Level Security (RLS), slik at private data kun er tilgjengelige for kontoeieren og delte budsjetter kun for medlemmer av det aktuelle budsjettet.</p>

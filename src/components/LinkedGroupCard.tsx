@@ -13,6 +13,7 @@ import { countText, kr } from "../domain/formatters";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
+import { applyBrandTypography } from "../theme/typography";
 import { useDragScroll } from "./DragScrollContext";
 
 export type OrganizationProps = {
@@ -150,12 +151,12 @@ export function LinkedGroupCard({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create(applyBrandTypography({
   groupCard: {
     backgroundColor: C.surface,
-    borderWidth: 1.25,
-    borderColor: "rgba(12, 98, 78, 0.28)",
-    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: "rgba(11, 107, 80, 0.24)",
+    borderRadius: 18,
     marginBottom: 9,
     overflow: "hidden",
   },
@@ -243,4 +244,4 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: C.muted,
   },
-});
+}));

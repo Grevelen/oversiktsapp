@@ -3,9 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Overs – Rolig økonomisk oversikt uten bankkobling</title>
-  <meta name="description" content="Overs samler inntekter, utgifter, forsikringer, abonnement og sparing i én ryddig oversikt. Fungerer uten konto og uten bankkobling – med valgfri synkronisering og delte budsjetter.">
-  <meta name="theme-color" content="#173D32">
+  <title>Overs | Rolig økonomisk oversikt uten bankkobling</title>
+  <meta name="description" content="Overs samler inntekter, utgifter, forsikringer, abonnement og sparing i én ryddig oversikt. Fungerer uten konto og uten bankkobling, med valgfri synkronisering og delte budsjetter.">
+  <meta name="theme-color" content="#0B3427">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="icon" type="image/png" href="/assets/icon.png">
   <link rel="apple-touch-icon" href="/assets/icon.png">
   <link rel="stylesheet" href="/styles.css">
@@ -13,89 +16,208 @@
   <link rel="alternate" hreflang="en" href="https://oversfinance.no/en/">
 </head>
 <body>
-  <header class="site-header">
+  <header class="site-header site-header--hero">
     <div class="wrap nav">
       <a class="brand" href="/">
         <img src="/assets/icon.png" alt="Overs-ikon">
         <span>Overs</span>
       </a>
       <nav class="nav-links" aria-label="Hovednavigasjon">
-        <a href="#funksjoner">Funksjoner</a>
+        <a href="#funksjoner" class="nav-hide-sm">Funksjoner</a>
+        <a href="#budsjetter" class="nav-hide-sm">Budsjetter</a>
         <a href="/support">Støtte</a>
         <a href="/privacy">Personvern</a>
-        <a href="/terms">Vilkår</a>
-        <a class="lang-pill" href="/en/" lang="en">English</a>
+        <a class="lang-link" href="/en/" lang="en">English</a>
       </nav>
     </div>
   </header>
 
-  <main class="wrap">
-    <section class="hero">
-      <div class="eyebrow">Økonomisk oversikt · uten bankkobling</div>
-      <h1>Se hva som faktisk blir til overs.</h1>
-      <p class="hero-lead">Overs samler inntekter, utgifter, forsikringer, abonnement og sparing i én rolig og strukturert oversikt – helt uten BankID, konto­kobling eller støy.</p>
-      <div class="hero-actions">
-        <a class="btn btn-light" href="https://apps.apple.com/no/app/id6829312788" rel="noopener">Last ned i App Store</a>
-        <a class="btn btn-outline-light" href="/privacy">Les om personvern</a>
-      </div>
-      <div class="trust-row">
-        <span>• Fungerer helt lokalt uten innlogging</span>
-        <span>• Ingen bankinnlogging eller kortdata</span>
-        <span>• Valgfri sky og delte budsjetter</span>
-      </div>
-    </section>
-
-    <section class="section" id="funksjoner">
-      <p class="section-kicker">Det viktigste på ett sted</p>
-      <h2>Bygget for ro og oversikt</h2>
-      <p class="section-lead">Start alene på under et minutt, og utvid når du ønsker – med flere budsjettark, personer, avdelinger og deling på tvers av enheter.</p>
-      <div class="grid-3">
-        <article class="card">
-          <div class="card-badge" aria-hidden="true">kr</div>
-          <h3>Budsjett per måned og år</h3>
-          <p>Registrer faste og enkeltstående inntekter, utgifter og sparing. Veksle sømløst mellom måneds- og årsoversikt.</p>
-        </article>
-        <article class="card">
-          <div class="card-badge" aria-hidden="true">✓</div>
-          <h3>Forsikringer og abonnement</h3>
-          <p>Samle løpende avtaler, fornyelsesdatoer og kostnader på ett sted, slik at du enkelt ser hva de utgjør samlet.</p>
-        </article>
-        <article class="card">
-          <div class="card-badge" aria-hidden="true">↗</div>
-          <h3>Sparing og sparemål</h3>
-          <p>Følg fast sparing, buffer og konkrete sparemål med tydelig fremdrift og beregnet måldato.</p>
-        </article>
-        <article class="card">
-          <div class="card-badge" aria-hidden="true">▤</div>
-          <h3>Flere budsjettark</h3>
-          <p>Hold privat økonomi, felles familiebudsjett, hytte eller bedrift ryddig adskilt – og flytt poster mellom ark ved behov.</p>
-        </article>
-        <article class="card">
-          <div class="card-badge" aria-hidden="true">◎</div>
-          <h3>Personer og avdelinger</h3>
-          <p>Knytt utgifter og inntekter til personer i husholdningen eller avdelinger, og se fordeling og statistikk per kategori.</p>
-        </article>
-        <article class="card">
-          <div class="card-badge" aria-hidden="true">⚿</div>
-          <h3>Privat som standard</h3>
-          <p>Alt lagres lokalt på telefonen din. Ønsker du sikkerhetskopi eller deling med andre, aktiverer du synkronisering med ett trykk.</p>
-        </article>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="callout">
-        <strong>Nøktern oversikt – ikke finansiell rådgivning.</strong> Overs strukturerer og summerer tallene du selv legger inn. Appen gir ikke økonomiske råd, produktanbefalinger eller investeringsrådgivning.
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="split-banner">
-        <div>
-          <h3>Spørsmål eller tilbakemeldinger?</h3>
-          <p>Se ofte stilte spørsmål om synkronisering, delte budsjetter og kontosletting, eller send oss en e-post direkte.</p>
+  <main>
+    <section class="hero-stage">
+      <div class="wrap">
+        <div class="hero-header">
+          <h1>Se hva som blir til overs.</h1>
+          <p class="hero-copy">Samle inntekter, utgifter, forsikringer, abonnement og sparing i én rolig oversikt uten bankkobling eller konto.</p>
+          <div class="hero-cta">
+            <a class="btn btn-light" href="https://apps.apple.com/no/app/id6829312788" rel="noopener">Last ned i App Store</a>
+          </div>
         </div>
-        <a class="btn btn-primary" href="/support">Gå til støtte</a>
+
+        <div class="workbench" data-workbench aria-label="Interaktiv forhåndsvisning av Overs">
+          <div class="workbench-bar">
+            <div class="segmented" role="group" aria-label="Velg budsjettype">
+              <button type="button" data-mode="personal" aria-pressed="true">Privat</button>
+              <button type="button" data-mode="family" aria-pressed="false">Familie</button>
+              <button type="button" data-mode="business" aria-pressed="false">Bedrift</button>
+            </div>
+            <div class="segmented" role="group" aria-label="Velg visningsperiode">
+              <button type="button" data-period="month" aria-pressed="true">Måned</button>
+              <button type="button" data-period="year" aria-pressed="false">År</button>
+            </div>
+          </div>
+
+          <div class="workbench-grid">
+            <div class="workbench-summary">
+              <div>
+                <p class="wb-sheet-title" data-wb-title>Privat budsjett · Til overs</p>
+                <p class="wb-net-amount tabular" data-wb-net>10 200 kr / mnd</p>
+                <p class="wb-net-sub" data-wb-sub>Etter faste utgifter, avtaler og sparing hver måned</p>
+              </div>
+
+              <div class="wb-bar-wrap">
+                <div class="wb-bar" aria-hidden="true">
+                  <div class="wb-bar-seg wb-bar-seg--expense" data-seg-expense style="width: 58%"></div>
+                  <div class="wb-bar-seg wb-bar-seg--saving" data-seg-saving style="width: 18%"></div>
+                  <div class="wb-bar-seg wb-bar-seg--left" data-seg-left style="width: 24%"></div>
+                </div>
+                <div class="wb-bar-legend tabular">
+                  <span class="wb-legend-item"><span class="wb-dot" style="background: var(--dark)"></span>Utgifter <strong data-pct-expense>58%</strong></span>
+                  <span class="wb-legend-item"><span class="wb-dot" style="background: var(--fjord)"></span>Sparing <strong data-pct-saving>18%</strong></span>
+                  <span class="wb-legend-item"><span class="wb-dot" style="background: var(--accent-light)"></span>Til overs <strong data-pct-left>24%</strong></span>
+                </div>
+              </div>
+
+              <div class="wb-metrics">
+                <div>
+                  <span class="wb-metric-label">Inntekter</span>
+                  <span class="wb-metric-value" data-wb-income>42 500 kr</span>
+                </div>
+                <div>
+                  <span class="wb-metric-label">Utgifter</span>
+                  <span class="wb-metric-value" data-wb-expenses>24 800 kr</span>
+                </div>
+                <div>
+                  <span class="wb-metric-label">Sparing</span>
+                  <span class="wb-metric-value" data-wb-saving>7 500 kr</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="workbench-rows">
+              <div class="wb-rows-head">
+                <span>Sammendrag av poster</span>
+                <span data-wb-period-label>Månedstall</span>
+              </div>
+              <ul class="wb-list" data-wb-list></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="funksjoner">
+      <div class="wrap editorial-split">
+        <div class="editorial-sticky">
+          <h2 class="section-title">Bygget for ro og klarhet i tallene.</h2>
+          <p class="section-intro">Start alene på under ett minutt. Legg til flere budsjetter, personer, avdelinger og valgfri skysynkronisering når behovet vokser.</p>
+        </div>
+
+        <div class="ledger-list">
+          <article class="ledger-item">
+            <h3>Budsjett per måned og år</h3>
+            <p>Registrer faste og enkeltstående inntekter, utgifter og sparing. Veksle med ett trykk mellom måneds- og årsoversikt.</p>
+          </article>
+          <article class="ledger-item">
+            <h3>Forsikringer og abonnement</h3>
+            <p>Samle løpende avtaler, selskaper, fornyelsesdatoer og kostnader på ett sted, slik at du alltid ser hva de utgjør samlet.</p>
+          </article>
+          <article class="ledger-item">
+            <h3>Sparing og sparemål</h3>
+            <p>Følg fast sparing, sparekonto, buffer og konkrete sparemål med tydelig fremdrift, historikk og beregnet måldato.</p>
+          </article>
+          <article class="ledger-item">
+            <h3>Flere budsjetter</h3>
+            <p>Hold privat økonomi, familiebudsjett, hytte eller bedrift ryddig adskilt i egne budsjetter, og flytt poster ved behov.</p>
+          </article>
+          <article class="ledger-item">
+            <h3>Personer og avdelinger</h3>
+            <p>Knytt poster til personer i husholdningen eller avdelinger i bedriften, fordel prosentvis og se statistikk per kategori.</p>
+          </article>
+          <article class="ledger-item">
+            <h3>Import fra regneark</h3>
+            <p>Ta med deg eksisterende tall fra Excel eller CSV direkte inn i Overs, og sorter dem automatisk i riktige kategorier.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band--dark" id="budsjetter">
+      <div class="wrap modes-grid">
+        <div>
+          <h2 class="section-title">Én struktur for privat, familie og bedrift.</h2>
+          <p class="section-intro">Hvert budsjett har egne personer eller avdelinger, egen valuta og egne mål. Bedriftsbudsjetter åpner egne visninger for resultat, driftsmargin, eks. mva og likviditet.</p>
+        </div>
+
+        <table class="modes-table" aria-label="Oversikt over budsjettyper i Overs">
+          <thead>
+            <tr>
+              <th scope="col">Budsjett</th>
+              <th scope="col">Innhold</th>
+              <th scope="col">Synk og deling</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <span class="modes-sheet-name">Privat</span>
+                <span class="modes-sheet-desc">Personlig økonomi</span>
+              </td>
+              <td>Inntekter, utgifter, forsikring, abonnement og sparemål</td>
+              <td>Lokal eller sky</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="modes-sheet-name">Familie</span>
+                <span class="modes-sheet-desc">Delt husholdning</span>
+              </td>
+              <td>Personfordeling, felles poster og 8-sifret invitasjonskode</td>
+              <td>Sanntids deling</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="modes-sheet-name">Bedrift</span>
+                <span class="modes-sheet-desc">ENK eller AS</span>
+              </td>
+              <td>Resultat eks. mva, avdelinger, avtaler og likviditetsreserve</td>
+              <td>Flere deltakere</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="band band--surface">
+      <div class="wrap principles-grid">
+        <div>
+          <h2 class="section-title">Privat som standard, synkronisert når du vil.</h2>
+          <p class="section-intro">Overs ber aldri om BankID, kontonummer eller betalingskort. Du eier alle tallene dine selv.</p>
+          <p class="sober-note"><strong>Nøktern oversikt, ikke finansiell rådgivning.</strong> Overs strukturerer og summerer tallene du selv legger inn. Appen gir ikke økonomiske råd, produktanbefalinger eller investeringsrådgivning.</p>
+        </div>
+
+        <div class="principle-stack">
+          <div class="principle-block">
+            <h3>Fungerer helt lokalt uten konto</h3>
+            <p>Når du ikke er logget inn lagres alle data utelukkende på din egen telefon. Ingen reklame, ingen sporing på tvers av apper.</p>
+          </div>
+          <div class="principle-block">
+            <h3>Valgfri sky og delte budsjetter</h3>
+            <p>Logg inn med Apple, Google eller engangskode på e-post kun når du ønsker sikkerhetskopi i EU/EØS eller sanntids deling med andre.</p>
+          </div>
+          <div class="principle-block">
+            <h3>Full kontroll over eksport og sletting</h3>
+            <p>Eksporter hele budsjettet som JSON eller slett kontoen og skydataene permanent direkte inne i appen når som helst.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band--compact">
+      <div class="wrap closing-panel">
+        <div>
+          <h2>Klar for roligere tall?</h2>
+          <p>Last ned Overs til iPhone, eller les mer om støtte, synkronisering og personvern.</p>
+        </div>
+        <a class="btn btn-primary" href="/download">Last ned Overs</a>
       </div>
     </section>
   </main>
@@ -104,12 +226,15 @@
     <div class="wrap footer-inner">
       <span>© 2026 Overs · oversfinance.no</span>
       <div class="footer-links">
+        <a href="/download">Last ned</a>
+        <a href="/support">Støtte</a>
         <a href="/privacy">Personvern</a>
         <a href="/terms">Brukervilkår</a>
-        <a href="/support">Støtte</a>
         <a href="mailto:hei@oversfinance.no">hei@oversfinance.no</a>
       </div>
     </div>
   </footer>
+
+  <script src="/app.js" defer></script>
 </body>
 </html>

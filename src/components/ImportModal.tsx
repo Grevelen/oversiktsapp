@@ -54,6 +54,7 @@ import { useI18n } from "../i18n";
 import { translateCategory, translateGoalCategory } from "../i18n/translations";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
+import { applyBrandTypography } from "../theme/typography";
 import { SheetHandle } from "./Common";
 
 type Step = "source" | "review";
@@ -1361,19 +1362,19 @@ export function ImportModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create(applyBrandTypography({
   card: {
     backgroundColor: C.surface,
-    borderWidth: 1.25,
-    borderColor: C.line,
+    borderWidth: 1,
+    borderColor: C.cardHairline,
     borderRadius: 18,
     padding: 14,
     marginBottom: 12,
   },
   aiCard: {
     backgroundColor: C.pale,
-    borderWidth: 1.25,
-    borderColor: "rgba(12, 98, 78, 0.24)",
+    borderWidth: 1,
+    borderColor: "rgba(11, 107, 80, 0.22)",
     borderRadius: 18,
     padding: 14,
     marginBottom: 12,
@@ -1810,4 +1811,4 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: C.cardHairline,
   },
-});
+}));

@@ -3,204 +3,75 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Last ned Overs – Rolig økonomisk oversikt</title>
+  <title>Last ned Overs | Rolig økonomisk oversikt</title>
   <meta name="description" content="Last ned Overs for iOS fra App Store, eller bli med i et delt budsjett med en 8-sifret invitasjonskode.">
-  <meta name="theme-color" content="#173D32">
+  <meta name="theme-color" content="#0B3427">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="icon" type="image/png" href="/assets/icon.png">
   <link rel="apple-touch-icon" href="/assets/icon.png">
   <link rel="stylesheet" href="/styles.css">
   <link rel="alternate" hreflang="nb" href="https://oversfinance.no/download">
   <link rel="alternate" hreflang="en" href="https://oversfinance.no/en/download">
-  <style>
-    .hero-download {
-      padding: clamp(28px, 5vw, 52px);
-    }
-
-    .hero-download h1 {
-      font-size: clamp(32px, 5.4vw, 48px);
-      max-width: 18ch;
-    }
-
-    .invite-card {
-      background: var(--surface);
-      border: 1.5px solid rgba(12, 98, 78, 0.28);
-      border-radius: var(--radius-xl);
-      padding: clamp(24px, 4.5vw, 36px);
-      margin: 8px 0 22px;
-      box-shadow: 0 8px 24px rgba(23, 61, 50, 0.06);
-    }
-
-    .invite-card[hidden] {
-      display: none;
-    }
-
-    .invite-card h2 {
-      font-size: clamp(24px, 4vw, 32px);
-      line-height: 1.15;
-      letter-spacing: -0.03em;
-      margin: 0 0 10px;
-      color: var(--dark);
-    }
-
-    .invite-card .invite-lead {
-      margin: 0;
-      color: var(--sub);
-      font-size: 15.5px;
-      max-width: 54ch;
-    }
-
-    .invite-code-wrap {
-      margin: 18px 0 20px;
-    }
-
-    .invite-code-label {
-      display: block;
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
-
-    .invite-code-display {
-      display: inline-block;
-      padding: 12px 20px;
-      border-radius: var(--radius-md);
-      background: var(--pale);
-      border: 1px solid rgba(12, 98, 78, 0.18);
-      color: var(--dark);
-      font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: clamp(26px, 5vw, 34px);
-      font-weight: 800;
-      letter-spacing: 0.14em;
-      font-variant-numeric: tabular-nums;
-      user-select: all;
-    }
-
-    .invite-actions {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    button.btn {
-      font-family: inherit;
-      cursor: pointer;
-    }
-
-    .invite-copy-status {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--green);
-      min-height: 1.2em;
-    }
-
-    .invite-note {
-      margin: 18px 0 0;
-      padding-top: 16px;
-      border-top: 1px solid var(--hairline);
-      font-size: 14.5px;
-      color: var(--sub);
-    }
-
-    .step-path {
-      color: var(--dark);
-      font-weight: 650;
-    }
-
-    .banner-actions {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-  </style>
 </head>
 <body>
-  <header class="site-header">
+  <header class="site-header site-header--solid">
     <div class="wrap-narrow nav">
       <a class="brand" href="/">
         <img src="/assets/icon.png" alt="Overs-ikon">
         <span>Overs</span>
       </a>
       <nav class="nav-links" aria-label="Hovednavigasjon">
-        <a href="/">Forside</a>
+        <a href="/" class="nav-hide-sm">Forside</a>
         <a href="/support">Støtte</a>
         <a href="/privacy">Personvern</a>
-        <a href="/terms">Vilkår</a>
-        <a class="lang-pill" id="lang-switch" href="/en/download" lang="en">English</a>
+        <a href="/terms" class="nav-hide-sm">Vilkår</a>
+        <a class="lang-link" id="lang-switch" href="/en/download" lang="en">English</a>
       </nav>
     </div>
   </header>
 
-  <main class="wrap-narrow">
-    <section class="invite-card" id="invite-card" hidden aria-live="polite">
-      <p class="section-kicker">Invitasjon til delt budsjett</p>
+  <main class="wrap-narrow page-main">
+    <section class="invite-panel" id="invite-card" hidden aria-live="polite">
       <h2>Du er invitert til et budsjett i Overs</h2>
-      <p class="invite-lead">Åpne invitasjonen direkte i Overs hvis du allerede har appen installert, eller kopier koden nedenfor.</p>
-      <div class="invite-code-wrap">
-        <span class="invite-code-label">Invitasjonskode</span>
-        <div class="invite-code-display" id="invite-code-display">0000 0000</div>
-      </div>
-      <div class="invite-actions">
+      <p>Åpne invitasjonen direkte i Overs hvis du allerede har appen installert, eller kopier den 8-sifrede koden nedenfor.</p>
+      <div class="invite-code-box" id="invite-code-display">0000 0000</div>
+      <div class="action-row">
         <a class="btn btn-primary" id="open-app-btn" href="overs://join">Åpne i Overs</a>
         <button class="btn btn-secondary" id="copy-code-btn" type="button">Kopier kode</button>
-        <span class="invite-copy-status" id="copy-status" role="status" aria-live="polite"></span>
+        <span class="copy-status" id="copy-status" role="status" aria-live="polite"></span>
       </div>
-      <p class="invite-note">Har du ikke Overs ennå? Last ned appen i App Store nedenfor, åpne Overs og velg <span class="step-path">«Har du en invitasjonskode?»</span>.</p>
+      <p class="invite-footnote">Har du ikke Overs ennå? Last ned appen i App Store nedenfor, åpne Overs og velg <span class="step-path">«Har du en invitasjonskode?»</span>.</p>
     </section>
 
-    <section class="hero hero-download">
-      <div class="eyebrow">Last ned · iPhone og iPad</div>
+    <section class="download-panel">
       <h1>Last ned Overs</h1>
-      <p class="hero-lead">Samle inntekter, utgifter, forsikringer, abonnement og sparing i én rolig og strukturert oversikt – helt uten bankkobling eller konto.</p>
-      <div class="hero-actions">
-        <a class="btn btn-light" href="https://apps.apple.com/no/app/id6829312788" rel="noopener">Last ned i App Store</a>
-        <a class="btn btn-outline-light" href="/">Tilbake til forsiden</a>
-      </div>
-      <div class="trust-row">
-        <span>• Fungerer helt lokalt uten innlogging</span>
-        <span>• Ingen bankkobling</span>
-        <span>• Valgfri synkronisering og delte budsjetter</span>
-      </div>
+      <p>Samle inntekter, utgifter, forsikringer, abonnement og sparing i én rolig oversikt uten bankkobling eller konto.</p>
+      <a class="btn btn-light" href="https://apps.apple.com/no/app/id6829312788" rel="noopener">Last ned i App Store</a>
     </section>
 
-    <section class="section">
-      <p class="section-kicker">Delte budsjetter</p>
-      <h2>Slik blir du med med invitasjonskode</h2>
-      <p class="section-lead">Har du fått en 8-sifret invitasjonskode til et delt budsjett? Etter at Overs er installert, følger du det som passer best for deg:</p>
-      <div class="grid-2">
-        <article class="card">
-          <div class="card-badge" aria-hidden="true">1</div>
+    <section>
+      <h2 class="section-title">Slik blir du med med invitasjonskode</h2>
+      <p class="section-intro" style="margin-bottom: 24px;">Har du fått en 8-sifret invitasjonskode til et delt budsjett? Velg fremgangsmåten som passer for deg etter at Overs er installert.</p>
+      <div class="steps-grid">
+        <div>
           <h3>Ny i Overs</h3>
           <p>Åpne Overs etter nedlasting og trykk på <span class="step-path">«Har du en invitasjonskode?»</span> nederst på velkomstskjermen. Logg inn og skriv inn den 8-sifrede koden for å gå rett inn i det delte budsjettet.</p>
-        </article>
-        <article class="card">
-          <div class="card-badge" aria-hidden="true">2</div>
+        </div>
+        <div>
           <h3>Bruker du allerede Overs?</h3>
           <p>Gå til <span class="step-path">Meny → Budsjetter → Bli med med invitasjonskode</span>, og skriv inn den 8-sifrede koden for å koble deg til det delte budsjettet.</p>
-        </article>
+        </div>
       </div>
     </section>
 
-    <section class="section" style="padding-top: 4px;">
-      <div class="callout">
-        <strong>Privat som standard.</strong> Innlogging er kun nødvendig når du vil ta sikkerhetskopi i skyen, synkronisere på tvers av enheter eller dele budsjetter med andre.
+    <section class="support-panel">
+      <div>
+        <h2>Trenger du hjelp?</h2>
+        <p>Se ofte stilte spørsmål om synkronisering, delte budsjetter og personvern.</p>
       </div>
-    </section>
-
-    <section class="section" style="padding-top: 8px;">
-      <div class="split-banner">
-        <div>
-          <h3>Vil du lese mer om Overs?</h3>
-          <p>Se funksjoner på forsiden, eller finn svar på vanlige spørsmål om synkronisering, delte budsjetter og personvern.</p>
-        </div>
-        <div class="banner-actions">
-          <a class="btn btn-primary" href="/">Til forsiden</a>
-          <a class="btn btn-secondary" href="/support">Gå til støtte</a>
-        </div>
-      </div>
+      <a class="btn btn-secondary" href="/support">Gå til støtte</a>
     </section>
   </main>
 
@@ -286,13 +157,13 @@
         if (!currentCode) return;
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(currentCode).then(
-            function () { showCopyMessage("Kode kopiert ✓"); },
+            function () { showCopyMessage("Kode kopiert"); },
             function () {
-              showCopyMessage(fallbackCopy(currentCode) ? "Kode kopiert ✓" : "Kunne ikke kopiere");
+              showCopyMessage(fallbackCopy(currentCode) ? "Kode kopiert" : "Kunne ikke kopiere");
             }
           );
         } else {
-          showCopyMessage(fallbackCopy(currentCode) ? "Kode kopiert ✓" : "Kunne ikke kopiere");
+          showCopyMessage(fallbackCopy(currentCode) ? "Kode kopiert" : "Kunne ikke kopiere");
         }
       });
 

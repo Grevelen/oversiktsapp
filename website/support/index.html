@@ -3,9 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Støtte og hjelp – Overs</title>
+  <title>Støtte og hjelp | Overs</title>
   <meta name="description" content="Ofte stilte spørsmål og kontaktinformasjon for Overs.">
-  <meta name="theme-color" content="#173D32">
+  <meta name="theme-color" content="#0B3427">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="icon" type="image/png" href="/assets/icon.png">
   <link rel="apple-touch-icon" href="/assets/icon.png">
   <link rel="stylesheet" href="/styles.css">
@@ -13,38 +16,37 @@
   <link rel="alternate" hreflang="en" href="https://oversfinance.no/en/support">
 </head>
 <body>
-  <header class="site-header">
+  <header class="site-header site-header--solid">
     <div class="wrap-narrow nav">
       <a class="brand" href="/">
         <img src="/assets/icon.png" alt="Overs-ikon">
         <span>Overs</span>
       </a>
       <nav class="nav-links" aria-label="Hovednavigasjon">
-        <a href="/">Forside</a>
+        <a href="/" class="nav-hide-sm">Forside</a>
         <a href="/support" aria-current="page">Støtte</a>
         <a href="/privacy">Personvern</a>
-        <a href="/terms">Vilkår</a>
-        <a class="lang-pill" href="/en/support" lang="en">English</a>
+        <a href="/terms" class="nav-hide-sm">Vilkår</a>
+        <a class="lang-link" href="/en/support" lang="en">English</a>
       </nav>
     </div>
   </header>
 
-  <main class="wrap-narrow">
-    <div class="doc-hero">
-      <p class="section-kicker">Støtte</p>
+  <main class="wrap-narrow page-main">
+    <div class="doc-header">
       <h1>Hjelp og ofte stilte spørsmål</h1>
       <p class="doc-meta">Finner du ikke svar under? Send oss en e-post på <a href="mailto:support@oversfinance.no">support@oversfinance.no</a>.</p>
     </div>
 
-    <section class="section" style="padding-top: 20px;">
+    <section class="faq-list" aria-label="Ofte stilte spørsmål">
       <details class="faq-item" open>
         <summary>Må jeg logge inn eller koble til banken for å bruke Overs?</summary>
-        <p>Nei. Overs fungerer helt uten konto og kobler seg aldri til nettbanken din. Alle tall lagres lokalt på telefonen din. Innlogging (Apple, Google eller e-postkode) er kun nødvendig hvis du vil ta sikkerhetskopi i skyen, synkronisere mellom enheter, opprette flere budsjettark eller dele et budsjett med andre.</p>
+        <p>Nei. Overs fungerer helt uten konto og kobler seg aldri til nettbanken din. Alle tall lagres lokalt på telefonen din. Innlogging (Apple, Google eller e-postkode) er kun nødvendig hvis du vil ta sikkerhetskopi i skyen, synkronisere mellom enheter, opprette flere budsjetter eller dele et budsjett med andre.</p>
       </details>
 
       <details class="faq-item">
-        <summary>Hvordan oppretter jeg flere budsjettark eller deler med partner/familie?</summary>
-        <p>Logg inn via <strong>Meny → Konto og sky</strong>, og gå deretter til <strong>Meny → Budsjetter</strong>. Der kan du opprette nye budsjettark (f.eks. <em>Familien</em> eller <em>Bedrift AS</em>), generere en 8-sifret invitasjonskode til andre, eller løse inn en kode du har fått tilsendt.</p>
+        <summary>Hvordan oppretter jeg flere budsjetter eller deler med partner og familie?</summary>
+        <p>Logg inn via <strong>Meny → Konto og sky</strong>, og gå deretter til <strong>Meny → Budsjetter</strong>. Der kan du opprette nye budsjetter (for eksempel <em>Familien</em> eller <em>Bedrift</em>), generere en 8-sifret invitasjonskode til andre, eller løse inn en kode du har fått tilsendt.</p>
       </details>
 
       <details class="faq-item">
@@ -54,12 +56,12 @@
 
       <details class="faq-item">
         <summary>Hvordan fungerer personer og avdelinger?</summary>
-        <p>Inne i hvert budsjettark kan du legge til <strong>Personer</strong> (f.eks. familiemedlemmer) eller <strong>Avdelinger</strong> (f.eks. Drift, Salg, IT). Alle poster kan merkes som Felles, knyttes til én person/avdeling eller fordeles prosentvis mellom flere – og du får full oversikt i <strong>Statistikk</strong>.</p>
+        <p>Inne i hvert budsjett kan du legge til <strong>Personer</strong> (for eksempel familiemedlemmer) eller <strong>Avdelinger</strong> (for eksempel Drift, Salg, IT). Alle poster kan merkes som Felles, knyttes til én person eller avdeling, eller fordeles prosentvis mellom flere med full oversikt i <strong>Statistikk</strong>.</p>
       </details>
 
       <details class="faq-item">
         <summary>Hvordan eksporterer eller sletter jeg dataene og kontoen min?</summary>
-        <p>For å eksportere alt som JSON-fil: åpne <strong>Meny → Data og personvern → Eksporter mine data</strong>. For å slette kontoen og alle skydata permanent: åpne <strong>Meny → Konto og sky → Slett konto</strong>. Hvis du eier et delt budsjett med andre medlemmer, må medlemmene fjernes (eller budsjettet slettes) først under <strong>Meny → Budsjetter</strong>.</p>
+        <p>For å eksportere alt som JSON-fil: åpne <strong>Meny → Data og personvern → Eksporter mine data</strong>. For å slette kontoen og alle skydata permanent: åpne <strong>Meny → Konto og sky → Slett konto</strong>. Hvis du eier et delt budsjett med andre medlemmer, må medlemmene fjernes eller budsjettet slettes først under <strong>Meny → Budsjetter</strong>.</p>
       </details>
 
       <details class="faq-item">
@@ -68,17 +70,12 @@
       </details>
     </section>
 
-    <section class="section" style="padding-top: 8px;">
-      <div class="split-banner">
-        <div>
-          <h3>Kontakt oss direkte</h3>
-          <p>Har du funnet en feil, ønsker en funksjon eller trenger hjelp med kontoen din? Vi svarer vanligvis innen 1–2 virkedager.</p>
-        </div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <a class="btn btn-primary" href="mailto:support@oversfinance.no?subject=St%C3%B8tte%20Overs">Send e-post</a>
-          <a class="btn btn-secondary" href="mailto:privacy@oversfinance.no?subject=Personvern%20Overs">Personvern</a>
-        </div>
+    <section class="support-panel">
+      <div>
+        <h2>Kontakt oss direkte</h2>
+        <p>Har du funnet en feil, ønsker en funksjon eller trenger hjelp med kontoen din? Vi svarer vanligvis innen 1 til 2 virkedager. For personvernhenvendelser, bruk <a href="mailto:privacy@oversfinance.no">privacy@oversfinance.no</a>.</p>
       </div>
+      <a class="btn btn-primary" href="mailto:support@oversfinance.no?subject=St%C3%B8tte%20Overs">Send e-post</a>
     </section>
   </main>
 
