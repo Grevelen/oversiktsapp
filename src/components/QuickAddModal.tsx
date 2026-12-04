@@ -13,6 +13,7 @@ export function QuickAddModal({
   close,
   onSelectKind,
   onQuickOneTime,
+  onOpenCommand,
   recentOneTime,
   onRepeatRecent,
 }: {
@@ -20,6 +21,7 @@ export function QuickAddModal({
   close: () => void;
   onSelectKind: (kind: Exclude<FormKind, null>) => void;
   onQuickOneTime: () => void;
+  onOpenCommand?: () => void;
   recentOneTime: BudgetItem[];
   onRepeatRecent: (item: BudgetItem) => void;
 }) {
@@ -161,6 +163,28 @@ export function QuickAddModal({
               <Ionicons name="close" size={21} color={C.ink} />
             </Pressable>
           </View>
+
+          {onOpenCommand ? (
+            <Pressable
+              onPress={() => transitionTo(onOpenCommand)}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                S.bentoActionRow,
+                pressed && S.pressedSoft,
+              ]}
+            >
+              <View style={S.insightsToggleLeft}>
+                <Ionicons name="terminal-outline" size={18} color={C.dark} />
+                <Text numberOfLines={1} style={S.insightsToggleText}>
+                  {tr(
+                    "Skriv kommando (f.eks. «Strøm 1 800/mnd»)",
+                    "Type command (e.g. “Electricity 1 800/mo”)",
+                  )}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={17} color={C.muted} />
+            </Pressable>
+          ) : null}
 
           {recentOneTime.length > 0 ? (
             <View style={S.quickRepeatSection}>

@@ -66,6 +66,7 @@ import { addCustomCategory } from "../src/domain/categoryMatcher";
 import { extractJoinCodeFromUrl } from "../src/domain/inviteMessage";
 import { applyImportedItems } from "../src/domain/import/importApplier";
 import type { ImportDraftItem } from "../src/domain/import/importTypes";
+import { applyAgentOperations, type AgentOperation } from "../src/domain/agent";
 import {
   countText,
   dateText,
@@ -105,6 +106,7 @@ import { StatisticsModal } from "../src/components/StatisticsModal";
 import { ImportModal } from "../src/components/ImportModal";
 import { OnboardingFlow } from "../src/components/OnboardingFlow";
 import { QuickAddModal } from "../src/components/QuickAddModal";
+import { AgentCommandModal } from "../src/components/AgentCommandModal";
 import {
   ItemFormModal,
   type FormInitialValue,
@@ -158,6 +160,7 @@ export default function App() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [agentCommandOpen, setAgentCommandOpen] = useState(false);
   const [annualView, setAnnualView] = useState(false);
   const [activePersonFilter, setActivePersonFilter] =
     useState<PersonFilter>("all");
@@ -462,6 +465,7 @@ export default function App() {
     setJoinCodeIntent(null);
     setStatsOpen(false);
     setQuickAddOpen(false);
+    setAgentCommandOpen(false);
     setCloudStatusOpen(false);
     setActivePersonFilter("all");
   }, []);
@@ -1561,6 +1565,7 @@ export default function App() {
                       setAboutOpen(true);
                     }}
                     openQuickAdd={() => setQuickAddOpen(true)}
+                    openAgentCommand={() => setAgentCommandOpen(true)}
                     openAdd={openAdd}
                     onSetGoalMonthly={(id, monthly) => {
                       setData((d) => {
@@ -1959,8 +1964,30 @@ export default function App() {
             close={() => setQuickAddOpen(false)}
             onSelectKind={openAdd}
             onQuickOneTime={openQuickOneTimeExpense}
+            onOpenCommand={() => setAgentCommandOpen(true)}
             recentOneTime={recentOneTimeExpenses}
             onRepeatRecent={duplicateExpenseItem}
+          />
+
+          <AgentCommandModal
+            visible={agentCommandOpen}
+            close={() => setAgentCommandOpen(false)}
+            data={data}
+            activeMonthKey={activeMonthKey}
+            personFilter={activePersonFilter}
+            onApplyOperations={(operations: AgentOperation[], undoLabel: string) => {
+              setData((current) => {
+                const { data: nextData, appliedCount } = applyAgentOperations(
+                  current,
+                  operations,
+                  activeMonthKey,
+                );
+                if (appliedCount > 0) {
+                  snapshot(undoLabel, current);
+                }
+                return nextData;
+              });
+            }}
           />
 
           <ItemFormModal

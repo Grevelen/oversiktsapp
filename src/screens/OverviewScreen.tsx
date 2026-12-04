@@ -47,6 +47,7 @@ export function OverviewScreen({
   openStatistics,
   openPeople,
   openQuickAdd,
+  openAgentCommand,
   openAdd,
   onSetGoalMonthly,
   go,
@@ -63,6 +64,7 @@ export function OverviewScreen({
   openStatistics: () => void;
   openPeople: () => void;
   openQuickAdd: () => void;
+  openAgentCommand?: () => void;
   openAdd: (kind: Exclude<FormKind, null>) => void;
   onSetGoalMonthly?: (id: string, monthly: number) => void;
   go: (t: Tab) => void;
@@ -168,6 +170,31 @@ export function OverviewScreen({
         go={go}
         annual={annual}
       />
+      {openAgentCommand ? (
+        <Pressable
+          onPress={openAgentCommand}
+          accessibilityRole="button"
+          accessibilityLabel={tr(
+            "Åpne hurtigkommando og simulering",
+            "Open command and simulation",
+          )}
+          style={({ pressed }) => [
+            S.bentoActionRow,
+            pressed && S.pressedSoft,
+          ]}
+        >
+          <View style={S.insightsToggleLeft}>
+            <Ionicons name="terminal-outline" size={18} color={C.dark} />
+            <Text numberOfLines={1} style={S.insightsToggleText}>
+              {tr(
+                "Skriv kommando eller simuler hva-hvis…",
+                "Type a command or run what-if…",
+              )}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={17} color={C.muted} />
+        </Pressable>
+      ) : null}
       {!isBusiness ? (
         <SurplusAllocationPanel
           goals={filteredGoals.map((x) => x.goal)}

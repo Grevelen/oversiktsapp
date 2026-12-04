@@ -7,6 +7,7 @@
 ---
 
 ## Hva som er ferdig (produktkjerne)
+- **Agent-native kjerne (Trinn 1):** Deterministisk handlings- og simuleringsmotor (`src/domain/agent/`) + lokal kommandolinje (`AgentCommandModal`) tilgjengelig rett fra Oversikt og `+ Legg til`. Støtter naturlig norsk/engelsk for å legge til/endre/fjerne poster, fordele på personer/avdelinger, oppdatere saldo, simulere hva-hvis og svare på nøkterne statusspørsmål — 100 % lokalt med forhåndsvisning av diff og 1-trykks Angre.
 - Full visuell overgang til **Nordisk kalk & dyp skog** (`#F3F5F3` / `#FFFFFF` / `#0B3427` / `#0B6B50`) og **`Plus Jakarta Sans`** på tvers av både hele appen og alle 10 sider på `oversfinance.no` (inkl. interaktiv hero-forhåndsvisning for Privat, Familie og Bedrift).
 - Multi-budsjett («Budsjetter») og «Personer og avdelinger» (`PersonKind`) med auto-oppretting av egen bruker ved første person.
 - Dedikert oppsett for **Bedriftsbudsjett** (`budgetType === "business"`) med egne 5 hovedfaner (`Oversikt`, `Resultat`, `Inntekter`, `Avtaler`, `Likviditet`), 4-stegs bedrifts-onboarding, `eks. mva`-skjemaer, driftsresultat med margin og likviditets-/runway-oversikt.
