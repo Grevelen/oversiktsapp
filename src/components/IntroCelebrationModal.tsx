@@ -1,5 +1,9 @@
 import { Modal, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../hooks/useResponsiveLayout";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
@@ -12,16 +16,18 @@ export function IntroCelebrationModal({
   onContinue: () => void;
 }) {
   const { tr, isBusiness } = useI18n();
+  const { dialogRootStyle, dialogCardStyle } = useResponsiveLayout();
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
       statusBarTranslucent
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       onRequestClose={onContinue}
     >
-      <View style={S.celebrationRoot}>
-        <View style={S.celebrationCard}>
+      <View style={[S.celebrationRoot, dialogRootStyle]}>
+        <View style={[S.celebrationCard, dialogCardStyle]}>
           <View style={S.celebrationIcon}>
             <Ionicons
               name={isBusiness ? "briefcase-outline" : "sparkles"}

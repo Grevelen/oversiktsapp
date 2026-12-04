@@ -46,18 +46,36 @@ export function OnboardingFlow({
   const [containerWidth, setContainerWidth] = useState(windowWidth);
   const [pillWidth, setPillWidth] = useState(Math.max(240, windowWidth - 44));
   const [activeIndex, setActiveIndex] = useState(0);
+  const activeIndexRef = useRef(0);
+  activeIndexRef.current = activeIndex;
   const [hasUnlockedFinal, setHasUnlockedFinal] = useState(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const unlockAnim = useRef(new Animated.Value(0)).current;
 
   const pageWidth = Math.max(280, containerWidth || windowWidth);
   const isCompact = windowHeight < 740;
+  const isExpanded = pageWidth >= 600;
   const heroArtSize = Math.round(
-    Math.min(pageWidth - 48, isCompact ? 220 : 284),
+    Math.max(
+      140,
+      Math.min(pageWidth - 48, windowHeight * 0.28, isCompact ? 204 : 284),
+    ),
   );
   const compactHeroArtSize = Math.round(
-    Math.min(pageWidth - 96, isCompact ? 156 : 208),
+    Math.max(
+      120,
+      Math.min(pageWidth - 96, windowHeight * 0.22, isCompact ? 148 : 208),
+    ),
   );
+
+  // Keep pager aligned to the active slide when folding/unfolding or rotating iPhone Duo.
+  useEffect(() => {
+    if (pageWidth <= 0) return;
+    scrollRef.current?.scrollTo({
+      x: activeIndexRef.current * pageWidth,
+      animated: false,
+    });
+  }, [pageWidth]);
 
   const isLastSlide = activeIndex === SLIDE_COUNT - 1;
   const isFinalLocked = isLastSlide && !hasUnlockedFinal;
@@ -205,6 +223,11 @@ export function OnboardingFlow({
             contentContainerStyle={[
               styles.slideInner,
               isCompact && styles.slideInnerCompact,
+              isExpanded && {
+                width: "100%",
+                maxWidth: 560,
+                alignSelf: "center",
+              },
             ]}
             showsVerticalScrollIndicator={false}
             bounces={false}
@@ -250,6 +273,11 @@ export function OnboardingFlow({
             contentContainerStyle={[
               styles.slideInner,
               isCompact && styles.slideInnerCompact,
+              isExpanded && {
+                width: "100%",
+                maxWidth: 560,
+                alignSelf: "center",
+              },
             ]}
             showsVerticalScrollIndicator={false}
             bounces={false}
@@ -300,6 +328,11 @@ export function OnboardingFlow({
             contentContainerStyle={[
               styles.slideInner,
               isCompact && styles.slideInnerCompact,
+              isExpanded && {
+                width: "100%",
+                maxWidth: 560,
+                alignSelf: "center",
+              },
             ]}
             showsVerticalScrollIndicator={false}
             bounces={false}
@@ -400,7 +433,17 @@ export function OnboardingFlow({
       </ScrollView>
 
       {/* Anchored bottom CTA pill */}
-      <View style={[styles.footer, isCompact && styles.footerCompact]}>
+      <View
+        style={[
+          styles.footer,
+          isCompact && styles.footerCompact,
+          isExpanded && {
+            width: "100%",
+            maxWidth: 560,
+            alignSelf: "center",
+          },
+        ]}
+      >
         <Pressable
           onPress={handlePrimaryPress}
           onLayout={handlePillLayout}

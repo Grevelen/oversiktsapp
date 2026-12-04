@@ -7,7 +7,10 @@ import {
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../hooks/useResponsiveLayout";
 import { Ionicons } from "@expo/vector-icons";
 import type { AppData, Person, PersonFilter } from "../domain/types";
 import {
@@ -49,7 +52,8 @@ export function StatisticsModal({
   onOpenPeople: () => void;
   onReorderPeople?: (nextPeople: Person[]) => void;
 }) {
-  const insets = useSafeAreaInsets();
+  const { insets, modalHorizontalInsets, wideSheetContainerStyle } =
+    useResponsiveLayout();
   const { tr, trCat, locale, isBusiness } = useI18n();
   const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
   const [showAllCategories, setShowAllCategories] = useState(false);
@@ -132,13 +136,21 @@ export function StatisticsModal({
       transparent
       animationType="slide"
       statusBarTranslucent
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       onRequestClose={close}
     >
-      <View style={[S.aboutRoot, { paddingTop: insets.top + 12 }]}>
+      <View
+        style={[
+          S.aboutRoot,
+          modalHorizontalInsets,
+          { paddingTop: insets.top + 12 },
+        ]}
+      >
         <Pressable style={S.backdrop} onPress={close} />
         <View
           style={[
             S.statsSheet,
+            wideSheetContainerStyle,
             { paddingBottom: Math.max(24, insets.bottom + 12) },
           ]}
         >

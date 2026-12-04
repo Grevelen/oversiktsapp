@@ -13,7 +13,10 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../hooks/useResponsiveLayout";
 import type {
   AppData,
   BudgetType,
@@ -102,7 +105,8 @@ export function ImportModal({
   onConfirmImport: (items: ImportDraftItem[]) => void;
 }) {
   const { locale, tr } = useI18n();
-  const insets = useSafeAreaInsets();
+  const { insets, modalHorizontalInsets, wideSheetContainerStyle } =
+    useResponsiveLayout();
   const budgetType = resolveBudgetType(data.budgetType);
 
   const incomeGroups = useMemo(
@@ -533,17 +537,23 @@ export function ImportModal({
       transparent
       animationType="slide"
       statusBarTranslucent
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       onRequestClose={close}
     >
       <View style={S.flex}>
         <KeyboardAvoidingView
-          style={[S.aboutRoot, { paddingTop: insets.top + 12 }]}
+          style={[
+            S.aboutRoot,
+            modalHorizontalInsets,
+            { paddingTop: insets.top + 12 },
+          ]}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <Pressable style={S.backdrop} onPress={close} />
           <View
             style={[
               S.aboutSheet,
+              wideSheetContainerStyle,
               {
                 maxHeight: "90%",
                 paddingBottom: Math.max(20, insets.bottom + 12),

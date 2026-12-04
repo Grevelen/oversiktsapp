@@ -11,10 +11,13 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Icon, ItemGroup } from "../domain/types";
 import { countText, kr } from "../domain/formatters";
 import { GROUP_ICON_CHOICES, suggestGroupName } from "../domain/groupingEngine";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../hooks/useResponsiveLayout";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
@@ -52,7 +55,8 @@ export function GroupLinkModal({
   onDissolve?: (groupId: string) => void;
 }) {
   const { tr } = useI18n();
-  const insets = useSafeAreaInsets();
+  const { insets, modalHorizontalInsets, sheetContainerStyle } =
+    useResponsiveLayout();
   const [name, setName] = useState("");
   const [nameTouched, setNameTouched] = useState(false);
   const [selectedIcon, setSelectedIcon] = useState<Icon>("link-outline");
@@ -115,17 +119,23 @@ export function GroupLinkModal({
       transparent
       animationType="slide"
       statusBarTranslucent
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       onRequestClose={close}
     >
       <View style={S.flex}>
         <KeyboardAvoidingView
-          style={[S.aboutRoot, { paddingTop: insets.top + 12 }]}
+          style={[
+            S.aboutRoot,
+            modalHorizontalInsets,
+            { paddingTop: insets.top + 12 },
+          ]}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <Pressable style={S.backdrop} onPress={close} />
           <View
             style={[
               S.aboutSheet,
+              sheetContainerStyle,
               {
                 maxHeight: "88%",
                 paddingBottom: Math.max(20, insets.bottom + 12),

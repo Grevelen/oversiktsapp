@@ -32,6 +32,10 @@ import {
   getSelectedFilterIds,
   isSharedItem,
 } from "../domain/statisticsEngine";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../hooks/useResponsiveLayout";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
@@ -97,6 +101,7 @@ export function BusinessAgreementsScreen({
   delInsurance: (id: string, title: string) => void;
 }) {
   const { tr, trCat, locale, currency } = useI18n();
+  const { dialogRootStyle, dialogCardStyle } = useResponsiveLayout();
   const [filter, setFilter] = useState<AgreementFilter>("all");
   const [selectedRef, setSelectedRef] = useState<{
     kind: "subscription" | "insurance";
@@ -627,15 +632,16 @@ export function BusinessAgreementsScreen({
         transparent
         animationType="fade"
         statusBarTranslucent
+        supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
         onRequestClose={() => setSelectedRef(null)}
       >
-        <View style={S.insuranceModalRoot}>
+        <View style={[S.insuranceModalRoot, dialogRootStyle]}>
           <Pressable
             style={S.insuranceModalBackdrop}
             onPress={() => setSelectedRef(null)}
           />
           {selected ? (
-            <View style={S.insuranceModalCard}>
+            <View style={[S.insuranceModalCard, dialogCardStyle]}>
               <ScrollView
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={S.insuranceModalContent}

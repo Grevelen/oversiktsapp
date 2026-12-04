@@ -2,6 +2,10 @@ import { Modal, Platform, Pressable, ScrollView, Text, View } from "react-native
 import { Ionicons } from "@expo/vector-icons";
 import type { Icon } from "../domain/types";
 import { fmtPct, kr } from "../domain/formatters";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../hooks/useResponsiveLayout";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
@@ -32,6 +36,7 @@ export function BudgetDetailModal({
   close: () => void;
 }) {
   const { tr, trCat } = useI18n();
+  const { dialogRootStyle, dialogCardStyle } = useResponsiveLayout();
 
   const hasPartialShare =
     selected !== null &&
@@ -55,12 +60,13 @@ export function BudgetDetailModal({
       transparent
       animationType="fade"
       statusBarTranslucent
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       onRequestClose={close}
     >
-      <View style={S.insuranceModalRoot}>
+      <View style={[S.insuranceModalRoot, dialogRootStyle]}>
         <Pressable style={S.insuranceModalBackdrop} onPress={close} />
         {selected ? (
-          <View style={S.insuranceModalCard}>
+          <View style={[S.insuranceModalCard, dialogCardStyle]}>
             <ScrollView
               showsVerticalScrollIndicator={false}
               contentContainerStyle={S.insuranceModalContent}

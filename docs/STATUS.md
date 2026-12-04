@@ -7,6 +7,7 @@
 ---
 
 ## Hva som er ferdig (produktkjerne)
+- **iPhone Duo-støtte (sammenleggbar iOS 27 / Expo SDK 58):** `app.json` satt til `"orientation": "default"`, ny responsiv layoutmotor (`src/domain/layoutMetrics.ts` + `src/hooks/useResponsiveLayout.ts`) basert på `useWindowDimensions` og asymmetriske safe-area-insets for både ytre skjerm (~466×678 pt), utbrettet indre skjerm (~669×951 pt / landskap ~951×669 pt) og Split View. Alle 17 modaler har `supportedOrientations`, asymmetrisk sidebeskyttelse og sentrerte ark/dialoger; Onboarding synkroniserer aktiv slide ved sammenlegging/utbrett. *(Merk: ny native `eas build` kreves for at `"orientation": "default"` i `app.json` skal tre i kraft i selve binærfilen.)*
 - **Agent-native kjerne (Trinn 1):** Deterministisk handlings- og simuleringsmotor (`src/domain/agent/`) + lokal kommandolinje (`AgentCommandModal`) tilgjengelig rett fra Oversikt og `+ Legg til`. Støtter naturlig norsk/engelsk for å legge til/endre/fjerne poster, fordele på personer/avdelinger, oppdatere saldo, simulere hva-hvis og svare på nøkterne statusspørsmål — 100 % lokalt med forhåndsvisning av diff og 1-trykks Angre.
 - Full visuell overgang til **Nordisk kalk & dyp skog** (`#F3F5F3` / `#FFFFFF` / `#0B3427` / `#0B6B50`) og **`Plus Jakarta Sans`** på tvers av både hele appen og alle 10 sider på `oversfinance.no` (inkl. interaktiv hero-forhåndsvisning for Privat, Familie og Bedrift).
 - Multi-budsjett («Budsjetter») og «Personer og avdelinger» (`PersonKind`) med auto-oppretting av egen bruker ved første person.
@@ -44,7 +45,7 @@ Strategi: Lansér **v1.0 gratis uten kjøp i app** → lovlig **DSA Non-Trader**
 
 - [ ] Siste TestFlight-finpuss (UI/UX-tilbakemeldinger, evt. skjule norsk `G` når valuta ≠ NOK)
 - [ ] App Store Connect metadata (`no` + `en-US`): navn, undertittel, nøkkelord, beskrivelse
-- [ ] 6 skjermbilder i `1320×2868 px` (iPhone 6.9") — norsk og engelsk
+- [ ] 6 skjermbilder i `1320×2868 px` (iPhone 6.9") — norsk og engelsk *(valgfritt nå, påkrevd fra april 2027: egne iPhone Duo-skjermbilder i `1398×2034` ytre og `2007×2853` indre)*
 - [ ] DSA-erklæring: **Non-Trader**
 - [ ] App Privacy («ernæringsetikett» — se `docs/internal/App-Privacy-checklist.md`)
 - [ ] App Review Notes (forklar lokal modus + Apple/Google/e-postkode-testing)

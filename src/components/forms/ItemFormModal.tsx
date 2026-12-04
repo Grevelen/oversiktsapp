@@ -11,7 +11,10 @@ import {
   View,
   type ScrollViewInstance,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../../hooks/useResponsiveLayout";
 import { Ionicons } from "@expo/vector-icons";
 import type {
   ActiveWorkspace,
@@ -150,7 +153,8 @@ export function ItemFormModal({
     targetWorkspace?: ActiveWorkspace,
   ) => void;
 }) {
-  const insets = useSafeAreaInsets();
+  const { insets, modalHorizontalInsets, sheetContainerStyle } =
+    useResponsiveLayout();
   const { tr, trCat } = useI18n();
   const bt = resolveBudgetType(budgetType);
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -1103,16 +1107,22 @@ export function ItemFormModal({
       transparent
       animationType="slide"
       statusBarTranslucent
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       onRequestClose={handleClose}
     >
       <KeyboardAvoidingView
-        style={[S.modalWrap, { paddingTop: insets.top + 12 }]}
+        style={[
+          S.modalWrap,
+          modalHorizontalInsets,
+          { paddingTop: insets.top + 12 },
+        ]}
         behavior="padding"
       >
         <Pressable style={S.backdrop} onPress={handleClose} />
         <View
           style={[
             S.modal,
+            sheetContainerStyle,
             {
               maxHeight: keyboardVisible ? "100%" : "90%",
               paddingBottom: keyboardVisible

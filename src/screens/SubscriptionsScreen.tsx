@@ -30,6 +30,10 @@ import {
   getSelectedFilterIds,
   isSharedItem,
 } from "../domain/statisticsEngine";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../hooks/useResponsiveLayout";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
@@ -73,6 +77,7 @@ export function SubscriptionsScreen({
   edit: (id: string) => void;
 }) {
   const { tr, trCat, locale } = useI18n();
+  const { dialogRootStyle, dialogCardStyle } = useResponsiveLayout();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {},
@@ -407,15 +412,16 @@ export function SubscriptionsScreen({
         transparent
         animationType="fade"
         statusBarTranslucent
+        supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
         onRequestClose={() => setSelectedId(null)}
       >
-        <View style={S.insuranceModalRoot}>
+        <View style={[S.insuranceModalRoot, dialogRootStyle]}>
           <Pressable
             style={S.insuranceModalBackdrop}
             onPress={() => setSelectedId(null)}
           />
           {selected ? (
-            <View style={S.insuranceModalCard}>
+            <View style={[S.insuranceModalCard, dialogCardStyle]}>
               <ScrollView
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={S.insuranceModalContent}

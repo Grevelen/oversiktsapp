@@ -16,7 +16,10 @@ import {
   type ScrollViewInstance,
   type TextInputInstance,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../hooks/useResponsiveLayout";
 import * as AppleAuthentication from "expo-apple-authentication";
 import Constants from "expo-constants";
 import { Ionicons } from "@expo/vector-icons";
@@ -218,7 +221,8 @@ export function MoreMenuModal({
   onChangeLocale: (next: AppLocale) => void;
   onChangeCurrency: (next: CurrencyCode) => void;
 }) {
-  const insets = useSafeAreaInsets();
+  const { insets, modalHorizontalInsets, wideSheetContainerStyle } =
+    useResponsiveLayout();
   const { tr, locale, currency } = useI18n();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const personInputRef = useRef<TextInputInstance>(null);
@@ -1818,6 +1822,7 @@ export function MoreMenuModal({
       transparent
       animationType="slide"
       statusBarTranslucent
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       onRequestClose={() => {
         if (promptState) {
           Keyboard.dismiss();
@@ -1837,13 +1842,18 @@ export function MoreMenuModal({
     >
       <View style={S.flex}>
         <KeyboardAvoidingView
-          style={[S.aboutRoot, { paddingTop: insets.top + 12 }]}
+          style={[
+            S.aboutRoot,
+            modalHorizontalInsets,
+            { paddingTop: insets.top + 12 },
+          ]}
           behavior="padding"
         >
           <Pressable style={S.backdrop} onPress={handleClose} />
           <View
             style={[
               S.aboutSheet,
+              wideSheetContainerStyle,
               {
                 maxHeight: keyboardVisible ? "100%" : "86%",
                 paddingBottom: keyboardVisible
