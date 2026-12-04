@@ -2,7 +2,6 @@ import { useState, type RefObject } from "react";
 import {
   Pressable,
   Text,
-  TextInput,
   View,
   type NativeSyntheticEvent,
   type TextInputInstance,
@@ -10,7 +9,6 @@ import {
 import type { Period } from "../../domain/types";
 import {
   CURRENCY_OPTIONS,
-  groupDigits,
   kr,
   num,
   periodToMonthly,
@@ -18,6 +16,7 @@ import {
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
+import { AmountInput } from "./AmountInput";
 
 export type AmountPeriodOption = readonly [Period, string];
 
@@ -96,10 +95,10 @@ export function AmountHeroField({
         {isPrefixSymbol ? (
           <Text style={[S.amountHeroUnit, { marginRight: 4 }]}>{symbol}</Text>
         ) : null}
-        <TextInput
-          ref={inputRef}
+        <AmountInput
+          inputRef={inputRef}
           value={value}
-          onChangeText={(v) => onChangeText(groupDigits(v))}
+          onChangeText={onChangeText}
           onFocus={(e) => {
             setFocused(true);
             onFocus?.(e);
@@ -107,8 +106,6 @@ export function AmountHeroField({
           onBlur={() => setFocused(false)}
           placeholder={placeholder ?? "0"}
           placeholderTextColor={C.line}
-          keyboardType="decimal-pad"
-          returnKeyType="done"
           autoFocus={autoFocus}
           style={S.amountHeroInput}
         />

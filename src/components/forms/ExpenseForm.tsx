@@ -43,6 +43,7 @@ import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { getTextSuggestions, TextSuggestions } from "../Common";
 import { AmountHeroField } from "./AmountHeroField";
+import { AmountInput } from "./AmountInput";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
 import { FormDateField } from "./FormDateField";
 
@@ -739,24 +740,20 @@ export function ExpenseForm({
                   "Split interest (cost) and principal (wealth)",
                 )}
               </Text>
-              <TextInput
+              <AmountInput
                 value={fields.interest || ""}
-                onChangeText={(v) => setField("interest", groupDigits(v))}
+                onChangeText={(v) => setField("interest", v)}
                 onFocus={onInputFocus}
                 placeholder={tr("Renter per måned", "Interest per month")}
                 placeholderTextColor={C.muted}
-                keyboardType="decimal-pad"
-                returnKeyType="done"
                 style={S.input}
               />
-              <TextInput
+              <AmountInput
                 value={fields.principal || ""}
-                onChangeText={(v) => setField("principal", groupDigits(v))}
+                onChangeText={(v) => setField("principal", v)}
                 onFocus={onInputFocus}
                 placeholder={tr("Avdrag per måned", "Principal per month")}
                 placeholderTextColor={C.muted}
-                keyboardType="decimal-pad"
-                returnKeyType="done"
                 style={S.input}
               />
               {num(fields.interest) + num(fields.principal) > 0 ? (

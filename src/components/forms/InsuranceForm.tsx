@@ -25,13 +25,13 @@ import {
   isPlaceholderCategory,
   matchCategoryInput,
 } from "../../domain/categoryMatcher";
-import { groupDigits } from "../../domain/formatters";
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { getTextSuggestions, TextSuggestions } from "../Common";
 import { InfoSectionHeader } from "../InfoTip";
 import { AmountHeroField } from "./AmountHeroField";
+import { AmountInput } from "./AmountInput";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
 import { FormDateField } from "./FormDateField";
 
@@ -580,9 +580,9 @@ export function InsuranceForm({
                   {tr("Forsikringssum", "Insured value")}
                 </Text>
               )}
-              <TextInput
+              <AmountInput
                 value={fields.insuredValue || ""}
-                onChangeText={(v) => setField("insuredValue", groupDigits(v))}
+                onChangeText={(v) => setField("insuredValue", v)}
                 onFocus={onInputFocus}
                 placeholder={
                   currency === "NOK" && insuredValueUnit === "G"
@@ -595,8 +595,6 @@ export function InsuranceForm({
                         )
                 }
                 placeholderTextColor={C.muted}
-                keyboardType="decimal-pad"
-                returnKeyType="done"
                 style={S.input}
               />
               {currency === "NOK" ? (
@@ -625,14 +623,12 @@ export function InsuranceForm({
                   ))}
                 </View>
               ) : null}
-              <TextInput
+              <AmountInput
                 value={fields.deductible || ""}
-                onChangeText={(v) => setField("deductible", groupDigits(v))}
+                onChangeText={(v) => setField("deductible", v)}
                 onFocus={onInputFocus}
                 placeholder={tr("Egenandel", "Deductible")}
                 placeholderTextColor={C.muted}
-                keyboardType="decimal-pad"
-                returnKeyType="done"
                 style={S.input}
               />
 

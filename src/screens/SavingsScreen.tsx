@@ -61,6 +61,7 @@ import {
   useDraggableEntries,
 } from "../components/DraggableEntryList";
 import { FormDateField } from "../components/forms/FormDateField";
+import { AmountInput } from "../components/forms/AmountInput";
 import { GroupLinkModal } from "../components/GroupLinkModal";
 import {
   LinkedGroupCard,
@@ -1707,11 +1708,9 @@ function GoalCard({
                     "Record the total balance for a date to automatically update the progress chart.",
                   )}
                 </Text>
-                <TextInput
+                <AmountInput
                   value={balanceInput}
-                  onChangeText={(v) => setBalanceInput(groupDigits(v))}
-                  keyboardType="decimal-pad"
-                  returnKeyType="done"
+                  onChangeText={setBalanceInput}
                   onSubmitEditing={submitBalanceSnapshot}
                   placeholder={tr("Ny beholdning", "New balance")}
                   placeholderTextColor={C.muted}
@@ -1870,13 +1869,12 @@ function GoalCard({
                     </Pressable>
                   ))}
                 </View>
-                <TextInput
+                <AmountInput
                   value={depositInput}
-                  onChangeText={(v) => setDepositInput(groupDigits(v))}
-                  keyboardType="decimal-pad"
-                  returnKeyType="done"
+                  onChangeText={setDepositInput}
                   onSubmitEditing={submitCustomDeposit}
                   placeholder={tr("Eget beløp", "Custom amount")}
+                  placeholderTextColor={C.muted}
                   style={[S.input, { marginBottom: 8 }]}
                 />
                 <Pressable

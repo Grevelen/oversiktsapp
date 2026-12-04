@@ -34,6 +34,7 @@ import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { getTextSuggestions, TextSuggestions } from "../Common";
 import { AmountHeroField } from "./AmountHeroField";
+import { AmountInput } from "./AmountInput";
 import { CustomCategoryBanner } from "./CustomCategoryBanner";
 import { FormDateField } from "./FormDateField";
 
@@ -139,8 +140,7 @@ export function IncomeForm({
   const parsedTaxRate = num(fields.taxRate || "");
   const grossCalc = calculateNetFromGross(parsedGross, parsedTaxRate);
 
-  const handleGrossChange = (raw: string) => {
-    const formatted = groupDigits(raw);
+  const handleGrossChange = (formatted: string) => {
     const nextGross = num(formatted);
     const nextTax = num(fields.taxRate || "");
     if (nextGross > 0) {
@@ -540,12 +540,10 @@ export function IncomeForm({
                           : tr("Bruttobeløp", "Gross amount")}
                         {periodUnitLabel ? ` (/${periodUnitLabel})` : ""}
                       </Text>
-                      <TextInput
+                      <AmountInput
                         value={fields.grossAmount || ""}
                         onChangeText={handleGrossChange}
                         onFocus={onInputFocus}
-                        keyboardType="decimal-pad"
-                        returnKeyType="done"
                         placeholder={
                           incomePeriod === "year"
                             ? tr("F.eks. 650 000", "E.g. 650,000")

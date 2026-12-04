@@ -115,6 +115,146 @@ export const groupDigits = (x = ""): string => {
     : grouped;
 };
 
+const isSignificantNumericChar = (ch: string): boolean =>
+  (ch >= "0" && ch <= "9") || ch === "," || ch === ".";
+
+const countSignificantBefore = (text: string, index: number): number => {
+  let count = 0;
+  const end = Math.max(0, Math.min(index, text.length));
+  for (let i = 0; i < end; i++) {
+    if (isSignificantNumericChar(text[i])) count++;
+  }
+  return count;
+};
+
+const cursorAfterSignificant = (
+  formatted: string,
+  sigCount: number,
+): number => {
+  if (sigCount <= 0) return 0;
+  let seen = 0;
+  for (let i = 0; i < formatted.length; i++) {
+    if (isSignificantNumericChar(formatted[i])) {
+      seen++;
+      if (seen === sigCount) {
+        return i + 1;
+      }
+    }
+  }
+  return formatted.length;
+};
+
+/**
+ * Formats a live edit on a grouped numeric input while preserving cursor position.
+ * If the user presses Backspace immediately after a thousands-separator space
+ * (e.g. "409 |000" -> "409000"), deletes the digit right before that space too
+ * so the space does not pop back and trap the cursor.
+ */
+export const editGroupedDigits = (
+  prevFormatted = "",
+  nextRaw = "",
+  prevSelection?: { start: number; end: number },
+): { text: string; cursor: number } => {
+  if (nextRaw.length === prevFormatted.length - 1) {
+    let delIdx = -1;
+    if (
+      prevSelection &&
+      prevSelection.start === prevSelection.end &&
+      prevSelection.start > 0 &&
+      prevSelection.start <= prevFormatted.length
+    ) {
+      const candidate = prevSelection.start - 1;
+      if (
+        prevFormatted.slice(0, candidate) +
+          prevFormatted.slice(candidate + 1) ===
+        nextRaw
+      ) {
+        delIdx = candidate;
+      }
+    }
+    if (delIdx === -1) {
+      let idx = 0;
+      while (idx < nextRaw.length && prevFormatted[idx] === nextRaw[idx]) {
+        idx++;
+      }
+      if (prevFormatted.slice(0, idx) + prevFormatted.slice(idx + 1) === nextRaw) {
+        delIdx = idx;
+      }
+    }
+
+    if (delIdx >= 0) {
+      if (
+        /\s/.test(prevFormatted[delIdx]) &&
+        delIdx > 0 &&
+        /\d/.test(prevFormatted[delIdx - 1])
+      ) {
+        const effectiveRaw =
+          prevFormatted.slice(0, delIdx - 1) + prevFormatted.slice(delIdx + 1);
+        const targetSig = countSignificantBefore(prevFormatted, delIdx - 1);
+        const text = groupDigits(effectiveRaw);
+        return { text, cursor: cursorAfterSignificant(text, targetSig) };
+      }
+      const targetSig = countSignificantBefore(prevFormatted, delIdx);
+      const text = groupDigits(nextRaw);
+      return { text, cursor: cursorAfterSignificant(text, targetSig) };
+    }
+  }
+
+  let editEndInNext = nextRaw.length;
+  if (
+    prevSelection &&
+    prevSelection.start >= 0 &&
+    prevSelection.end >= prevSelection.start &&
+    prevSelection.end <= prevFormatted.length
+  ) {
+    const suffixLen = prevFormatted.length - prevSelection.end;
+    const candidateEnd = nextRaw.length - suffixLen;
+    if (
+      candidateEnd >= prevSelection.start &&
+      nextRaw.slice(0, prevSelection.start) ===
+        prevFormatted.slice(0, prevSelection.start) &&
+      (suffixLen === 0 ||
+        nextRaw.slice(candidateEnd) === prevFormatted.slice(prevSelection.end))
+    ) {
+      editEndInNext = candidateEnd;
+    } else {
+      let prefix = 0;
+      const minLen = Math.min(prevFormatted.length, nextRaw.length);
+      while (prefix < minLen && prevFormatted[prefix] === nextRaw[prefix]) {
+        prefix++;
+      }
+      let suffix = 0;
+      while (
+        suffix < minLen - prefix &&
+        prevFormatted[prevFormatted.length - 1 - suffix] ===
+          nextRaw[nextRaw.length - 1 - suffix]
+      ) {
+        suffix++;
+      }
+      editEndInNext = nextRaw.length - suffix;
+    }
+  } else {
+    let prefix = 0;
+    const minLen = Math.min(prevFormatted.length, nextRaw.length);
+    while (prefix < minLen && prevFormatted[prefix] === nextRaw[prefix]) {
+      prefix++;
+    }
+    let suffix = 0;
+    while (
+      suffix < minLen - prefix &&
+      prevFormatted[prevFormatted.length - 1 - suffix] ===
+        nextRaw[nextRaw.length - 1 - suffix]
+    ) {
+      suffix++;
+    }
+    editEndInNext = nextRaw.length - suffix;
+  }
+
+  const targetSig = countSignificantBefore(nextRaw, editEndInNext);
+  const text = groupDigits(nextRaw);
+  return { text, cursor: cursorAfterSignificant(text, targetSig) };
+};
+
 export const uid = (prefix: string): string =>
   `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 

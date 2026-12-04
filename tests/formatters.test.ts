@@ -4,6 +4,7 @@ import {
   countText,
   dateText,
   durationText,
+  editGroupedDigits,
   formatMonthLabel,
   groupDigits,
   monthKeyFromDateText,
@@ -34,6 +35,46 @@ describe("formatters", () => {
     assert.equal(groupDigits("1.200,50").replace(/\s/g, " "), "1 200,50");
     assert.equal(groupDigits(",5"), "0,5");
     assert.equal(groupDigits(""), "");
+  });
+
+  it("deletes preceding digit when backspacing a thousands separator space and preserves mid-string cursor", () => {
+    const start = groupDigits("409000"); // "409\u00a0000"
+    // Backspace immediately after space ("409 |000" -> native gives "409000")
+    const afterSpaceBackspace = editGroupedDigits(start, "409000", {
+      start: 4,
+      end: 4,
+    });
+    assert.equal(afterSpaceBackspace.text.replace(/\s/g, " "), "40 000");
+    assert.equal(afterSpaceBackspace.cursor, 2);
+
+    // Works even without selection hint
+    const noHint = editGroupedDigits(start, "409000");
+    assert.equal(noHint.text.replace(/\s/g, " "), "40 000");
+    assert.equal(noHint.cursor, 2);
+
+    // Subsequent backspace deletes '0' -> "4 000" with cursor after '4'
+    const secondBackspace = editGroupedDigits(
+      afterSpaceBackspace.text,
+      afterSpaceBackspace.text.slice(0, 1) + afterSpaceBackspace.text.slice(2),
+      { start: 2, end: 2 },
+    );
+    assert.equal(secondBackspace.text.replace(/\s/g, " "), "4 000");
+    assert.equal(secondBackspace.cursor, 1);
+
+    // Mid-string insertion that triggers regrouping ("40|0 000" + '5' -> "4 05|0 000")
+    const base = groupDigits("400000");
+    const inserted = editGroupedDigits(
+      base,
+      base.slice(0, 2) + "5" + base.slice(2),
+      { start: 2, end: 2 },
+    );
+    assert.equal(inserted.text.replace(/\s/g, " "), "4 050 000");
+    assert.equal(inserted.cursor, 4);
+
+    // Typing at end keeps cursor at end
+    const appended = editGroupedDigits("500", "5000", { start: 3, end: 3 });
+    assert.equal(appended.text.replace(/\s/g, " "), "5 000");
+    assert.equal(appended.cursor, appended.text.length);
   });
 
   it("converts monthly, quarterly, and annual amounts to monthly", () => {

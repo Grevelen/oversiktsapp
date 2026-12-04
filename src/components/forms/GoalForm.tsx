@@ -17,13 +17,14 @@ import {
   resolveBudgetType,
 } from "../../domain/catalogs";
 import { goalUsesTargetDate } from "../../domain/budgetEngine";
-import { dateText, fmtPct, groupDigits, kr, num } from "../../domain/formatters";
+import { dateText, fmtPct, kr, num } from "../../domain/formatters";
 import { getGoalProgressColors } from "../../domain/savingsHistoryEngine";
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
 import { Progress } from "../Common";
 import { AmountHeroField } from "./AmountHeroField";
+import { AmountInput } from "./AmountInput";
 import { FormDateField } from "./FormDateField";
 
 const INVESTMENT_CATEGORIES: ReadonlySet<GoalCategory> = new Set([
@@ -363,14 +364,12 @@ export function GoalForm({
                   "Current account / reserve balance (optional)",
                 )}
               </Text>
-              <TextInput
+              <AmountInput
                 value={fields.saved || ""}
-                onChangeText={(v) => setField("saved", groupDigits(v))}
+                onChangeText={(v) => setField("saved", v)}
                 onFocus={onInputFocus}
                 placeholder={tr("F.eks. 120 000", "E.g. 120,000")}
                 placeholderTextColor={C.muted}
-                keyboardType="decimal-pad"
-                returnKeyType="done"
                 style={S.input}
               />
               {fields.saved?.trim() ? (
@@ -515,14 +514,12 @@ export function GoalForm({
                       "Current balance (optional)",
                     )}
                   </Text>
-                  <TextInput
+                  <AmountInput
                     value={fields.saved || ""}
-                    onChangeText={(v) => setField("saved", groupDigits(v))}
+                    onChangeText={(v) => setField("saved", v)}
                     onFocus={onInputFocus}
                     placeholder={tr("F.eks. 150 000", "E.g. 150,000")}
                     placeholderTextColor={C.muted}
-                    keyboardType="decimal-pad"
-                    returnKeyType="done"
                     style={S.input}
                   />
                 </>
@@ -542,14 +539,12 @@ export function GoalForm({
               <Text style={S.formLabel}>
                 {tr("Dagens beholdning", "Current balance")}
               </Text>
-              <TextInput
+              <AmountInput
                 value={fields.saved || ""}
-                onChangeText={(v) => setField("saved", groupDigits(v))}
+                onChangeText={(v) => setField("saved", v)}
                 onFocus={onInputFocus}
                 placeholder={tr("F.eks. 40 000", "E.g. 40,000")}
                 placeholderTextColor={C.muted}
-                keyboardType="decimal-pad"
-                returnKeyType="done"
                 style={S.input}
               />
 
@@ -609,14 +604,12 @@ export function GoalForm({
                   "Fixed monthly saving (optional)",
                 )}
               </Text>
-              <TextInput
+              <AmountInput
                 value={fields.monthly || ""}
-                onChangeText={(v) => setField("monthly", groupDigits(v))}
+                onChangeText={(v) => setField("monthly", v)}
                 onFocus={onInputFocus}
                 placeholder={tr("0 — eller f.eks. 2 000", "0 — or e.g. 2,000")}
                 placeholderTextColor={C.muted}
-                keyboardType="decimal-pad"
-                returnKeyType="done"
                 style={[S.input, { marginBottom: 4 }]}
               />
               <Text style={[S.cardSub, { marginBottom: 10 }]}>
@@ -662,14 +655,12 @@ export function GoalForm({
                   <Text style={S.formLabel}>
                     {tr("Ønsket målbeløp (valgfritt)", "Target amount (optional)")}
                   </Text>
-                  <TextInput
+                  <AmountInput
                     value={fields.target || ""}
-                    onChangeText={(v) => setField("target", groupDigits(v))}
+                    onChangeText={(v) => setField("target", v)}
                     onFocus={onInputFocus}
                     placeholder={tr("Målbeløp (valgfritt)", "Target amount (optional)")}
                     placeholderTextColor={C.muted}
-                    keyboardType="decimal-pad"
-                    returnKeyType="done"
                     style={S.input}
                   />
                 </>
