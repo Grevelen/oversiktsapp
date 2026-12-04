@@ -37,7 +37,7 @@
 ## Fase 1 — Sikkerhetsopprydding *(manuelle punkter)*
 - [ ] Flytt `admini/` (`AuthKey_*.p8` og nøkler) ut av OneDrive inn i passordbehandler og slett mappen fra OneDrive
 - [x] Verifisert at Supabase-prosjektet kjører i EU/EØS (`eu-west-3`, West EU – Paris)
-- [ ] Godta DPA i Supabase, Resend og Cloudflare
+- [x] Verifisert DPA i Supabase, Resend og Cloudflare *(automatisk innlemmet i vilkårene hos alle tre)*
 
 ---
 
