@@ -19,7 +19,7 @@ Oppdater svarene i App Store Connect slik at de samsvarer 100 % med `app.json` (
 - Ingen bankinnlogging, kontonummer eller betalingskortinformasjon.
 
 ## Kontroll før innsending til App Store v1.0
-- [ ] Kjør `supabase/migrations/0012_member_email_minimization.sql` i Supabase SQL Editor.
+- [x] Kjørt `supabase/migrations/0012_member_email_minimization.sql` i Supabase SQL Editor.
 - [x] Verifisert at Supabase-prosjektet kjører i EU/EØS (`eu-west-3`, West EU – Paris, Frankrike).
 - [x] Verifisert DPA i Supabase, Resend og Cloudflare *(automatisk innlemmet i vilkårene hos alle tre)*.
 - [x] Deployet og testet `revoke-apple-token` ende-til-ende på fysisk iPhone med Sign in with Apple (`HTTP 200`, Guideline 5.1.1(v) / TN3194).
