@@ -50,6 +50,10 @@ export function LinkedGroupCard({
   onToggleExpand,
   onEditGroup,
   onDissolveGroup,
+  variant = "card",
+  isFirst = false,
+  accentColor = C.green,
+  valueColor,
   children,
 }: {
   name: string;
@@ -61,10 +65,15 @@ export function LinkedGroupCard({
   onToggleExpand: () => void;
   onEditGroup: () => void;
   onDissolveGroup: () => void;
+  variant?: "card" | "ledger";
+  isFirst?: boolean;
+  accentColor?: string;
+  valueColor?: string;
   children: ReactNode;
 }) {
   const { tr } = useI18n();
   const { isDragBlockingPress } = useDragScroll();
+  const isLedger = variant === "ledger";
 
   const subtitle = `${countText(
     memberNames.length,
@@ -73,7 +82,17 @@ export function LinkedGroupCard({
   )} • ${memberNames.join(", ")}`;
 
   return (
-    <View style={[styles.groupCard, expanded && styles.groupCardExpanded]}>
+    <View
+      style={
+        isLedger
+          ? [
+              styles.ledgerGroupWrap,
+              !isFirst && styles.ledgerGroupDivider,
+              expanded && styles.ledgerGroupExpanded,
+            ]
+          : [styles.groupCard, expanded && styles.groupCardExpanded]
+      }
+    >
       <Pressable
         onPress={() => {
           if (isDragBlockingPress()) return;
@@ -82,42 +101,76 @@ export function LinkedGroupCard({
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         style={({ pressed }) => [
-          styles.groupHeader,
+          isLedger ? styles.ledgerGroupHeader : styles.groupHeader,
           pressed && S.pressedSubtle,
         ]}
       >
-        <View style={styles.groupIcon}>
-          <Ionicons
-            name={icon || "link-outline"}
-            size={18}
-            color={C.green}
-          />
-        </View>
+        {!isLedger ? (
+          <View style={styles.groupIcon}>
+            <Ionicons
+              name={icon || "link-outline"}
+              size={18}
+              color={accentColor}
+            />
+          </View>
+        ) : null}
         <View style={[S.flex, { minWidth: 0 }]}>
           <View style={styles.titleRow}>
-            <Text style={styles.groupTitle} numberOfLines={1}>
+            {isLedger ? (
+              <Ionicons
+                name={icon || "link-outline"}
+                size={14}
+                color={accentColor}
+              />
+            ) : null}
+            <Text
+              style={isLedger ? styles.ledgerGroupTitle : styles.groupTitle}
+              numberOfLines={1}
+            >
               {name}
             </Text>
           </View>
-          <Text style={styles.groupSub} numberOfLines={1}>
+          <Text
+            style={isLedger ? styles.ledgerGroupSub : styles.groupSub}
+            numberOfLines={1}
+          >
             {subtitle}
           </Text>
         </View>
         <View style={styles.amountCol}>
-          <Text style={styles.groupAmount}>{kr(Math.round(totalAmount))}</Text>
-          <Text style={styles.groupPeriod}>/{period}</Text>
+          <Text
+            style={[
+              isLedger ? styles.ledgerGroupAmount : styles.groupAmount,
+              valueColor ? { color: valueColor } : null,
+            ]}
+          >
+            {kr(Math.round(totalAmount))}
+          </Text>
+          <Text style={isLedger ? styles.ledgerGroupPeriod : styles.groupPeriod}>
+            /{period}
+          </Text>
         </View>
         <Ionicons
           name={expanded ? "chevron-up" : "chevron-down"}
-          size={17}
-          color={C.green}
+          size={isLedger ? 15 : 17}
+          color={isLedger ? C.sub : accentColor}
         />
       </Pressable>
 
       {expanded ? (
-        <View style={styles.expandedBody}>
-          <View style={styles.membersWrap}>{children}</View>
-          <View style={styles.groupFooter}>
+        <View
+          style={
+            isLedger ? styles.ledgerExpandedBody : styles.expandedBody
+          }
+        >
+          <View
+            style={isLedger ? styles.ledgerMembersWrap : styles.membersWrap}
+          >
+            {children}
+          </View>
+          <View
+            style={isLedger ? styles.ledgerGroupFooter : styles.groupFooter}
+          >
             <Pressable
               onPress={onEditGroup}
               accessibilityRole="button"
@@ -126,8 +179,10 @@ export function LinkedGroupCard({
                 pressed && S.pressedSubtle,
               ]}
             >
-              <Ionicons name="create-outline" size={14} color={C.green} />
-              <Text style={styles.footerActionText}>
+              <Ionicons name="create-outline" size={14} color={accentColor} />
+              <Text
+                style={[styles.footerActionText, { color: accentColor }]}
+              >
                 {tr("Rediger gruppe", "Edit group")}
               </Text>
             </Pressable>
@@ -243,5 +298,61 @@ const styles = StyleSheet.create(applyBrandTypography({
     fontSize: 12,
     fontWeight: "700",
     color: C.muted,
+  },
+  ledgerGroupWrap: {
+    backgroundColor: C.surface,
+  },
+  ledgerGroupDivider: {
+    borderTopWidth: 1,
+    borderTopColor: C.cardHairline,
+  },
+  ledgerGroupExpanded: {
+    backgroundColor: "#F8FAF8",
+  },
+  ledgerGroupHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 15,
+    paddingVertical: 12,
+  },
+  ledgerGroupTitle: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: C.ink,
+    flexShrink: 1,
+  },
+  ledgerGroupSub: {
+    fontSize: 13,
+    color: C.muted,
+    marginTop: 2,
+  },
+  ledgerGroupAmount: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: C.ink,
+    fontVariant: ["tabular-nums"],
+  },
+  ledgerGroupPeriod: {
+    fontSize: 12.5,
+    color: C.muted,
+    marginTop: 1,
+  },
+  ledgerExpandedBody: {
+    borderTopWidth: 1,
+    borderTopColor: C.cardHairline,
+    backgroundColor: "#F8FAF8",
+  },
+  ledgerMembersWrap: {
+    paddingLeft: 12,
+  },
+  ledgerGroupFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 6,
+    paddingHorizontal: 15,
+    borderTopWidth: 1,
+    borderTopColor: C.cardHairline,
   },
 }));

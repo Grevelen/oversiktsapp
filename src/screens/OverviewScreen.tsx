@@ -1818,8 +1818,20 @@ function OverviewHero({
         </View>
         <View style={S.heroTopActions}>
           <Pressable
-            onPress={openBudget}
+            onPress={openQuickAdd}
             hitSlop={{ top: 6, bottom: 4, left: 8, right: 6 }}
+            accessibilityRole="button"
+            accessibilityLabel={tr("Åpne hurtigvalg", "Open quick add")}
+            style={({ pressed }) => [S.heroQuickAdd, pressed && S.pressedSoft]}
+          >
+            <Ionicons name="flash-outline" size={14} color={C.dark} />
+            <Text style={S.heroQuickAddText} numberOfLines={1}>
+              {tr("Hurtigvalg", "Quick add")}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={openBudget}
+            hitSlop={{ top: 4, bottom: 6, left: 8, right: 6 }}
             accessibilityRole="button"
             accessibilityLabel={
               isBusiness
@@ -1840,18 +1852,6 @@ function OverviewHero({
               </Text>
               <Ionicons name="chevron-forward" size={13} color={C.white} />
             </LiquidGlassView>
-          </Pressable>
-          <Pressable
-            onPress={openQuickAdd}
-            hitSlop={{ top: 4, bottom: 6, left: 8, right: 6 }}
-            accessibilityRole="button"
-            accessibilityLabel={tr("Åpne hurtigvalg", "Open quick add")}
-            style={({ pressed }) => [S.heroQuickAdd, pressed && S.pressedSoft]}
-          >
-            <Ionicons name="flash-outline" size={14} color={C.dark} />
-            <Text style={S.heroQuickAddText} numberOfLines={1}>
-              {tr("Hurtigvalg", "Quick add")}
-            </Text>
           </Pressable>
         </View>
       </View>

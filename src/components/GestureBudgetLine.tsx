@@ -1,11 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, PanResponder, Pressable, Text, View } from "react-native";
+import {
+  Animated,
+  PanResponder,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { Icon } from "../domain/types";
 import { kr } from "../domain/formatters";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
+import { applyBrandTypography } from "../theme/typography";
 import { useDragScroll } from "./DragScrollContext";
 
 const ACTION_WIDTH = 92;
@@ -24,6 +32,9 @@ export function GestureBudgetLine({
   openRowId,
   onOpenRow,
   editMode = false,
+  variant = "card",
+  isFirst = false,
+  valueColor,
   icon,
   name,
   sub,
@@ -38,6 +49,9 @@ export function GestureBudgetLine({
   openRowId?: string | null;
   onOpenRow?: (id: string | null) => void;
   editMode?: boolean;
+  variant?: "card" | "ledger";
+  isFirst?: boolean;
+  valueColor?: string;
   icon: Icon;
   name: string;
   sub: string;
@@ -216,9 +230,16 @@ export function GestureBudgetLine({
 
   const oneTime =
     isOneTime ?? (resolvedPeriod === "engang" || resolvedPeriod === "once");
+  const isLedger = variant === "ledger";
 
   return (
-    <View style={S.gestureWrap}>
+    <View
+      style={
+        isLedger
+          ? [LS.ledgerWrap, !isFirst && LS.ledgerDivider]
+          : S.gestureWrap
+      }
+    >
       {!editMode ? (
         <>
           <Animated.View
@@ -273,17 +294,31 @@ export function GestureBudgetLine({
           accessibilityRole="button"
           accessibilityLabel={`${name}, ${kr(Math.round(value))}`}
           style={({ pressed }) => [
-            S.budgetLine,
-            S.swipeForeground,
+            isLedger ? LS.ledgerRow : S.budgetLine,
+            !isLedger && S.swipeForeground,
             pressed && S.pressedSubtle,
           ]}
         >
-          <View style={S.smallIcon}>
-            <Ionicons name={icon} size={19} color={C.green} />
-          </View>
-          <View style={S.flex}>
-            <Text style={S.cardTitle}>{name}</Text>
-            {sub ? <Text style={S.cardSub}>{sub}</Text> : null}
+          {!isLedger ? (
+            <View style={S.smallIcon}>
+              <Ionicons name={icon} size={19} color={C.green} />
+            </View>
+          ) : null}
+          <View style={isLedger ? LS.ledgerLeft : S.flex}>
+            <Text
+              numberOfLines={isLedger ? 1 : undefined}
+              style={isLedger ? LS.ledgerTitle : S.cardTitle}
+            >
+              {name}
+            </Text>
+            {sub ? (
+              <Text
+                numberOfLines={isLedger ? 1 : undefined}
+                style={isLedger ? LS.ledgerSub : S.cardSub}
+              >
+                {sub}
+              </Text>
+            ) : null}
           </View>
           {editMode ? (
             <View style={S.rowEditActions}>
@@ -318,10 +353,31 @@ export function GestureBudgetLine({
                 <Ionicons name="trash-outline" size={17} color={C.red} />
               </Pressable>
             </View>
+          ) : isLedger ? (
+            <View style={LS.ledgerRight}>
+              <Text
+                style={[
+                  LS.ledgerValue,
+                  valueColor ? { color: valueColor } : null,
+                ]}
+              >
+                {kr(Math.round(value))}
+              </Text>
+              <Text style={LS.ledgerUnit}>
+                {oneTime ? tr("engang", "once") : `/${resolvedPeriod}`}
+              </Text>
+            </View>
           ) : (
             <>
               <View style={S.right}>
-                <Text style={S.value}>{kr(Math.round(value))}</Text>
+                <Text
+                  style={[
+                    S.value,
+                    valueColor ? { color: valueColor } : null,
+                  ]}
+                >
+                  {kr(Math.round(value))}
+                </Text>
                 <Text style={S.per}>
                   {oneTime
                     ? tr("enkeltpost", "one-time")
@@ -336,3 +392,54 @@ export function GestureBudgetLine({
     </View>
   );
 }
+
+const LS = StyleSheet.create(
+  applyBrandTypography({
+    ledgerWrap: {
+      position: "relative",
+      overflow: "hidden",
+    },
+    ledgerDivider: {
+      borderTopWidth: 1,
+      borderTopColor: C.cardHairline,
+    },
+    ledgerRow: {
+      backgroundColor: C.surface,
+      paddingHorizontal: 15,
+      paddingVertical: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    ledgerLeft: {
+      flex: 1,
+      minWidth: 0,
+    },
+    ledgerTitle: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: C.ink,
+    },
+    ledgerSub: {
+      fontSize: 13,
+      color: C.muted,
+      marginTop: 2,
+    },
+    ledgerRight: {
+      alignItems: "flex-end",
+      flexShrink: 0,
+    },
+    ledgerValue: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: C.ink,
+      fontVariant: ["tabular-nums"],
+    },
+    ledgerUnit: {
+      fontSize: 12.5,
+      color: C.muted,
+      marginTop: 1,
+    },
+  }),
+);

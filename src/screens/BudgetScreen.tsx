@@ -33,6 +33,7 @@ import { countText, fmtPct, formatShortMonth, kr } from "../domain/formatters";
 import { formatSplitsSummary } from "../domain/peopleEngine";
 import {
   formatFilteredShareHint,
+  getBudgetShareForPerson,
   getPersonSortKey,
   getSelectedFilterIds,
   isAllPersonFilter,
@@ -675,6 +676,76 @@ export function BudgetScreen({
         };
       }),
     [filteredSavingRows, data.goals, data.people, annual, trCat],
+  );
+
+  const incomeTabSummary = useMemo(() => {
+    let recurringTotal = 0;
+    let oneTimeTotal = 0;
+    let oneTimeCount = 0;
+    const byCat = new Map<string, number>();
+    for (const row of incomeGroupRows) {
+      const val = row.isOneTime ? row.monthly : row.monthly * mult;
+      if (row.isOneTime) {
+        oneTimeTotal += val;
+        oneTimeCount += 1;
+      } else {
+        recurringTotal += val;
+      }
+      byCat.set(row.category, (byCat.get(row.category) ?? 0) + val);
+    }
+    const total = recurringTotal + oneTimeTotal;
+    let topCat: { title: string; total: number; pct: number } | null = null;
+    for (const [cat, sum] of byCat.entries()) {
+      if (!topCat || sum > topCat.total) {
+        topCat = {
+          title: trCat(cat),
+          total: sum,
+          pct: total > 0 ? Math.round((sum / total) * 100) : 0,
+        };
+      }
+    }
+    return {
+      recurringTotal,
+      oneTimeTotal,
+      oneTimeCount,
+      recurringPct: total > 0 ? Math.round((recurringTotal / total) * 100) : 0,
+      topCategory: topCat,
+      categoryCount: byCat.size,
+    };
+  }, [incomeGroupRows, mult, trCat]);
+
+  const expenseTabSummary = useMemo(() => {
+    let total = 0;
+    const byCat = new Map<string, number>();
+    for (const row of operatingGroupRows) {
+      const val = row.isOneTime ? row.monthly : row.monthly * mult;
+      total += val;
+      byCat.set(row.category, (byCat.get(row.category) ?? 0) + val);
+    }
+    let topCat: { title: string; total: number; pct: number } | null = null;
+    for (const [cat, sum] of byCat.entries()) {
+      if (!topCat || sum > topCat.total) {
+        topCat = {
+          title: trCat(cat),
+          total: sum,
+          pct: total > 0 ? Math.round((sum / total) * 100) : 0,
+        };
+      }
+    }
+    return { total, topCategory: topCat };
+  }, [operatingGroupRows, mult, trCat]);
+
+  const filteredGoalsBalance = useMemo(
+    () =>
+      data.goals.reduce((sum, goal) => {
+        const share = getBudgetShareForPerson(
+          goal.splits,
+          personFilter,
+          validPersonIds,
+        );
+        return share > 0 ? sum + (goal.saved || 0) * (share / 100) : sum;
+      }, 0),
+    [data.goals, personFilter, validPersonIds],
   );
 
   const tabs: { key: BudgetViewTab; label: string }[] = [
@@ -1705,18 +1776,194 @@ export function BudgetScreen({
             );
           })()
         ) : (
-          <BudgetGroups
-            scope="income"
-            organization={organization}
-            showPersonSort={data.people.length > 0}
-            kind="amount"
-            annual={annual}
-            editMode={editSections.income}
-            onToggleEdit={() => toggleEditSection("income")}
-            openRowId={openSwipeRowId}
-            onOpenRow={setOpenSwipeRowId}
-            rows={incomeGroupRows}
-          />
+          <View style={BS.ledgerStack}>
+            <View style={[BS.debtSummaryCard, BS.ledgerCardIncome]}>
+              <View style={BS.debtSummaryTop}>
+                <View style={BS.flexShrink}>
+                  <Text style={BS.balanceSubtitle}>
+                    {isBusiness
+                      ? tr(
+                          "Samlede driftsinntekter",
+                          "Total operating revenue",
+                        )
+                      : tr("Samlede inntekter", "Total income")}
+                  </Text>
+                  <Text style={BS.debtSummaryTotal}>
+                    {kr(Math.round(totals.income))}
+                    <Text style={BS.debtSummaryUnit}>{unit}</Text>
+                  </Text>
+                </View>
+                <Text style={BS.debtSummaryCount}>
+                  {countText(
+                    incomeGroupRows.length,
+                    tr("post", "item"),
+                    tr("poster", "items"),
+                  )}
+                </Text>
+              </View>
+              {totals.income > 0 ? (
+                <>
+                  <View style={[BS.debtTrack, { height: 8, marginTop: 12 }]}>
+                    {incomeTabSummary.oneTimeTotal > 0 ? (
+                      <>
+                        {incomeTabSummary.recurringTotal > 0 ? (
+                          <View
+                            style={[
+                              BS.debtSeg,
+                              {
+                                flex: Math.max(
+                                  1,
+                                  incomeTabSummary.recurringTotal,
+                                ),
+                                backgroundColor: C.green,
+                              },
+                            ]}
+                          />
+                        ) : null}
+                        <View
+                          style={[
+                            BS.debtSeg,
+                            {
+                              flex: Math.max(1, incomeTabSummary.oneTimeTotal),
+                              backgroundColor: "#6BB39B",
+                            },
+                          ]}
+                        />
+                      </>
+                    ) : incomeTabSummary.categoryCount > 1 &&
+                      incomeTabSummary.topCategory ? (
+                      <>
+                        <View
+                          style={[
+                            BS.debtSeg,
+                            {
+                              flex: Math.max(
+                                1,
+                                incomeTabSummary.topCategory.total,
+                              ),
+                              backgroundColor: C.green,
+                            },
+                          ]}
+                        />
+                        <View
+                          style={[
+                            BS.debtSeg,
+                            {
+                              flex: Math.max(
+                                1,
+                                totals.income -
+                                  incomeTabSummary.topCategory.total,
+                              ),
+                              backgroundColor: "#9CCBB9",
+                            },
+                          ]}
+                        />
+                      </>
+                    ) : (
+                      <View
+                        style={[
+                          BS.debtSeg,
+                          { flex: 1, backgroundColor: C.green },
+                        ]}
+                      />
+                    )}
+                  </View>
+                  <View style={BS.debtSummaryCols}>
+                    <View style={BS.kpiCol}>
+                      <Text numberOfLines={1} style={BS.kpiLabel}>
+                        {isBusiness
+                          ? tr("Faste inntekter", "Recurring revenue")
+                          : tr("Faste inntekter", "Recurring income")}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}
+                        style={[BS.kpiValue, { color: C.green }]}
+                      >
+                        {kr(Math.round(incomeTabSummary.recurringTotal))}
+                      </Text>
+                      <Text numberOfLines={1} style={BS.kpiSub}>
+                        {tr(
+                          `${fmtPct(incomeTabSummary.recurringPct, locale)} av totalen`,
+                          `${fmtPct(incomeTabSummary.recurringPct, locale)} of total`,
+                        )}
+                      </Text>
+                    </View>
+                    <View style={[BS.kpiCol, BS.kpiColBorder]}>
+                      {incomeTabSummary.oneTimeTotal > 0 ? (
+                        <>
+                          <Text numberOfLines={1} style={BS.kpiLabel}>
+                            {tr("Enkeltposter", "One-time")}
+                          </Text>
+                          <Text
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.78}
+                            style={BS.kpiValue}
+                          >
+                            {kr(Math.round(incomeTabSummary.oneTimeTotal))}
+                          </Text>
+                          <Text numberOfLines={1} style={BS.kpiSub}>
+                            {countText(
+                              incomeTabSummary.oneTimeCount,
+                              tr("enkeltpost", "one-time item"),
+                              tr("enkeltposter", "one-time items"),
+                            )}
+                          </Text>
+                        </>
+                      ) : (
+                        <>
+                          <Text numberOfLines={1} style={BS.kpiLabel}>
+                            {tr("Største kategori", "Largest category")}
+                          </Text>
+                          <Text
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.78}
+                            style={BS.kpiValue}
+                          >
+                            {incomeTabSummary.topCategory
+                              ? kr(
+                                  Math.round(
+                                    incomeTabSummary.topCategory.total,
+                                  ),
+                                )
+                              : kr(0)}
+                          </Text>
+                          <Text numberOfLines={1} style={BS.kpiSub}>
+                            {incomeTabSummary.topCategory
+                              ? `${incomeTabSummary.topCategory.title} · ${fmtPct(incomeTabSummary.topCategory.pct, locale)}`
+                              : "—"}
+                          </Text>
+                        </>
+                      )}
+                    </View>
+                  </View>
+                </>
+              ) : null}
+            </View>
+
+            <BudgetGroups
+              scope="income"
+              tone="income"
+              totalLabel={
+                isBusiness
+                  ? tr("Driftsinntekter", "Operating revenue")
+                  : tr("Inntekter", "Income")
+              }
+              totalAmount={totals.income}
+              organization={organization}
+              showPersonSort={data.people.length > 0}
+              kind="amount"
+              annual={annual}
+              editMode={editSections.income}
+              onToggleEdit={() => toggleEditSection("income")}
+              openRowId={openSwipeRowId}
+              onOpenRow={setOpenSwipeRowId}
+              rows={incomeGroupRows}
+            />
+          </View>
         )
       ) : null}
 
@@ -1789,18 +2036,115 @@ export function BudgetScreen({
             );
           })()
         ) : (
-          <BudgetGroups
-            scope="expense"
-            organization={organization}
-            showPersonSort={data.people.length > 0}
-            kind="cost"
-            annual={annual}
-            editMode={editSections.expense}
-            onToggleEdit={() => toggleEditSection("expense")}
-            openRowId={openSwipeRowId}
-            onOpenRow={setOpenSwipeRowId}
-            rows={operatingGroupRows}
-          />
+          <View style={BS.ledgerStack}>
+            <View style={[BS.debtSummaryCard, BS.ledgerCardExpense]}>
+              <View style={BS.debtSummaryTop}>
+                <View style={BS.flexShrink}>
+                  <Text style={BS.balanceSubtitle}>
+                    {isBusiness
+                      ? tr("Samlede driftskostnader", "Total operating costs")
+                      : tr("Samlede løpende utgifter", "Total living expenses")}
+                  </Text>
+                  <Text style={BS.debtSummaryTotal}>
+                    {kr(Math.round(debt.operatingExpense))}
+                    <Text style={BS.debtSummaryUnit}>{unit}</Text>
+                  </Text>
+                </View>
+                <Text style={BS.debtSummaryCount}>
+                  {countText(
+                    operatingGroupRows.length,
+                    tr("post", "item"),
+                    tr("poster", "items"),
+                  )}
+                </Text>
+              </View>
+              {debt.operatingExpense > 0 ? (
+                <>
+                  <View style={[BS.debtTrack, { height: 8, marginTop: 12 }]}>
+                    <View
+                      style={[
+                        BS.debtSeg,
+                        {
+                          width:
+                            totals.income > 0
+                              ? `${Math.min(100, Math.max(4, pctOperating))}%`
+                              : "100%",
+                          backgroundColor: C.red,
+                          borderRadius: 99,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <View style={BS.debtSummaryCols}>
+                    <View style={BS.kpiCol}>
+                      <Text numberOfLines={1} style={BS.kpiLabel}>
+                        {tr("Andel av inntekt", "Share of income")}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}
+                        style={[BS.kpiValue, { color: C.red }]}
+                      >
+                        {totals.income > 0
+                          ? fmtPct(pctOperating, locale)
+                          : "—"}
+                      </Text>
+                      <Text numberOfLines={1} style={BS.kpiSub}>
+                        {totals.income > 0
+                          ? tr(
+                              `Av ${kr(Math.round(totals.income))}`,
+                              `Of ${kr(Math.round(totals.income))}`,
+                            )
+                          : tr("Ingen inntekt registrert", "No income recorded")}
+                      </Text>
+                    </View>
+                    <View style={[BS.kpiCol, BS.kpiColBorder]}>
+                      <Text numberOfLines={1} style={BS.kpiLabel}>
+                        {tr("Største kategori", "Largest category")}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}
+                        style={BS.kpiValue}
+                      >
+                        {expenseTabSummary.topCategory
+                          ? kr(Math.round(expenseTabSummary.topCategory.total))
+                          : kr(0)}
+                      </Text>
+                      <Text numberOfLines={1} style={BS.kpiSub}>
+                        {expenseTabSummary.topCategory
+                          ? `${expenseTabSummary.topCategory.title} · ${fmtPct(expenseTabSummary.topCategory.pct, locale)}`
+                          : "—"}
+                      </Text>
+                    </View>
+                  </View>
+                </>
+              ) : null}
+            </View>
+
+            <BudgetGroups
+              scope="expense"
+              tone="expense"
+              totalLabel={
+                isBusiness
+                  ? tr("Driftskostnader", "Operating costs")
+                  : tr("Utgifter", "Expenses")
+              }
+              totalAmount={debt.operatingExpense}
+              pctOfIncome={totals.income > 0 ? pctOperating : undefined}
+              organization={organization}
+              showPersonSort={data.people.length > 0}
+              kind="cost"
+              annual={annual}
+              editMode={editSections.expense}
+              onToggleEdit={() => toggleEditSection("expense")}
+              openRowId={openSwipeRowId}
+              onOpenRow={setOpenSwipeRowId}
+              rows={operatingGroupRows}
+            />
+          </View>
         )
       ) : null}
 
@@ -1820,9 +2164,9 @@ export function BudgetScreen({
         ) : (
           <View style={BS.ledgerStack}>
             {/* Debt summary card: Total payment split into Interest (cost) vs Principal (wealth) */}
-            <View style={BS.debtSummaryCard}>
+            <View style={[BS.debtSummaryCard, BS.ledgerCardDebt]}>
               <View style={BS.debtSummaryTop}>
-                <View>
+                <View style={BS.flexShrink}>
                   <Text style={BS.balanceSubtitle}>
                     {tr("Total termin til lån og gjeld", "Total loan payments")}
                   </Text>
@@ -1895,7 +2239,23 @@ export function BudgetScreen({
               ) : null}
             </View>
 
-            <View style={BS.ledgerCard}>
+            <View style={[BS.ledgerCard, BS.ledgerCardDebt]}>
+              <View style={[BS.ledgerCardHead, BS.ledgerCardHeadDebt]}>
+                <View style={BS.ledgerHeadLeft}>
+                  <View style={[BS.sectionDot, { backgroundColor: C.amber }]} />
+                  <Text style={BS.ledgerHeadTitle}>
+                    {isBusiness
+                      ? tr("Finans og lån", "Financing & loans")
+                      : tr("Lån og gjeld", "Loans & debt")}
+                  </Text>
+                  <Text style={BS.ledgerHeadCount}>
+                    {filteredDebtRows.length}
+                  </Text>
+                </View>
+                <Text style={BS.ledgerHeadTotal}>
+                  {kr(Math.round(debt.total))}
+                </Text>
+              </View>
               {filteredDebtRows.map(({ row, share }, idx) =>
                 renderDebtRow(row, share, idx === 0),
               )}
@@ -1973,18 +2333,115 @@ export function BudgetScreen({
             );
           })()
         ) : (
-          <BudgetGroups
-            scope="goal"
-            organization={organization}
-            showPersonSort={data.people.length > 0}
-            kind="amount"
-            annual={annual}
-            editMode={editSections.saving}
-            onToggleEdit={() => toggleEditSection("saving")}
-            openRowId={openSwipeRowId}
-            onOpenRow={setOpenSwipeRowId}
-            rows={savingGroupRows}
-          />
+          <View style={BS.ledgerStack}>
+            <View style={[BS.debtSummaryCard, BS.ledgerCardSaving]}>
+              <View style={BS.debtSummaryTop}>
+                <View style={BS.flexShrink}>
+                  <Text style={BS.balanceSubtitle}>
+                    {isBusiness
+                      ? tr("Samlede faste avsetninger", "Total recurring reserves")
+                      : tr("Samlet fast sparing", "Total fixed savings")}
+                  </Text>
+                  <Text style={BS.debtSummaryTotal}>
+                    {kr(Math.round(totals.saving))}
+                    <Text style={BS.debtSummaryUnit}>{unit}</Text>
+                  </Text>
+                </View>
+                <Text style={BS.debtSummaryCount}>
+                  {countText(
+                    savingGroupRows.length,
+                    tr("post", "item"),
+                    tr("poster", "items"),
+                  )}
+                </Text>
+              </View>
+              {totals.saving > 0 ? (
+                <>
+                  <View style={[BS.debtTrack, { height: 8, marginTop: 12 }]}>
+                    <View
+                      style={[
+                        BS.debtSeg,
+                        {
+                          width:
+                            totals.income > 0
+                              ? `${Math.min(100, Math.max(4, pctSaving))}%`
+                              : "100%",
+                          backgroundColor: C.savingBlue,
+                          borderRadius: 99,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <View style={BS.debtSummaryCols}>
+                    <View style={BS.kpiCol}>
+                      <Text numberOfLines={1} style={BS.kpiLabel}>
+                        {isBusiness
+                          ? tr("Avsetningsgrad", "Reserve rate")
+                          : tr("Sparegrad", "Savings rate")}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}
+                        style={[BS.kpiValue, { color: C.savingBlue }]}
+                      >
+                        {totals.income > 0 ? fmtPct(pctSaving, locale) : "—"}
+                      </Text>
+                      <Text numberOfLines={1} style={BS.kpiSub}>
+                        {totals.income > 0
+                          ? tr(
+                              `Av ${kr(Math.round(totals.income))}`,
+                              `Of ${kr(Math.round(totals.income))}`,
+                            )
+                          : tr("Ingen inntekt registrert", "No income recorded")}
+                      </Text>
+                    </View>
+                    <View style={[BS.kpiCol, BS.kpiColBorder]}>
+                      <Text numberOfLines={1} style={BS.kpiLabel}>
+                        {isBusiness
+                          ? tr("Bokført saldo", "Recorded balance")
+                          : tr("Bokført beholdning", "Recorded balance")}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}
+                        style={BS.kpiValue}
+                      >
+                        {kr(Math.round(filteredGoalsBalance))}
+                      </Text>
+                      <Text numberOfLines={1} style={BS.kpiSub}>
+                        {isBusiness
+                          ? tr("Totalt avsatt", "Total held")
+                          : tr("Totalt oppspart", "Total saved")}
+                      </Text>
+                    </View>
+                  </View>
+                </>
+              ) : null}
+            </View>
+
+            <BudgetGroups
+              scope="goal"
+              tone="saving"
+              totalLabel={
+                isBusiness
+                  ? tr("Avsetninger", "Reserves")
+                  : tr("Sparing", "Savings")
+              }
+              totalAmount={totals.saving}
+              pctOfIncome={totals.income > 0 ? pctSaving : undefined}
+              organization={organization}
+              showPersonSort={data.people.length > 0}
+              kind="amount"
+              annual={annual}
+              editMode={editSections.saving}
+              onToggleEdit={() => toggleEditSection("saving")}
+              openRowId={openSwipeRowId}
+              onOpenRow={setOpenSwipeRowId}
+              rows={savingGroupRows}
+            />
+          </View>
         )
       ) : null}
 
@@ -2092,9 +2549,15 @@ type BudgetGroupRow = {
   onDelete: () => void;
 };
 
+type BudgetLedgerTone = "income" | "expense" | "saving";
+
 function BudgetGroups({
   rows,
   scope,
+  tone,
+  totalLabel,
+  totalAmount,
+  pctOfIncome,
   organization,
   showPersonSort = false,
   kind = "cost",
@@ -2106,6 +2569,10 @@ function BudgetGroups({
 }: {
   rows: BudgetGroupRow[];
   scope: ItemGroupScope;
+  tone: BudgetLedgerTone;
+  totalLabel: string;
+  totalAmount: number;
+  pctOfIncome?: number;
   organization: OrganizationProps;
   showPersonSort?: boolean;
   kind?: "cost" | "amount";
@@ -2116,6 +2583,27 @@ function BudgetGroups({
   onOpenRow?: (id: string | null) => void;
 }) {
   const { tr, trCat, locale, isBusiness } = useI18n();
+  const toneStyle =
+    tone === "income"
+      ? {
+          dot: C.green,
+          card: BS.ledgerCardIncome,
+          head: BS.ledgerCardHeadIncome,
+          valueColor: C.dark,
+        }
+      : tone === "saving"
+        ? {
+            dot: C.savingBlue,
+            card: BS.ledgerCardSaving,
+            head: BS.ledgerCardHeadSaving,
+            valueColor: C.savingBlue,
+          }
+        : {
+            dot: C.red,
+            card: BS.ledgerCardExpense,
+            head: BS.ledgerCardHeadExpense,
+            valueColor: undefined,
+          };
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {},
   );
@@ -2204,13 +2692,16 @@ function BudgetGroups({
     );
   };
 
-  const renderLine = (x: BudgetGroupRow) => (
+  const renderLine = (x: BudgetGroupRow, isFirst: boolean) => (
     <GestureBudgetLine
       key={x.id}
       rowId={x.id}
       openRowId={openRowId}
       onOpenRow={onOpenRow}
       editMode={editMode}
+      variant="ledger"
+      isFirst={isFirst}
+      valueColor={toneStyle.valueColor}
       icon={x.icon}
       name={x.name}
       sub={x.sub || ""}
@@ -2295,6 +2786,7 @@ function BudgetGroups({
     entry: (typeof displayEntries)[number],
     visualIndex: number,
     sectionId?: string,
+    isFirst = false,
   ) => {
     if (entry.kind === "group") {
       const expanded = Boolean(expandedGroups[entry.group.id]);
@@ -2311,6 +2803,10 @@ function BudgetGroups({
           )}
         >
           <LinkedGroupCard
+            variant="ledger"
+            isFirst={isFirst}
+            accentColor={toneStyle.dot}
+            valueColor={toneStyle.valueColor}
             name={entry.group.name}
             icon={entry.group.icon}
             memberNames={entry.items.map((m) => m.name)}
@@ -2329,7 +2825,9 @@ function BudgetGroups({
             }}
             onDissolveGroup={() => organization.onDissolveGroup(entry.group.id)}
           >
-            {entry.items.map(renderLine)}
+            {entry.items.map((member, memberIdx) =>
+              renderLine(member, memberIdx === 0),
+            )}
           </LinkedGroupCard>
         </DraggableEntryItem>
       );
@@ -2343,7 +2841,7 @@ function BudgetGroups({
         sectionId={sectionId}
         controller={dragController}
       >
-        {renderLine(entry.item)}
+        {renderLine(entry.item, isFirst)}
       </DraggableEntryItem>
     );
   };
@@ -2358,6 +2856,9 @@ function BudgetGroups({
         : isBusiness
           ? tr("Kostnadsposter", "Cost items")
           : tr("Utgiftsposter", "Expense items");
+
+  const flatDragging =
+    flatMode && dragController.isSectionDragging(entryKeys);
 
   return (
     <View style={S.accordion}>
@@ -2389,13 +2890,37 @@ function BudgetGroups({
       ) : null}
 
       {flatMode ? (
-        <View>
+        <View
+          style={[
+            BS.ledgerCard,
+            toneStyle.card,
+            flatDragging && { zIndex: 100, elevation: 12, overflow: "visible" },
+          ]}
+        >
+          <View style={[BS.ledgerCardHead, toneStyle.head]}>
+            <View style={BS.ledgerHeadLeft}>
+              <View
+                style={[BS.sectionDot, { backgroundColor: toneStyle.dot }]}
+              />
+              <Text style={BS.ledgerHeadTitle} numberOfLines={1}>
+                {totalLabel}
+              </Text>
+              <Text style={BS.ledgerHeadCount}>
+                {pctOfIncome !== undefined
+                  ? fmtPct(pctOfIncome, locale)
+                  : rows.length}
+              </Text>
+            </View>
+            <Text style={BS.ledgerHeadTotal} numberOfLines={1}>
+              {kr(Math.round(totalAmount))}
+            </Text>
+          </View>
           {displayEntries.map((entry, idx) =>
-            renderDraggableEntry(entry, idx),
+            renderDraggableEntry(entry, idx, undefined, idx === 0),
           )}
         </View>
       ) : (
-        <View>
+        <View style={BS.ledgerStack}>
           {categorizedSections.map((section) => {
             const collapsed = Boolean(collapsedSections[section.id]);
             const secDragging =
@@ -2403,6 +2928,11 @@ function BudgetGroups({
               dragController.isSectionDragging(
                 section.entries.map((e) => e.key),
               );
+            const sectionItemCount = section.entries.reduce(
+              (acc, entry) =>
+                acc + (entry.kind === "group" ? entry.items.length : 1),
+              0,
+            );
             return (
               <View
                 key={section.id}
@@ -2413,9 +2943,13 @@ function BudgetGroups({
                   )
                 }
                 style={[
-                  S.budgetGroup,
-                  collapsed && S.budgetGroupCollapsed,
-                  secDragging && { zIndex: 100, elevation: 12 },
+                  BS.ledgerCard,
+                  toneStyle.card,
+                  secDragging && {
+                    zIndex: 100,
+                    elevation: 12,
+                    overflow: "visible",
+                  },
                 ]}
               >
                 <Pressable
@@ -2424,32 +2958,42 @@ function BudgetGroups({
                   accessibilityState={{ expanded: !collapsed }}
                   accessibilityLabel={`${section.title}, ${kr(Math.round(section.total))}`}
                   style={({ pressed }) => [
-                    S.budgetGroupHead,
-                    collapsed && S.budgetGroupHeadCollapsed,
+                    BS.ledgerCardHead,
+                    toneStyle.head,
+                    collapsed && BS.ledgerCardHeadCollapsed,
                     pressed && S.pressedSubtle,
                   ]}
                 >
-                  <Text style={S.budgetGroupTitle} numberOfLines={1}>
-                    {section.title}
-                  </Text>
-                  <View style={S.budgetGroupHeadRight}>
-                    <Text style={S.budgetGroupTotal} numberOfLines={1}>
-                      {kr(Math.round(section.total))}/
-                      {annual ? tr("år", "yr") : tr("mnd", "mo")}
+                  <View style={BS.ledgerHeadLeft}>
+                    <View
+                      style={[
+                        BS.sectionDot,
+                        { backgroundColor: toneStyle.dot },
+                      ]}
+                    />
+                    <Text style={BS.ledgerHeadTitle} numberOfLines={1}>
+                      {section.title}
+                    </Text>
+                    <Text style={BS.ledgerHeadCount}>{sectionItemCount}</Text>
+                  </View>
+                  <View style={BS.ledgerHeadRight}>
+                    <Text style={BS.ledgerHeadTotal} numberOfLines={1}>
+                      {kr(Math.round(section.total))}
                     </Text>
                     <Ionicons
                       name={collapsed ? "chevron-down" : "chevron-up"}
-                      size={16}
-                      color={C.muted}
+                      size={15}
+                      color={C.sub}
                     />
                   </View>
                 </Pressable>
                 {!collapsed
-                  ? section.entries.map((entry) =>
+                  ? section.entries.map((entry, entryIdx) =>
                       renderDraggableEntry(
                         entry,
                         visualIndexByKey.get(entry.key) ?? 0,
                         section.id,
+                        entryIdx === 0,
                       ),
                     )
                   : null}
@@ -2796,10 +3340,23 @@ const BS = StyleSheet.create(
       backgroundColor: "#E7F2F7",
       borderBottomColor: "rgba(31, 94, 122, 0.16)",
     },
+    ledgerCardHeadCollapsed: {
+      borderBottomWidth: 0,
+    },
     ledgerHeadLeft: {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
+      flex: 1,
+      minWidth: 0,
+    },
+    ledgerHeadRight: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      flexShrink: 0,
+    },
+    flexShrink: {
       flex: 1,
       minWidth: 0,
     },
