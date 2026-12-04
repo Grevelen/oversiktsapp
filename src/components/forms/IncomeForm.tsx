@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import {
   Keyboard,
+  Platform,
   Pressable,
   Text,
   TextInput,
@@ -579,7 +580,7 @@ export function IncomeForm({
                           onChangeText={handleTaxRateChange}
                           onFocus={onInputFocus}
                           keyboardType="decimal-pad"
-                          returnKeyType="done"
+                          returnKeyType={Platform.OS === "ios" ? "default" : "done"}
                           placeholder="-"
                           placeholderTextColor={C.muted}
                           style={{

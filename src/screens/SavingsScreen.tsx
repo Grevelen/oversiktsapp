@@ -1016,15 +1016,10 @@ function GoalCard({
       : goal,
   );
 
-  // Smooth muted card gradient: 0% dus rød -> 50% dus gul -> 100% dus grønn for targeted goals.
+  // Smooth progress accent: 0% dus rød -> 50% dus gul -> 100% dus grønn for targeted goals (card stays clean white).
   const progressColors =
     usesTarget && hasTarget ? getGoalProgressColors(pct) : null;
-  const tintedInnerSurface = progressColors
-    ? "rgba(255, 255, 255, 0.68)"
-    : C.pale;
-  const tintedToggleSurface = progressColors
-    ? "rgba(255, 255, 255, 0.62)"
-    : C.surfaceStrong;
+  const innerSurface = C.bg;
 
   const suggestions = useMemo(
     () =>
@@ -1139,17 +1134,7 @@ function GoalCard({
   };
 
   return (
-    <View
-      style={[
-        S.goal,
-        progressColors
-          ? {
-              backgroundColor: progressColors.background,
-              borderColor: progressColors.border,
-            }
-          : null,
-      ]}
-    >
+    <View style={S.goal}>
       {goal.imageUri ? (
         <ImageBackground
           source={{ uri: goal.imageUri }}
@@ -1365,7 +1350,7 @@ function GoalCard({
                   paddingHorizontal: 11,
                   paddingVertical: 9,
                   borderRadius: 12,
-                  backgroundColor: tintedInnerSurface,
+                  backgroundColor: innerSurface,
                   borderWidth: 1,
                   borderColor: "rgba(19, 35, 30, 0.08)",
                 },
@@ -1407,7 +1392,7 @@ function GoalCard({
                   marginTop: 8,
                   padding: 12,
                   borderRadius: 14,
-                  backgroundColor: tintedInnerSurface,
+                  backgroundColor: innerSurface,
                   borderWidth: 1,
                   borderColor: "rgba(12, 98, 78, 0.16)",
                 }}
@@ -1523,7 +1508,7 @@ function GoalCard({
           <View
             style={[
               S.goalForecast,
-              { backgroundColor: tintedInnerSurface },
+              { backgroundColor: innerSurface },
             ]}
           >
             <Ionicons
@@ -1543,14 +1528,7 @@ function GoalCard({
         ) : null}
 
         {planText && !isZeroMonthly && !isCompleted ? (
-          <View
-            style={[
-              S.goalPlan,
-              progressColors
-                ? { backgroundColor: tintedInnerSurface, borderColor: progressColors.border }
-                : null,
-            ]}
-          >
+          <View style={[S.goalPlan, { backgroundColor: innerSurface }]}>
             <Ionicons
               name={
                 scaledMonthly >= Number(requiredMonthly || 0)
@@ -1598,7 +1576,6 @@ function GoalCard({
           accessibilityState={{ expanded: showExtra }}
           style={({ pressed }) => [
             S.extraToggle,
-            progressColors ? { backgroundColor: tintedToggleSurface } : null,
             pressed && S.pressedSubtle,
           ]}
         >
@@ -1620,12 +1597,7 @@ function GoalCard({
         </Pressable>
 
         {showExtra ? (
-          <View
-            style={[
-              S.sliderBox,
-              progressColors ? { backgroundColor: tintedInnerSurface } : null,
-            ]}
-          >
+          <View style={S.sliderBox}>
             <View
               style={{
                 flexDirection: "row",
@@ -1712,6 +1684,8 @@ function GoalCard({
                   value={balanceInput}
                   onChangeText={setBalanceInput}
                   onSubmitEditing={submitBalanceSnapshot}
+                  returnKeyType="done"
+                  inputAccessoryViewButtonLabel={tr("Ferdig", "Done")}
                   placeholder={tr("Ny beholdning", "New balance")}
                   placeholderTextColor={C.muted}
                   style={[S.input, { marginBottom: 4 }]}
@@ -1873,6 +1847,8 @@ function GoalCard({
                   value={depositInput}
                   onChangeText={setDepositInput}
                   onSubmitEditing={submitCustomDeposit}
+                  returnKeyType="done"
+                  inputAccessoryViewButtonLabel={tr("Ferdig", "Done")}
                   placeholder={tr("Eget beløp", "Custom amount")}
                   placeholderTextColor={C.muted}
                   style={[S.input, { marginBottom: 8 }]}

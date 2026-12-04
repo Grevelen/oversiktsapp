@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import {
   Keyboard,
+  Platform,
   Pressable,
   Text,
   TextInput,
@@ -526,7 +527,7 @@ export function InsuranceForm({
                     }
                     onFocus={onInputFocus}
                     keyboardType="decimal-pad"
-                    returnKeyType="done"
+                    returnKeyType={Platform.OS === "ios" ? "default" : "done"}
                     placeholder={tr(
                       "Bonus (f.eks. 75)",
                       "No-claims bonus (e.g. 75)",

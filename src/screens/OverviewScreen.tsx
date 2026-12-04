@@ -54,7 +54,6 @@ export function OverviewScreen({
   openStatistics,
   openPeople,
   openQuickAdd,
-  openAgentCommand,
   openAdd,
   onSetGoalMonthly,
   go,
@@ -71,7 +70,6 @@ export function OverviewScreen({
   openStatistics: () => void;
   openPeople: () => void;
   openQuickAdd: () => void;
-  openAgentCommand?: () => void;
   openAdd: (kind: Exclude<FormKind, null>) => void;
   onSetGoalMonthly?: (id: string, monthly: number) => void;
   go: (t: Tab) => void;
@@ -178,31 +176,6 @@ export function OverviewScreen({
         go={go}
         annual={annual}
       />
-      {openAgentCommand ? (
-        <Pressable
-          onPress={openAgentCommand}
-          accessibilityRole="button"
-          accessibilityLabel={tr(
-            "Åpne hurtigkommando og simulering",
-            "Open command and simulation",
-          )}
-          style={({ pressed }) => [
-            S.bentoActionRow,
-            pressed && S.pressedSoft,
-          ]}
-        >
-          <View style={S.insightsToggleLeft}>
-            <Ionicons name="terminal-outline" size={18} color={C.dark} />
-            <Text numberOfLines={1} style={S.insightsToggleText}>
-              {tr(
-                "Skriv kommando eller simuler hva-hvis…",
-                "Type a command or run what-if…",
-              )}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={17} color={C.muted} />
-        </Pressable>
-      ) : null}
       {!isBusiness ? (
         <SurplusAllocationPanel
           goals={filteredGoals.map((x) => x.goal)}
@@ -1872,12 +1845,12 @@ function OverviewHero({
             onPress={openQuickAdd}
             hitSlop={{ top: 4, bottom: 6, left: 8, right: 6 }}
             accessibilityRole="button"
-            accessibilityLabel={tr("Legg til ny post", "Add new item")}
+            accessibilityLabel={tr("Åpne hurtigvalg", "Open quick add")}
             style={({ pressed }) => [S.heroQuickAdd, pressed && S.pressedSoft]}
           >
-            <Ionicons name="add" size={15} color={C.dark} />
+            <Ionicons name="flash-outline" size={14} color={C.dark} />
             <Text style={S.heroQuickAddText} numberOfLines={1}>
-              {tr("Legg til", "Add")}
+              {tr("Hurtigvalg", "Quick add")}
             </Text>
           </Pressable>
         </View>

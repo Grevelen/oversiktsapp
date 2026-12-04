@@ -162,7 +162,6 @@ export const EXPENSE_TYPES: [string, string[]][] = [
   [
     "Bolig",
     [
-      "Boliglån",
       "Husleie",
       "Felleskostnader",
       "Strøm / nettleie",
@@ -194,7 +193,6 @@ export const EXPENSE_TYPES: [string, string[]][] = [
   [
     "Transport",
     [
-      "Billån",
       "Drivstoff / lading",
       "Bom / parkering",
       "Bilhold / verksted",
@@ -221,7 +219,18 @@ export const EXPENSE_TYPES: [string, string[]][] = [
       "Hotell / overnatting",
     ],
   ],
-  ["Gjeld", ["Studielån", "Forbrukslån", "Kredittkortgjeld", "Annen gjeld"]],
+  [
+    "Gjeld",
+    [
+      "Boliglån",
+      "Billån",
+      "Studielån",
+      "Forbrukslån",
+      "Kredittkortgjeld",
+      "Mellomfinansiering",
+      "Annen gjeld",
+    ],
+  ],
   [
     "Annet",
     [

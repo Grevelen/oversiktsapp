@@ -6,6 +6,7 @@ import {
   type RefObject,
 } from "react";
 import {
+  Platform,
   TextInput,
   type TextInputInstance,
   type TextInputProps,
@@ -19,7 +20,7 @@ export function AmountInput({
   inputRef,
   onSelectionChange,
   keyboardType = "decimal-pad",
-  returnKeyType = "done",
+  returnKeyType = Platform.OS === "ios" ? "default" : "done",
   ...rest
 }: Omit<TextInputProps, "value" | "onChangeText"> & {
   value: string;

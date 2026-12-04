@@ -142,7 +142,8 @@ describe("importEngine", () => {
 
     const byName = new Map(res.items.map((x) => [x.name, x]));
     assert.equal(byName.get("Fastlønn")?.targetKind, "income");
-    assert.equal(byName.get("Boliglån")?.category, "Bolig");
+    assert.equal(byName.get("Boliglån")?.category, "Gjeld");
+    assert.equal(byName.get("Strøm / nettleie")?.category, "Bolig");
     assert.equal(byName.get("Bilforsikring Gjensidige")?.targetKind, "insurance");
     assert.equal(byName.get("Bilforsikring Gjensidige")?.category, "Gjensidige");
     assert.equal(byName.get("Bilforsikring Gjensidige")?.monthly, 700);

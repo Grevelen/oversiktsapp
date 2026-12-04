@@ -181,6 +181,7 @@ const CATEGORY_EN: Record<string, string> = {
   Kredittkortgjeld: "Credit card debt",
   Kredittkort: "Credit card",
   "Kredittkort / lån": "Credit card / loans",
+  Mellomfinansiering: "Bridge loan",
   Kjæledyr: "Pets",
   Gaver: "Gifts",
   "Gaver og veldedighet": "Gifts & charity",

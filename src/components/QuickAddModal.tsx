@@ -168,7 +168,7 @@ export function QuickAddModal({
           <SheetHandle />
           <View style={S.sortSheetHead}>
             <Text style={S.sortSheetTitle}>
-              {tr("Legg til", "Add")}
+              {tr("Hurtigvalg", "Quick add")}
             </Text>
             <GlassCloseButton
               onPress={close}
@@ -183,19 +183,57 @@ export function QuickAddModal({
               accessibilityRole="button"
               style={({ pressed }) => [
                 S.bentoActionRow,
+                {
+                  paddingVertical: 13,
+                  marginBottom: 12,
+                  borderColor: "rgba(11, 107, 80, 0.22)",
+                  backgroundColor: C.pale,
+                },
                 pressed && S.pressedSoft,
               ]}
             >
-              <View style={S.insightsToggleLeft}>
-                <Ionicons name="terminal-outline" size={18} color={C.dark} />
-                <Text numberOfLines={1} style={S.insightsToggleText}>
-                  {tr(
-                    "Skriv kommando (f.eks. «Strøm 1 800/mnd»)",
-                    "Type command (e.g. “Electricity 1 800/mo”)",
-                  )}
-                </Text>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 11,
+                  flex: 1,
+                }}
+              >
+                <View
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 10,
+                    backgroundColor: C.dark,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Ionicons name="terminal-outline" size={17} color={C.white} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    numberOfLines={1}
+                    style={[S.insightsToggleText, { color: C.dark }]}
+                  >
+                    {tr(
+                      "Skriv kommando eller simuler hva-hvis",
+                      "Type command or run what-if",
+                    )}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={{ fontSize: 12, color: C.sub, marginTop: 1 }}
+                  >
+                    {tr(
+                      "F.eks. «Strøm 1 800/mnd» eller «Hva hvis lønn +3 000?»",
+                      "E.g. “Electricity 1 800/mo” or “What if income +3 000?”",
+                    )}
+                  </Text>
+                </View>
               </View>
-              <Ionicons name="chevron-forward" size={17} color={C.muted} />
+              <Ionicons name="chevron-forward" size={17} color={C.green} />
             </Pressable>
           ) : null}
 

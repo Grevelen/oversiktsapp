@@ -1368,16 +1368,17 @@ export function BudgetScreen({
       {activeTab === "all" ? (
         <View style={BS.ledgerStack}>
           {/* Incomes Section Card */}
-          <View style={BS.ledgerCard}>
+          <View style={[BS.ledgerCard, BS.ledgerCardIncome]}>
             <Pressable
               onPress={() => setActiveTab("income")}
               style={({ pressed }) => [
                 BS.ledgerCardHead,
+                BS.ledgerCardHeadIncome,
                 pressed && S.pressedSubtle,
               ]}
             >
               <View style={BS.ledgerHeadLeft}>
-                <View style={[BS.sectionDot, { backgroundColor: C.dark }]} />
+                <View style={[BS.sectionDot, { backgroundColor: C.green }]} />
                 <Text style={BS.ledgerHeadTitle}>
                   {isBusiness
                     ? tr("Driftsinntekter", "Operating revenue")
@@ -1434,11 +1435,12 @@ export function BudgetScreen({
           </View>
 
           {/* Operating Expenses Section Card */}
-          <View style={BS.ledgerCard}>
+          <View style={[BS.ledgerCard, BS.ledgerCardExpense]}>
             <Pressable
               onPress={() => setActiveTab("expense")}
               style={({ pressed }) => [
                 BS.ledgerCardHead,
+                BS.ledgerCardHeadExpense,
                 pressed && S.pressedSubtle,
               ]}
             >
@@ -1502,11 +1504,12 @@ export function BudgetScreen({
           </View>
 
           {/* Loans & Debt Section Card */}
-          <View style={BS.ledgerCard}>
+          <View style={[BS.ledgerCard, BS.ledgerCardDebt]}>
             <Pressable
               onPress={() => setActiveTab("debt")}
               style={({ pressed }) => [
                 BS.ledgerCardHead,
+                BS.ledgerCardHeadDebt,
                 pressed && S.pressedSubtle,
               ]}
             >
@@ -1566,11 +1569,12 @@ export function BudgetScreen({
           </View>
 
           {/* Savings (Equity) Section Card */}
-          <View style={BS.ledgerCard}>
+          <View style={[BS.ledgerCard, BS.ledgerCardSaving]}>
             <Pressable
               onPress={() => setActiveTab("saving")}
               style={({ pressed }) => [
                 BS.ledgerCardHead,
+                BS.ledgerCardHeadSaving,
                 pressed && S.pressedSubtle,
               ]}
             >
@@ -2754,6 +2758,18 @@ const BS = StyleSheet.create(
       borderColor: C.cardHairline,
       overflow: "hidden",
     },
+    ledgerCardIncome: {
+      borderColor: "rgba(11, 107, 80, 0.28)",
+    },
+    ledgerCardExpense: {
+      borderColor: "rgba(179, 58, 58, 0.28)",
+    },
+    ledgerCardDebt: {
+      borderColor: "rgba(148, 95, 11, 0.28)",
+    },
+    ledgerCardSaving: {
+      borderColor: "rgba(31, 94, 122, 0.28)",
+    },
     ledgerCardHead: {
       flexDirection: "row",
       alignItems: "center",
@@ -2763,6 +2779,22 @@ const BS = StyleSheet.create(
       borderBottomWidth: 1,
       borderBottomColor: C.cardHairline,
       gap: 10,
+    },
+    ledgerCardHeadIncome: {
+      backgroundColor: C.pale,
+      borderBottomColor: "rgba(11, 107, 80, 0.16)",
+    },
+    ledgerCardHeadExpense: {
+      backgroundColor: C.redPale,
+      borderBottomColor: "rgba(179, 58, 58, 0.16)",
+    },
+    ledgerCardHeadDebt: {
+      backgroundColor: C.amberPale,
+      borderBottomColor: "rgba(148, 95, 11, 0.16)",
+    },
+    ledgerCardHeadSaving: {
+      backgroundColor: "#E7F2F7",
+      borderBottomColor: "rgba(31, 94, 122, 0.16)",
     },
     ledgerHeadLeft: {
       flexDirection: "row",

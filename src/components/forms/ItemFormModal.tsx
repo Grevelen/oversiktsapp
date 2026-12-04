@@ -1199,247 +1199,256 @@ export function ItemFormModal({
                   ? ws.name
                   : tr("Privat", "Personal");
 
-              const personPickerNode = onboardingComplete ? (
-                <>
-                  {workspaceOptions ? (
-                    <View style={S.personSection}>
-                      <Text
-                        style={[S.formLabel, { marginTop: 0, marginBottom: 8 }]}
-                      >
-                        {tr("Budsjett", "Budget")}
-                      </Text>
-                      <View style={S.chips}>
-                        {workspaceOptions.map((ws) => {
-                          const key = workspaceKey(ws);
-                          const active = key === chosenWsKey;
-                          return (
-                            <Pressable
-                              key={key}
-                              onPress={() => setSelectedWorkspace(ws)}
-                              accessibilityRole="button"
-                              accessibilityState={{ selected: active }}
-                              style={({ pressed }) => [
-                                S.chip,
-                                {
-                                  flexDirection: "row",
-                                  alignItems: "center",
-                                  gap: 6,
-                                },
-                                active && S.chipOn,
-                                pressed && S.pressedSubtle,
+              const workspacePickerNode =
+                onboardingComplete && workspaceOptions ? (
+                  <View style={{ marginBottom: 14 }}>
+                    <Text
+                      style={[S.formLabel, { marginTop: 2, marginBottom: 8 }]}
+                    >
+                      {tr("Budsjett", "Budget")}
+                    </Text>
+                    <View style={S.chips}>
+                      {workspaceOptions.map((ws) => {
+                        const key = workspaceKey(ws);
+                        const active = key === chosenWsKey;
+                        return (
+                          <Pressable
+                            key={key}
+                            onPress={() => setSelectedWorkspace(ws)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            style={({ pressed }) => [
+                              S.chip,
+                              {
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 6,
+                              },
+                              active && S.chipOn,
+                              pressed && S.pressedSubtle,
+                            ]}
+                          >
+                            <Ionicons
+                              name="layers-outline"
+                              size={14}
+                              color={active ? C.white : C.green}
+                            />
+                            <Text
+                              style={[
+                                S.chipText,
+                                active && S.chipTextOn,
                               ]}
                             >
-                              <Ionicons
-                                name="layers-outline"
-                                size={14}
-                                color={active ? C.white : C.green}
-                              />
-                              <Text
-                                style={[
-                                  S.chipText,
-                                  active && S.chipTextOn,
-                                ]}
-                              >
-                                {wsLabel(ws)}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                      {isMovingWorkspace && chosenWs ? (
-                        <Text style={[S.cardSub, { marginTop: 6 }]}>
-                          {editing
-                            ? tr(
-                                `Flyttes til «${wsLabel(chosenWs)}» når du lagrer.`,
-                                `Will be moved to “${wsLabel(chosenWs)}” when you save.`,
-                              )
-                            : tr(
-                                `Lagres i «${wsLabel(chosenWs)}».`,
-                                `Will be saved in “${wsLabel(chosenWs)}”.`,
-                              )}
-                        </Text>
-                      ) : null}
+                              {wsLabel(ws)}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
                     </View>
-                  ) : null}
-                  {!isMovingWorkspace ? (
-                    <PersonSplitPicker
-                      key={pickerResetKey}
-                      people={people}
-                      splits={splits}
-                      selfName={selfName}
-                      onChange={setSplits}
-                      onAddPerson={onAddPerson}
-                      onInputFocus={onInputFocus}
-                      onExpandSplit={() => scrollToEnd(80)}
-                      onOpenFamilySetup={
-                        onOpenFamilySetup
-                          ? () => navigateAway(onOpenFamilySetup)
-                          : undefined
-                      }
-                      onOpenStatistics={
-                        onOpenStatistics
-                          ? () => navigateAway(onOpenStatistics)
-                          : undefined
-                      }
-                    />
-                  ) : null}
-                </>
-              ) : null;
+                    {isMovingWorkspace && chosenWs ? (
+                      <Text style={[S.cardSub, { marginTop: 6 }]}>
+                        {editing
+                          ? tr(
+                              `Flyttes til «${wsLabel(chosenWs)}» når du lagrer.`,
+                              `Will be moved to “${wsLabel(chosenWs)}” when you save.`,
+                            )
+                          : tr(
+                              `Lagres i «${wsLabel(chosenWs)}».`,
+                              `Will be saved in “${wsLabel(chosenWs)}”.`,
+                            )}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null;
 
-              if (kind === "income") {
-                return (
-                  <IncomeForm
-                    fields={fields}
-                    setField={setField}
-                    mergeFields={mergeFields}
-                    useGrossTax={incomeUseGross}
-                    setUseGrossTax={setIncomeUseGross}
-                    incomeGroup={incomeGroup}
-                    setIncomeGroup={(next) => {
-                      if (formError) setFormError("");
-                      setIncomeGroup(next);
-                    }}
-                    incomePeriod={incomePeriod}
-                    setIncomePeriod={setIncomePeriod}
-                    moreOpen={moreDetailsOpen}
-                    setMoreOpen={setMoreDetailsOpen}
-                    showDate={showIncomeDate}
-                    setShowDate={setShowIncomeDate}
-                    budgetType={bt}
-                    customCategories={customCategories}
-                    onSaveCustomCategory={
-                      onSaveCustomCategory
-                        ? (label) => onSaveCustomCategory("income", label)
+              const personPickerNode =
+                onboardingComplete && !isMovingWorkspace ? (
+                  <PersonSplitPicker
+                    key={pickerResetKey}
+                    people={people}
+                    splits={splits}
+                    selfName={selfName}
+                    onChange={setSplits}
+                    onAddPerson={onAddPerson}
+                    onInputFocus={onInputFocus}
+                    onExpandSplit={() => scrollToEnd(80)}
+                    onOpenFamilySetup={
+                      onOpenFamilySetup
+                        ? () => navigateAway(onOpenFamilySetup)
                         : undefined
                     }
-                    onInputFocus={onInputFocus}
-                    personPicker={personPickerNode}
-                  />
-                );
-              }
-              if (kind === "expense") {
-                return (
-                  <ExpenseForm
-                    fields={fields}
-                    setField={setField}
-                    mergeFields={mergeFields}
-                    expenseGroup={expenseGroup}
-                    setExpenseGroup={(next) => {
-                      if (formError) setFormError("");
-                      setExpenseGroup(next);
-                    }}
-                    subscriptionGroup={subscriptionGroup}
-                    setSubscriptionGroup={(next) => {
-                      if (formError) setFormError("");
-                      setSubscriptionGroup(next);
-                    }}
-                    expensePeriod={expensePeriod}
-                    setExpensePeriod={setExpensePeriod}
-                    loanSplitEnabled={expenseLoanSplit}
-                    setLoanSplitEnabled={setExpenseLoanSplit}
-                    moreOpen={moreDetailsOpen}
-                    setMoreOpen={setMoreDetailsOpen}
-                    showDate={showExpenseDate}
-                    setShowDate={setShowExpenseDate}
-                    autoFocusAmount={isQuickOneTime}
-                    budgetType={bt}
-                    customCategories={customCategories}
-                    onSaveCustomCategory={onSaveCustomCategory}
-                    onInputFocus={onInputFocus}
-                    personPicker={personPickerNode}
-                  />
-                );
-              }
-              if (kind === "insurance") {
-                return (
-                  <InsuranceForm
-                    fields={fields}
-                    setField={setField}
-                    selectedType={selectedInsuranceType}
-                    setSelectedType={(next) => {
-                      if (formError) setFormError("");
-                      setSelectedInsuranceType(next);
-                    }}
-                    insurancePeriod={insurancePeriod}
-                    setInsurancePeriod={setInsurancePeriod}
-                    moreOpen={moreDetailsOpen}
-                    setMoreOpen={setMoreDetailsOpen}
-                    insuredValueUnit={insuredValueUnit}
-                    setInsuredValueUnit={setInsuredValueUnit}
-                    customInsuranceSelected={customInsuranceSelected}
-                    setCustomInsuranceSelected={setCustomInsuranceSelected}
-                    showStartDate={showInsuranceStartDate}
-                    setShowStartDate={setShowInsuranceStartDate}
-                    showExpiryDate={showInsuranceExpiryDate}
-                    setShowExpiryDate={setShowInsuranceExpiryDate}
-                    budgetType={bt}
-                    customCategories={customCategories}
-                    onSaveCustomCategory={
-                      onSaveCustomCategory
-                        ? (label) => onSaveCustomCategory("insurance", label)
+                    onOpenStatistics={
+                      onOpenStatistics
+                        ? () => navigateAway(onOpenStatistics)
                         : undefined
                     }
-                    onInputFocus={onInputFocus}
-                    personPicker={personPickerNode}
                   />
-                );
-              }
-              if (kind === "subscription") {
-                return (
-                  <SubscriptionForm
-                    fields={fields}
-                    setField={setField}
-                    mergeFields={mergeFields}
-                    subscriptionGroup={subscriptionGroup}
-                    setSubscriptionGroup={(next) => {
-                      if (formError) setFormError("");
-                      setSubscriptionGroup(next);
-                    }}
-                    subscriptionPeriod={subscriptionPeriod}
-                    setSubscriptionPeriod={setSubscriptionPeriod}
-                    moreOpen={moreDetailsOpen}
-                    setMoreOpen={setMoreDetailsOpen}
-                    showDate={showSubscriptionDate}
-                    setShowDate={setShowSubscriptionDate}
-                    budgetType={bt}
-                    customCategories={customCategories}
-                    onSaveCustomCategory={
-                      onSaveCustomCategory
-                        ? (label) => onSaveCustomCategory("subscription", label)
-                        : undefined
-                    }
-                    onInputFocus={onInputFocus}
-                    onTargetFocus={onTargetFocus}
-                    personPicker={personPickerNode}
-                  />
-                );
-              }
-              if (kind === "goal") {
-                return (
-                  <GoalForm
-                    fields={fields}
-                    setField={setField}
-                    mergeFields={mergeFields}
-                    category={goalCategory}
-                    setCategory={(next) => {
-                      if (formError) setFormError("");
-                      setGoalCategory(next);
-                    }}
-                    holdingOnly={goalHoldingOnly}
-                    setHoldingOnly={setGoalHoldingOnly}
-                    moreOpen={moreDetailsOpen}
-                    setMoreOpen={setMoreDetailsOpen}
-                    showDate={showGoalDate}
-                    setShowDate={setShowGoalDate}
-                    showBalanceDate={showGoalBalanceDate}
-                    setShowBalanceDate={setShowGoalBalanceDate}
-                    budgetType={bt}
-                    onInputFocus={onInputFocus}
-                    personPicker={personPickerNode}
-                  />
-                );
-              }
-              return null;
+                ) : null;
+
+              const formContent = (() => {
+                if (kind === "income") {
+                  return (
+                    <IncomeForm
+                      fields={fields}
+                      setField={setField}
+                      mergeFields={mergeFields}
+                      useGrossTax={incomeUseGross}
+                      setUseGrossTax={setIncomeUseGross}
+                      incomeGroup={incomeGroup}
+                      setIncomeGroup={(next) => {
+                        if (formError) setFormError("");
+                        setIncomeGroup(next);
+                      }}
+                      incomePeriod={incomePeriod}
+                      setIncomePeriod={setIncomePeriod}
+                      moreOpen={moreDetailsOpen}
+                      setMoreOpen={setMoreDetailsOpen}
+                      showDate={showIncomeDate}
+                      setShowDate={setShowIncomeDate}
+                      budgetType={bt}
+                      customCategories={customCategories}
+                      onSaveCustomCategory={
+                        onSaveCustomCategory
+                          ? (label) => onSaveCustomCategory("income", label)
+                          : undefined
+                      }
+                      onInputFocus={onInputFocus}
+                      personPicker={personPickerNode}
+                    />
+                  );
+                }
+                if (kind === "expense") {
+                  return (
+                    <ExpenseForm
+                      fields={fields}
+                      setField={setField}
+                      mergeFields={mergeFields}
+                      expenseGroup={expenseGroup}
+                      setExpenseGroup={(next) => {
+                        if (formError) setFormError("");
+                        setExpenseGroup(next);
+                      }}
+                      subscriptionGroup={subscriptionGroup}
+                      setSubscriptionGroup={(next) => {
+                        if (formError) setFormError("");
+                        setSubscriptionGroup(next);
+                      }}
+                      expensePeriod={expensePeriod}
+                      setExpensePeriod={setExpensePeriod}
+                      loanSplitEnabled={expenseLoanSplit}
+                      setLoanSplitEnabled={setExpenseLoanSplit}
+                      moreOpen={moreDetailsOpen}
+                      setMoreOpen={setMoreDetailsOpen}
+                      showDate={showExpenseDate}
+                      setShowDate={setShowExpenseDate}
+                      autoFocusAmount={isQuickOneTime}
+                      budgetType={bt}
+                      customCategories={customCategories}
+                      onSaveCustomCategory={onSaveCustomCategory}
+                      onInputFocus={onInputFocus}
+                      personPicker={personPickerNode}
+                    />
+                  );
+                }
+                if (kind === "insurance") {
+                  return (
+                    <InsuranceForm
+                      fields={fields}
+                      setField={setField}
+                      selectedType={selectedInsuranceType}
+                      setSelectedType={(next) => {
+                        if (formError) setFormError("");
+                        setSelectedInsuranceType(next);
+                      }}
+                      insurancePeriod={insurancePeriod}
+                      setInsurancePeriod={setInsurancePeriod}
+                      moreOpen={moreDetailsOpen}
+                      setMoreOpen={setMoreDetailsOpen}
+                      insuredValueUnit={insuredValueUnit}
+                      setInsuredValueUnit={setInsuredValueUnit}
+                      customInsuranceSelected={customInsuranceSelected}
+                      setCustomInsuranceSelected={setCustomInsuranceSelected}
+                      showStartDate={showInsuranceStartDate}
+                      setShowStartDate={setShowInsuranceStartDate}
+                      showExpiryDate={showInsuranceExpiryDate}
+                      setShowExpiryDate={setShowInsuranceExpiryDate}
+                      budgetType={bt}
+                      customCategories={customCategories}
+                      onSaveCustomCategory={
+                        onSaveCustomCategory
+                          ? (label) => onSaveCustomCategory("insurance", label)
+                          : undefined
+                      }
+                      onInputFocus={onInputFocus}
+                      personPicker={personPickerNode}
+                    />
+                  );
+                }
+                if (kind === "subscription") {
+                  return (
+                    <SubscriptionForm
+                      fields={fields}
+                      setField={setField}
+                      mergeFields={mergeFields}
+                      subscriptionGroup={subscriptionGroup}
+                      setSubscriptionGroup={(next) => {
+                        if (formError) setFormError("");
+                        setSubscriptionGroup(next);
+                      }}
+                      subscriptionPeriod={subscriptionPeriod}
+                      setSubscriptionPeriod={setSubscriptionPeriod}
+                      moreOpen={moreDetailsOpen}
+                      setMoreOpen={setMoreDetailsOpen}
+                      showDate={showSubscriptionDate}
+                      setShowDate={setShowSubscriptionDate}
+                      budgetType={bt}
+                      customCategories={customCategories}
+                      onSaveCustomCategory={
+                        onSaveCustomCategory
+                          ? (label) =>
+                              onSaveCustomCategory("subscription", label)
+                          : undefined
+                      }
+                      onInputFocus={onInputFocus}
+                      onTargetFocus={onTargetFocus}
+                      personPicker={personPickerNode}
+                    />
+                  );
+                }
+                if (kind === "goal") {
+                  return (
+                    <GoalForm
+                      fields={fields}
+                      setField={setField}
+                      mergeFields={mergeFields}
+                      category={goalCategory}
+                      setCategory={(next) => {
+                        if (formError) setFormError("");
+                        setGoalCategory(next);
+                      }}
+                      holdingOnly={goalHoldingOnly}
+                      setHoldingOnly={setGoalHoldingOnly}
+                      moreOpen={moreDetailsOpen}
+                      setMoreOpen={setMoreDetailsOpen}
+                      showDate={showGoalDate}
+                      setShowDate={setShowGoalDate}
+                      showBalanceDate={showGoalBalanceDate}
+                      setShowBalanceDate={setShowGoalBalanceDate}
+                      budgetType={bt}
+                      onInputFocus={onInputFocus}
+                      personPicker={personPickerNode}
+                    />
+                  );
+                }
+                return null;
+              })();
+
+              return (
+                <>
+                  {workspacePickerNode}
+                  {formContent}
+                </>
+              );
             })()}
           </ScrollView>
 

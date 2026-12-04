@@ -1621,7 +1621,6 @@ export default function App() {
                       setAboutOpen(true);
                     }}
                     openQuickAdd={() => setQuickAddOpen(true)}
-                    openAgentCommand={() => setAgentCommandOpen(true)}
                     openAdd={openAdd}
                     onSetGoalMonthly={(id, monthly) => {
                       setData((d) => {

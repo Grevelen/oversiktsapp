@@ -32,7 +32,7 @@ describe("categoryMatcher", () => {
     const exp = matchCategoryInput("expense", "boliglan");
     assert.equal(exp.status, "matched");
     if (exp.status === "matched") {
-      assert.equal(exp.match.group, "Bolig");
+      assert.equal(exp.match.group, "Gjeld");
       assert.equal(exp.match.label, "Boliglån");
     }
 
@@ -66,7 +66,7 @@ describe("categoryMatcher", () => {
     const mortgage = matchCategoryInput("expense", "Mortgage");
     assert.equal(mortgage.status, "matched");
     if (mortgage.status === "matched") {
-      assert.equal(mortgage.match.group, "Bolig");
+      assert.equal(mortgage.match.group, "Gjeld");
       assert.equal(mortgage.match.label, "Boliglån");
     }
 
