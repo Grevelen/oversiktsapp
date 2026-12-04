@@ -1,4 +1,4 @@
--- 0011_member_email_minimization.sql
+-- 0012_member_email_minimization.sql
 -- GDPR Art. 5(1)(c) data minimization: only expose another shared budget
 -- member's email address when they have not set a display_name (and always
 -- return a member's own email for their own row).
