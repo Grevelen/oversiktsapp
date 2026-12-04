@@ -1426,9 +1426,6 @@ export function BudgetScreen({
                 <Text style={BS.ledgerEmptyText}>
                   {tr("Ingen inntekter registrert", "No income recorded")}
                 </Text>
-                <Text style={BS.ledgerEmptyAction}>
-                  {tr("+ Legg til", "+ Add")}
-                </Text>
               </Pressable>
             ) : (
               <>
@@ -1519,9 +1516,6 @@ export function BudgetScreen({
                     ? tr("Ingen driftskostnader registrert", "No costs recorded")
                     : tr("Ingen utgifter registrert", "No expenses recorded")}
                 </Text>
-                <Text style={BS.ledgerEmptyAction}>
-                  {tr("+ Legg til", "+ Add")}
-                </Text>
               </Pressable>
             ) : (
               <>
@@ -1603,9 +1597,6 @@ export function BudgetScreen({
               >
                 <Text style={BS.ledgerEmptyText}>
                   {tr("Ingen lån registrert", "No loans recorded")}
-                </Text>
-                <Text style={BS.ledgerEmptyAction}>
-                  {tr("+ Legg til", "+ Add")}
                 </Text>
               </Pressable>
             ) : (
@@ -1696,9 +1687,6 @@ export function BudgetScreen({
                   {isBusiness
                     ? tr("Ingen faste avsetninger", "No recurring reserves")
                     : tr("Ingen fast sparing ennå", "No fixed savings yet")}
-                </Text>
-                <Text style={BS.ledgerEmptyAction}>
-                  {tr("+ Legg til", "+ Add")}
                 </Text>
               </Pressable>
             ) : (
@@ -3501,11 +3489,6 @@ const BS = StyleSheet.create(
     ledgerEmptyText: {
       fontSize: 13,
       color: C.muted,
-    },
-    ledgerEmptyAction: {
-      fontSize: 13,
-      fontWeight: "700",
-      color: C.green,
     },
     ledgerCardFooter: {
       paddingHorizontal: 15,

@@ -71,10 +71,17 @@ describe("formatters", () => {
     assert.equal(inserted.text.replace(/\s/g, " "), "4 050 000");
     assert.equal(inserted.cursor, 4);
 
-    // Typing at end keeps cursor at end
-    const appended = editGroupedDigits("500", "5000", { start: 3, end: 3 });
-    assert.equal(appended.text.replace(/\s/g, " "), "5 000");
-    assert.equal(appended.cursor, appended.text.length);
+    // Typing at end keeps cursor at end across thousands boundaries (e.g. 675000 -> "675 000|")
+    let value = "";
+    let sel = { start: 0, end: 0 };
+    for (const digit of ["6", "7", "5", "0", "0", "0", "0"]) {
+      const nextRaw = value + digit;
+      const res = editGroupedDigits(value, nextRaw, sel);
+      assert.equal(res.cursor, res.text.length);
+      value = res.text;
+      sel = { start: res.cursor, end: res.cursor };
+    }
+    assert.equal(value.replace(/\s/g, " "), "6 750 000");
   });
 
   it("converts monthly, quarterly, and annual amounts to monthly", () => {

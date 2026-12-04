@@ -7,6 +7,7 @@ import type { Session } from "@supabase/supabase-js";
 import type { Icon } from "../domain/types";
 import { getFormattingPreferences } from "../domain/formatters";
 import { supabase } from "./supabase";
+import { getAccountDeletionBlockers } from "./householdService";
 
 const trAuth = (nb: string, en: string): string =>
   getFormattingPreferences().locale === "en" ? en : nb;
@@ -477,6 +478,20 @@ export async function deleteCurrentAccount(
 ): Promise<void> {
   const activeSession = session ?? (await getSession());
 
+  // Failsafe: never prompt Apple re-auth or revoke Sign in with Apple tokens
+  // if the user still owns a shared budget with other members.
+  if (activeSession?.user?.id) {
+    const blockers = await getAccountDeletionBlockers(activeSession.user.id);
+    if (blockers.length > 0) {
+      throw new Error(
+        trAuth(
+          "Du eier et delt budsjett med andre medlemmer. Overfør eierskapet til et annet medlem eller slett budsjettet før du sletter kontoen.",
+          "You own a shared budget with other members. Transfer ownership to another member or delete the budget before deleting your account.",
+        ),
+      );
+    }
+  }
+
   // Apple App Review Guideline 5.1.1(v) / TN3194: revoke Sign in with Apple tokens before account deletion.
   if (Platform.OS === "ios" && isAppleSignedInSession(activeSession)) {
     let authorizationCode: string | null = null;
@@ -543,8 +558,8 @@ export async function deleteCurrentAccount(
     ) {
       throw new Error(
         trAuth(
-          "Du eier et delt budsjett med andre medlemmer. Fjern medlemmene eller slett budsjettet under Budsjetter før du sletter kontoen.",
-          "You own a shared budget with other members. Remove the members or delete the budget under Budgets before deleting your account.",
+          "Du eier et delt budsjett med andre medlemmer. Overfør eierskapet til et annet medlem eller slett budsjettet før du sletter kontoen.",
+          "You own a shared budget with other members. Transfer ownership to another member or delete the budget before deleting your account.",
         ),
       );
     }

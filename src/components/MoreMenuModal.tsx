@@ -92,8 +92,11 @@ import {
 } from "../services/authService";
 import {
   createGroupInviteCode,
+  getAccountDeletionBlockers,
   getGroupMembers,
   removeGroupMember,
+  transferHouseholdOwnership,
+  type AccountDeletionBlocker,
   type GroupMember,
 } from "../services/householdService";
 import { C } from "../theme/colors";
@@ -236,6 +239,10 @@ export function MoreMenuModal({
   >(null);
   const [authError, setAuthError] = useState("");
   const [authNotice, setAuthNotice] = useState("");
+  const [deletionBlockers, setDeletionBlockers] = useState<
+    AccountDeletionBlocker[]
+  >([]);
+  const [deletionBlockerBusy, setDeletionBlockerBusy] = useState(false);
   const [emailAuthOpen, setEmailAuthOpen] = useState(false);
   const [emailInput, setEmailInput] = useState("");
   const [otpCode, setOtpCode] = useState("");
@@ -352,6 +359,7 @@ export function MoreMenuModal({
     setEditingProfileName(false);
     setAuthError("");
     setAuthNotice("");
+    setDeletionBlockers([]);
     setHouseholdError("");
     setSyncMessage("");
     setPersonError("");
@@ -565,12 +573,182 @@ export function MoreMenuModal({
     );
   };
 
-  const confirmAccountDeletion = () => {
+  const confirmTransferOwnership = (
+    householdId: string,
+    householdName: string,
+    member: GroupMember,
+    options?: { fromDeletionFlow?: boolean },
+  ) => {
+    const memberLabel =
+      member.display_name?.trim() ||
+      member.email?.trim() ||
+      tr("dette medlemmet", "this member");
+    Alert.alert(
+      tr("Overføre eierskap?", "Transfer ownership?"),
+      tr(
+        `Vil du gjøre ${memberLabel} til eier av «${householdName}»? Du blir vanlig medlem.`,
+        `Make ${memberLabel} the owner of “${householdName}”? You will become a regular member.`,
+      ),
+      [
+        { text: tr("Avbryt", "Cancel"), style: "cancel" },
+        {
+          text: tr("Gjør til eier", "Make owner"),
+          onPress: async () => {
+            if (options?.fromDeletionFlow) {
+              setDeletionBlockerBusy(true);
+              setAuthError("");
+              setAuthNotice("");
+            } else {
+              setHouseholdBusy(true);
+              setHouseholdError("");
+              setSyncMessage("");
+            }
+            try {
+              await transferHouseholdOwnership(householdId, member.user_id);
+              await onRefreshHouseholds();
+              if (options?.fromDeletionFlow && session) {
+                const remaining = await getAccountDeletionBlockers(
+                  session.user.id,
+                );
+                setDeletionBlockers(remaining);
+                setAuthNotice(
+                  remaining.length === 0
+                    ? tr(
+                        `Eierskap for «${householdName}» ble overført til ${memberLabel}. Du kan nå slette kontoen din.`,
+                        `Ownership of “${householdName}” was transferred to ${memberLabel}. You can now delete your account.`,
+                      )
+                    : tr(
+                        `Eierskap for «${householdName}» ble overført til ${memberLabel}.`,
+                        `Ownership of “${householdName}” was transferred to ${memberLabel}.`,
+                      ),
+                );
+              } else {
+                setGroupMembers(await getGroupMembers(householdId));
+                setSyncMessage(
+                  tr(
+                    `Eierskap ble overført til ${memberLabel}.`,
+                    `Ownership was transferred to ${memberLabel}.`,
+                  ),
+                );
+              }
+            } catch (error) {
+              const msg =
+                error instanceof Error
+                  ? error.message
+                  : tr(
+                      "Kunne ikke overføre eierskap.",
+                      "Could not transfer ownership.",
+                    );
+              if (options?.fromDeletionFlow) {
+                setAuthError(msg);
+              } else {
+                setHouseholdError(msg);
+              }
+            } finally {
+              if (options?.fromDeletionFlow) {
+                setDeletionBlockerBusy(false);
+              } else {
+                setHouseholdBusy(false);
+              }
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const confirmDeleteBlockingBudget = (
+    householdId: string,
+    householdName: string,
+  ) => {
+    Alert.alert(
+      tr("Slett delt budsjett?", "Delete shared budget?"),
+      tr(
+        `«${householdName}» slettes permanent for alle inviterte medlemmer. Dette kan ikke angres.`,
+        `“${householdName}” will be permanently deleted for all invited members. This cannot be undone.`,
+      ),
+      [
+        { text: tr("Avbryt", "Cancel"), style: "cancel" },
+        {
+          text: tr("Slett budsjett", "Delete budget"),
+          style: "destructive",
+          onPress: async () => {
+            setDeletionBlockerBusy(true);
+            setAuthError("");
+            setAuthNotice("");
+            try {
+              await onDeleteFamily(householdId);
+              if (session) {
+                const remaining = await getAccountDeletionBlockers(
+                  session.user.id,
+                );
+                setDeletionBlockers(remaining);
+                setAuthNotice(
+                  remaining.length === 0
+                    ? tr(
+                        `«${householdName}» ble slettet. Du kan nå slette kontoen din.`,
+                        `“${householdName}” was deleted. You can now delete your account.`,
+                      )
+                    : tr(
+                        `«${householdName}» ble slettet.`,
+                        `“${householdName}” was deleted.`,
+                      ),
+                );
+              }
+            } catch (error) {
+              setAuthError(
+                error instanceof Error
+                  ? error.message
+                  : tr(
+                      "Kunne ikke slette budsjettet.",
+                      "Could not delete budget.",
+                    ),
+              );
+            } finally {
+              setDeletionBlockerBusy(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const confirmAccountDeletion = async () => {
+    if (!session || authBusy || deletionBlockerBusy) return;
+    setAuthBusy(true);
+    setAuthMethodBusy("delete");
+    setAuthError("");
+    setAuthNotice("");
+    try {
+      const blockers = await getAccountDeletionBlockers(session.user.id);
+      if (blockers.length > 0) {
+        setDeletionBlockers(blockers);
+        setTimeout(() => {
+          scrollRef.current?.scrollToEnd({ animated: true });
+        }, 80);
+        return;
+      }
+      setDeletionBlockers([]);
+    } catch (error) {
+      setAuthError(
+        error instanceof Error
+          ? error.message
+          : tr(
+              "Kunne ikke kontrollere delte budsjetter før sletting.",
+              "Could not check shared budgets before deletion.",
+            ),
+      );
+      return;
+    } finally {
+      setAuthBusy(false);
+      setAuthMethodBusy(null);
+    }
+
     Alert.alert(
       tr("Slett konto permanent?", "Delete account permanently?"),
       tr(
-        "Private skydata, profil og tilgang til delte budsjetter slettes permanent. Hvis du eier et delt budsjett med andre medlemmer, må medlemmene fjernes først. Lokale data på andre enheter slettes ikke automatisk.",
-        "Private cloud data, profile, and access to shared budgets are permanently deleted. If you own a shared budget with other members, remove them first. Local data on other devices is not automatically deleted.",
+        "Private skydata, profil og tilgang til delte budsjetter slettes permanent. Lokale data på andre enheter slettes ikke automatisk.",
+        "Private cloud data, profile, and access to shared budgets are permanently deleted. Local data on other devices is not automatically deleted.",
       ),
       [
         { text: tr("Avbryt", "Cancel"), style: "cancel" },
@@ -2284,10 +2462,171 @@ export function MoreMenuModal({
                       </Text>
                     </View>
 
+                    {deletionBlockers.length > 0 ? (
+                      <View
+                        style={{
+                          backgroundColor: C.surface,
+                          borderRadius: 16,
+                          borderWidth: 1,
+                          borderColor: "rgba(181, 61, 47, 0.28)",
+                          padding: 14,
+                          marginTop: 12,
+                          gap: 12,
+                        }}
+                      >
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "flex-start",
+                            justifyContent: "space-between",
+                            gap: 10,
+                          }}
+                        >
+                          <View style={{ flex: 1, gap: 4 }}>
+                            <Text style={[S.cardTitle, { color: C.red }]}>
+                              {deletionBlockers.length === 1
+                                ? tr(
+                                    "Du administrerer et delt budsjett",
+                                    "You own a shared budget",
+                                  )
+                                : tr(
+                                    "Du administrerer delte budsjetter",
+                                    "You own shared budgets",
+                                  )}
+                            </Text>
+                            <Text style={S.cardSub}>
+                              {tr(
+                                "Overfør eierskapet til et valgfritt medlem eller slett budsjettet før du sletter kontoen. Apple-innloggingen din kobles ikke fra før alt er klart.",
+                                "Transfer ownership to a member of your choice or delete the budget before deleting your account. Your Apple sign-in will not be revoked until everything is ready.",
+                              )}
+                            </Text>
+                          </View>
+                          <Pressable
+                            onPress={() => setDeletionBlockers([])}
+                            disabled={deletionBlockerBusy}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={tr("Lukk", "Close")}
+                          >
+                            <Ionicons name="close" size={18} color={C.muted} />
+                          </Pressable>
+                        </View>
+
+                        {deletionBlockers.map((blocker) => (
+                          <View
+                            key={blocker.householdId}
+                            style={{
+                              backgroundColor: C.bg,
+                              borderRadius: 12,
+                              padding: 12,
+                              gap: 8,
+                            }}
+                          >
+                            <Text style={S.cardTitle}>
+                              {blocker.householdName}
+                            </Text>
+                            {blocker.otherMembers.map((member) => (
+                              <View
+                                key={member.user_id}
+                                style={{
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: 8,
+                                  paddingVertical: 4,
+                                }}
+                              >
+                                <Text
+                                  style={[S.cardSub, { flex: 1, color: C.ink }]}
+                                  numberOfLines={1}
+                                >
+                                  {member.display_name ||
+                                    member.email ||
+                                    tr("Medlem", "Member")}
+                                </Text>
+                                <Pressable
+                                  onPress={() =>
+                                    confirmTransferOwnership(
+                                      blocker.householdId,
+                                      blocker.householdName,
+                                      member,
+                                      { fromDeletionFlow: true },
+                                    )
+                                  }
+                                  disabled={deletionBlockerBusy}
+                                  accessibilityRole="button"
+                                  style={({ pressed }) => [
+                                    {
+                                      backgroundColor: C.pale,
+                                      borderRadius: 10,
+                                      paddingHorizontal: 10,
+                                      paddingVertical: 6,
+                                    },
+                                    deletionBlockerBusy && { opacity: 0.6 },
+                                    pressed && S.pressedSoft,
+                                  ]}
+                                >
+                                  <Text
+                                    style={{
+                                      fontSize: 12,
+                                      fontWeight: "600",
+                                      color: C.green,
+                                    }}
+                                  >
+                                    {tr("Gjør til eier", "Make owner")}
+                                  </Text>
+                                </Pressable>
+                              </View>
+                            ))}
+
+                            <Pressable
+                              onPress={() =>
+                                confirmDeleteBlockingBudget(
+                                  blocker.householdId,
+                                  blocker.householdName,
+                                )
+                              }
+                              disabled={deletionBlockerBusy}
+                              accessibilityRole="button"
+                              style={({ pressed }) => [
+                                {
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  gap: 6,
+                                  backgroundColor: "rgba(181, 61, 47, 0.08)",
+                                  borderRadius: 10,
+                                  paddingVertical: 8,
+                                  marginTop: 2,
+                                },
+                                deletionBlockerBusy && { opacity: 0.6 },
+                                pressed && S.pressedSoft,
+                              ]}
+                            >
+                              <Ionicons
+                                name="trash-outline"
+                                size={15}
+                                color={C.red}
+                              />
+                              <Text
+                                style={{
+                                  fontSize: 13,
+                                  fontWeight: "600",
+                                  color: C.red,
+                                }}
+                              >
+                                {tr("Slett budsjett", "Delete budget")}
+                              </Text>
+                            </Pressable>
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+
                     <View style={S.accountActionsStack}>
                       <Pressable
                         onPress={confirmLogOut}
-                        disabled={authBusy}
+                        disabled={authBusy || deletionBlockerBusy}
                         accessibilityRole="button"
                         style={({ pressed }) => [
                           S.accountLogoutButton,
@@ -2309,14 +2648,19 @@ export function MoreMenuModal({
                       </Pressable>
 
                       <Pressable
-                        onPress={confirmAccountDeletion}
-                        disabled={authBusy}
+                        onPress={() => void confirmAccountDeletion()}
+                        disabled={
+                          authBusy ||
+                          deletionBlockerBusy ||
+                          deletionBlockers.length > 0
+                        }
                         accessibilityRole="button"
                         style={({ pressed }) => [
                           S.aboutReset,
                           { marginTop: 0 },
-                          authBusy &&
-                            authMethodBusy !== "delete" && { opacity: 0.6 },
+                          ((authBusy && authMethodBusy !== "delete") ||
+                            deletionBlockerBusy ||
+                            deletionBlockers.length > 0) && { opacity: 0.5 },
                           pressed && S.pressedSoft,
                         ]}
                       >
@@ -3878,77 +4222,130 @@ export function MoreMenuModal({
                                         </View>
                                         {budgetItem.role === "owner" &&
                                         member.role !== "owner" ? (
-                                          <Pressable
-                                            onPress={() =>
-                                              Alert.alert(
-                                                tr(
-                                                  "Fjern medlem?",
-                                                  "Remove member?",
-                                                ),
-                                                tr(
-                                                  "Medlemmet mister tilgang til dette budsjettet.",
-                                                  "This member will lose access to this budget.",
-                                                ),
-                                                [
-                                                  {
-                                                    text: tr(
-                                                      "Avbryt",
-                                                      "Cancel",
-                                                    ),
-                                                    style: "cancel",
-                                                  },
-                                                  {
-                                                    text: tr(
-                                                      "Fjern",
-                                                      "Remove",
-                                                    ),
-                                                    style: "destructive",
-                                                    onPress: async () => {
-                                                      setHouseholdBusy(true);
-                                                      setHouseholdError("");
-                                                      try {
-                                                        await removeGroupMember(
-                                                          budgetItem.id,
-                                                          member.user_id,
-                                                        );
-                                                        setGroupMembers(
-                                                          await getGroupMembers(
-                                                            budgetItem.id,
-                                                          ),
-                                                        );
-                                                      } catch (error) {
-                                                        setHouseholdError(
-                                                          error instanceof Error
-                                                            ? error.message
-                                                            : tr(
-                                                                "Kunne ikke fjerne medlemmet.",
-                                                                "Could not remove member.",
-                                                              ),
-                                                        );
-                                                      } finally {
-                                                        setHouseholdBusy(false);
-                                                      }
-                                                    },
-                                                  },
-                                                ],
-                                              )
-                                            }
-                                            accessibilityRole="button"
-                                            accessibilityLabel={tr(
-                                              "Fjern medlem",
-                                              "Remove member",
-                                            )}
-                                            style={({ pressed }) => [
-                                              S.insDeleteAction,
-                                              pressed && S.pressedSoft,
-                                            ]}
+                                          <View
+                                            style={{
+                                              flexDirection: "row",
+                                              alignItems: "center",
+                                              gap: 8,
+                                            }}
                                           >
-                                            <Ionicons
-                                              name="trash-outline"
-                                              size={18}
-                                              color={C.red}
-                                            />
-                                          </Pressable>
+                                            <Pressable
+                                              onPress={() =>
+                                                confirmTransferOwnership(
+                                                  budgetItem.id,
+                                                  budgetItem.name,
+                                                  member,
+                                                  { fromDeletionFlow: false },
+                                                )
+                                              }
+                                              disabled={householdBusy}
+                                              accessibilityRole="button"
+                                              accessibilityLabel={tr(
+                                                "Gjør til eier",
+                                                "Make owner",
+                                              )}
+                                              style={({ pressed }) => [
+                                                {
+                                                  backgroundColor: C.pale,
+                                                  borderRadius: 10,
+                                                  paddingHorizontal: 10,
+                                                  paddingVertical: 6,
+                                                },
+                                                householdBusy && {
+                                                  opacity: 0.6,
+                                                },
+                                                pressed && S.pressedSoft,
+                                              ]}
+                                            >
+                                              <Text
+                                                style={{
+                                                  fontSize: 12,
+                                                  fontWeight: "600",
+                                                  color: C.green,
+                                                }}
+                                              >
+                                                {tr(
+                                                  "Gjør til eier",
+                                                  "Make owner",
+                                                )}
+                                              </Text>
+                                            </Pressable>
+                                            <Pressable
+                                              onPress={() =>
+                                                Alert.alert(
+                                                  tr(
+                                                    "Fjern medlem?",
+                                                    "Remove member?",
+                                                  ),
+                                                  tr(
+                                                    "Medlemmet mister tilgang til dette budsjettet.",
+                                                    "This member will lose access to this budget.",
+                                                  ),
+                                                  [
+                                                    {
+                                                      text: tr(
+                                                        "Avbryt",
+                                                        "Cancel",
+                                                      ),
+                                                      style: "cancel",
+                                                    },
+                                                    {
+                                                      text: tr(
+                                                        "Fjern",
+                                                        "Remove",
+                                                      ),
+                                                      style: "destructive",
+                                                      onPress: async () => {
+                                                        setHouseholdBusy(true);
+                                                        setHouseholdError("");
+                                                        try {
+                                                          await removeGroupMember(
+                                                            budgetItem.id,
+                                                            member.user_id,
+                                                          );
+                                                          setGroupMembers(
+                                                            await getGroupMembers(
+                                                              budgetItem.id,
+                                                            ),
+                                                          );
+                                                        } catch (error) {
+                                                          setHouseholdError(
+                                                            error instanceof
+                                                              Error
+                                                              ? error.message
+                                                              : tr(
+                                                                  "Kunne ikke fjerne medlemmet.",
+                                                                  "Could not remove member.",
+                                                                ),
+                                                          );
+                                                        } finally {
+                                                          setHouseholdBusy(
+                                                            false,
+                                                          );
+                                                        }
+                                                      },
+                                                    },
+                                                  ],
+                                                )
+                                              }
+                                              disabled={householdBusy}
+                                              accessibilityRole="button"
+                                              accessibilityLabel={tr(
+                                                "Fjern medlem",
+                                                "Remove member",
+                                              )}
+                                              style={({ pressed }) => [
+                                                S.insDeleteAction,
+                                                pressed && S.pressedSoft,
+                                              ]}
+                                            >
+                                              <Ionicons
+                                                name="trash-outline"
+                                                size={18}
+                                                color={C.red}
+                                              />
+                                            </Pressable>
+                                          </View>
                                         ) : null}
                                       </View>
                                     ))}

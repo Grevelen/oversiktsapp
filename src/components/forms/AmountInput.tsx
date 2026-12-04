@@ -59,8 +59,12 @@ export function AmountInput({
       nextRaw,
       selectionRef.current,
     );
-    if (text !== nextRaw && cursor < text.length) {
+    if (text !== nextRaw) {
+      // Whenever formatting rewrites the native string (including inserting a
+      // thousands separator at the end, e.g. "6750" -> "6 750"), explicitly
+      // sync the cursor so iOS Fabric does not leave it behind the last digit.
       pendingCursorRef.current = cursor;
+      selectionRef.current = { start: cursor, end: cursor };
       if (text === value) {
         setCursorTick((t) => t + 1);
       }
@@ -73,7 +77,7 @@ export function AmountInput({
 
   const handleSelectionChange = (e: TextInputSelectionChangeEvent) => {
     const sel = e.nativeEvent.selection;
-    if (sel) {
+    if (sel && pendingCursorRef.current === null) {
       selectionRef.current = { start: sel.start, end: sel.end };
     }
     onSelectionChange?.(e);

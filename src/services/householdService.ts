@@ -33,6 +33,12 @@ export type GroupMember = {
   joined_at: string;
 };
 
+export type AccountDeletionBlocker = {
+  householdId: string;
+  householdName: string;
+  otherMembers: GroupMember[];
+};
+
 export async function bootstrapPersonalCloud(
   localData: AppData,
 ): Promise<CloudDataRecord> {
@@ -226,6 +232,45 @@ export async function removeGroupMember(
     target_user: userId,
   });
   if (error) throw error;
+}
+
+export async function transferHouseholdOwnership(
+  householdId: string,
+  newOwnerUserId: string,
+): Promise<void> {
+  const { error } = await supabase.rpc("transfer_household_ownership", {
+    target_household: householdId,
+    new_owner: newOwnerUserId,
+  });
+  if (error) throw error;
+}
+
+export async function getAccountDeletionBlockers(
+  userId: string,
+): Promise<AccountDeletionBlocker[]> {
+  const memberships = await getMyHouseholds(userId);
+  const owned = memberships.filter((m) => m.role === "owner");
+  const blockers: AccountDeletionBlocker[] = [];
+
+  for (const membership of owned) {
+    const rawHousehold = Array.isArray(membership.households)
+      ? membership.households[0]
+      : membership.households;
+    if (!rawHousehold?.id) continue;
+    const members = await getGroupMembers(rawHousehold.id);
+    const otherMembers = members.filter(
+      (member) => member.user_id !== userId && member.role !== "owner",
+    );
+    if (otherMembers.length > 0) {
+      blockers.push({
+        householdId: rawHousehold.id,
+        householdName: rawHousehold.name,
+        otherMembers,
+      });
+    }
+  }
+
+  return blockers;
 }
 
 export async function deleteGroup(householdId: string): Promise<void> {
