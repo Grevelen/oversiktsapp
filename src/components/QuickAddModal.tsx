@@ -1,12 +1,16 @@
-import { Modal, Platform, Pressable, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { BudgetItem, FormKind, Icon } from "../domain/types";
 import { kr } from "../domain/formatters";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../hooks/useResponsiveLayout";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import { SheetHandle } from "./Common";
+import { GlassCloseButton } from "./LiquidGlass";
 
 export function QuickAddModal({
   visible,
@@ -25,7 +29,8 @@ export function QuickAddModal({
   recentOneTime: BudgetItem[];
   onRepeatRecent: (item: BudgetItem) => void;
 }) {
-  const insets = useSafeAreaInsets();
+  const { insets, modalHorizontalInsets, sheetContainerStyle } =
+    useResponsiveLayout();
   const { tr, trCat, isBusiness } = useI18n();
 
   const transitionTo = (fn: () => void) => {
@@ -139,14 +144,25 @@ export function QuickAddModal({
       transparent
       animationType="slide"
       statusBarTranslucent
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       onRequestClose={close}
     >
-      <View style={S.sortModalRoot}>
+      <View
+        style={[
+          S.sortModalRoot,
+          modalHorizontalInsets,
+          { paddingTop: insets.top + 12 },
+        ]}
+      >
         <Pressable style={S.sortBackdrop} onPress={close} />
         <View
           style={[
             S.sortSheet,
-            { paddingBottom: Math.max(24, insets.bottom + 14) },
+            sheetContainerStyle,
+            {
+              maxHeight: "90%",
+              paddingBottom: Math.max(24, insets.bottom + 14),
+            },
           ]}
         >
           <SheetHandle />
@@ -154,16 +170,13 @@ export function QuickAddModal({
             <Text style={S.sortSheetTitle}>
               {tr("Legg til", "Add")}
             </Text>
-            <Pressable
+            <GlassCloseButton
               onPress={close}
-              accessibilityRole="button"
               accessibilityLabel={tr("Lukk", "Close")}
-              style={({ pressed }) => [S.closeCircle, pressed && S.pressedSoft]}
-            >
-              <Ionicons name="close" size={21} color={C.ink} />
-            </Pressable>
+            />
           </View>
 
+          <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
           {onOpenCommand ? (
             <Pressable
               onPress={() => transitionTo(onOpenCommand)}
@@ -235,6 +248,7 @@ export function QuickAddModal({
               </Pressable>
             ))}
           </View>
+          </ScrollView>
         </View>
       </View>
     </Modal>

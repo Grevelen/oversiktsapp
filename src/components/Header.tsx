@@ -8,7 +8,10 @@ import {
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../hooks/useResponsiveLayout";
 import { Ionicons } from "@expo/vector-icons";
 import type {
   ActiveWorkspace,
@@ -30,6 +33,11 @@ import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import { PeriodControl, SheetHandle } from "./Common";
 import { DraggablePeopleChips } from "./DraggablePeopleChips";
+import {
+  GlassCloseButton,
+  LiquidGlassGroup,
+  LiquidGlassView,
+} from "./LiquidGlass";
 
 export function Header({
   title,
@@ -76,7 +84,15 @@ export function Header({
   signedIn: boolean;
   onCloudPress: () => void;
 }) {
-  const insets = useSafeAreaInsets();
+  const {
+    insets,
+    isExpanded,
+    contentMaxWidth,
+    horizontalPadding,
+    usableHeight,
+    modalHorizontalInsets,
+    sheetContainerStyle,
+  } = useResponsiveLayout();
   const { tr, trTab } = useI18n();
   const [scopeOpen, setScopeOpen] = useState(false);
 
@@ -130,7 +146,19 @@ export function Header({
 
   return (
     <>
-      <View style={S.header}>
+      <View
+        style={[
+          S.header,
+          { paddingHorizontal: horizontalPadding },
+          contentMaxWidth
+            ? {
+                width: "100%",
+                maxWidth: contentMaxWidth,
+                alignSelf: "center",
+              }
+            : null,
+        ]}
+      >
         <View style={S.headerTopRow}>
           <View style={S.headerTitleCluster}>
             <Text
@@ -155,27 +183,36 @@ export function Header({
                   "Switch budget sheet or manage budgets",
                 )}
                 style={({ pressed }) => [
-                  S.headerBudgetPill,
+                  { flexShrink: 1 },
                   pressed && S.pressedSoft,
                 ]}
               >
-                <Ionicons
-                  name={
-                    budgetType === "business"
-                      ? "briefcase-outline"
-                      : "layers-outline"
-                  }
-                  size={13}
-                  color={C.dark}
-                />
-                <Text numberOfLines={1} style={S.headerBudgetText}>
-                  {workspaceLabel}
-                </Text>
-                <Ionicons name="chevron-down" size={12} color={C.muted} />
+                <LiquidGlassView
+                  variant="control"
+                  interactive
+                  style={[
+                    S.headerBudgetPill,
+                    isExpanded && { maxWidth: 260 },
+                  ]}
+                >
+                  <Ionicons
+                    name={
+                      budgetType === "business"
+                        ? "briefcase-outline"
+                        : "layers-outline"
+                    }
+                    size={13}
+                    color={C.dark}
+                  />
+                  <Text numberOfLines={1} style={S.headerBudgetText}>
+                    {workspaceLabel}
+                  </Text>
+                  <Ionicons name="chevron-down" size={12} color={C.muted} />
+                </LiquidGlassView>
               </Pressable>
             ) : null}
           </View>
-          <View style={S.headerActions}>
+          <LiquidGlassGroup spacing={8} style={S.headerActions}>
             {onboardingComplete ? (
               <PeriodControl
                 annual={annual}
@@ -195,17 +232,21 @@ export function Header({
                 "Viser informasjon om lokal lagring og skysynkronisering",
                 "Shows information about local storage and cloud sync",
               )}
-              style={({ pressed }) => [
-                S.headerCloudStatus,
-                cloudSyncStatus === "error" && S.headerCloudStatusError,
-                pressed && S.pressedSoft,
-              ]}
+              style={({ pressed }) => [pressed && S.pressedSoft]}
             >
-              <Ionicons
-                name={cloudIcon}
-                size={18}
-                color={cloudSyncStatus === "error" ? C.red : C.dark}
-              />
+              <LiquidGlassView
+                variant={
+                  cloudSyncStatus === "error" ? "controlError" : "control"
+                }
+                interactive
+                style={S.headerCloudStatus}
+              >
+                <Ionicons
+                  name={cloudIcon}
+                  size={18}
+                  color={cloudSyncStatus === "error" ? C.red : C.dark}
+                />
+              </LiquidGlassView>
             </Pressable>
             <Pressable
               onPress={onOpenAbout}
@@ -219,11 +260,17 @@ export function Header({
                 "Åpner menyen for statistikk, konto, budsjetter, språk og innstillinger",
                 "Opens the menu for statistics, account, budgets, language, and settings",
               )}
-              style={({ pressed }) => [S.avatar, pressed && S.pressedSoft]}
+              style={({ pressed }) => [pressed && S.pressedSoft]}
             >
-              <Ionicons name="menu-outline" size={21} color={C.dark} />
+              <LiquidGlassView
+                variant="control"
+                interactive
+                style={S.avatar}
+              >
+                <Ionicons name="menu-outline" size={21} color={C.dark} />
+              </LiquidGlassView>
             </Pressable>
-          </View>
+          </LiquidGlassGroup>
         </View>
 
         {onboardingComplete && people.length > 0 ? (
@@ -244,9 +291,10 @@ export function Header({
         transparent
         animationType="slide"
         statusBarTranslucent
+        supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
         onRequestClose={() => setScopeOpen(false)}
       >
-        <View style={S.sortModalRoot}>
+        <View style={[S.sortModalRoot, modalHorizontalInsets]}>
           <Pressable
             style={S.sortBackdrop}
             onPress={() => setScopeOpen(false)}
@@ -254,6 +302,7 @@ export function Header({
           <View
             style={[
               S.sortSheet,
+              sheetContainerStyle,
               { paddingBottom: Math.max(24, insets.bottom + 14) },
             ]}
           >
@@ -262,22 +311,17 @@ export function Header({
               <Text style={S.sortSheetTitle}>
                 {tr("Budsjetter", "Budgets")}
               </Text>
-              <Pressable
+              <GlassCloseButton
                 onPress={() => setScopeOpen(false)}
-                accessibilityRole="button"
                 accessibilityLabel={tr("Lukk", "Close")}
-                style={({ pressed }) => [
-                  S.closeCircle,
-                  pressed && S.pressedSoft,
-                ]}
-              >
-                <Ionicons name="close" size={21} color={C.ink} />
-              </Pressable>
+              />
             </View>
 
             <ScrollView
               showsVerticalScrollIndicator={false}
-              style={{ maxHeight: 380 }}
+              style={{
+                maxHeight: Math.min(380, Math.round(usableHeight * 0.52)),
+              }}
             >
               {signedIn && households.length > 0 ? (
                 <View style={{ marginBottom: 6 }}>

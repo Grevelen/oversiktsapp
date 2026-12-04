@@ -1,8 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { Modal, Pressable, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type { Icon, SortMode } from "../domain/types";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../hooks/useResponsiveLayout";
 import {
   formatMonthLabel,
   getMonthsShort,
@@ -16,6 +19,7 @@ import { SORT_OPTIONS } from "../domain/catalogs";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
+import { LiquidGlassView } from "./LiquidGlass";
 
 export type TextSuggestion = { group: string; label: string };
 
@@ -205,15 +209,18 @@ export function PeriodControl({
         "Bytter visning mellom måned og år på alle sider",
         "Toggles display between monthly and annual totals across all tabs",
       )}
-      style={({ pressed }) => [
-        S.headerPeriodToggle,
-        pressed && S.pressedSoft,
-      ]}
+      style={({ pressed }) => [pressed && S.pressedSoft]}
     >
-      <Text style={S.headerPeriodText} numberOfLines={1}>
-        {annual ? tr("År", "Yr") : tr("Mnd", "Mo")}
-      </Text>
-      <Ionicons name="swap-horizontal-outline" size={12} color={C.green} />
+      <LiquidGlassView
+        variant="control"
+        interactive
+        style={S.headerPeriodToggle}
+      >
+        <Text style={S.headerPeriodText} numberOfLines={1}>
+          {annual ? tr("År", "Yr") : tr("Mnd", "Mo")}
+        </Text>
+        <Ionicons name="swap-horizontal-outline" size={12} color={C.green} />
+      </LiquidGlassView>
     </Pressable>
   );
 }
@@ -241,7 +248,8 @@ export function SortControl({
   onToggleEdit?: () => void;
   inline?: boolean;
 }) {
-  const insets = useSafeAreaInsets();
+  const { insets, modalHorizontalInsets, sheetContainerStyle } =
+    useResponsiveLayout();
   const { tr, trSort } = useI18n();
   const [open, setOpen] = useState(false);
   const options = SORT_OPTIONS.filter((o) => {
@@ -313,13 +321,15 @@ export function SortControl({
         transparent
         animationType="slide"
         statusBarTranslucent
+        supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
         onRequestClose={() => setOpen(false)}
       >
-        <View style={S.sortModalRoot}>
+        <View style={[S.sortModalRoot, modalHorizontalInsets]}>
           <Pressable style={S.sortBackdrop} onPress={() => setOpen(false)} />
           <View
             style={[
               S.sortSheet,
+              sheetContainerStyle,
               { paddingBottom: Math.max(24, insets.bottom + 14) },
             ]}
           >
@@ -633,7 +643,8 @@ export function MonthNavigator({
   annual: boolean;
   inModal?: boolean;
 }) {
-  const insets = useSafeAreaInsets();
+  const { insets, modalHorizontalInsets, sheetContainerStyle } =
+    useResponsiveLayout();
   const { tr, locale } = useI18n();
   const [pickerOpen, setPickerOpen] = useState(false);
   const currentMonthKey = toMonthKey();
@@ -927,13 +938,15 @@ export function MonthNavigator({
           transparent
           animationType="slide"
           statusBarTranslucent
+          supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
           onRequestClose={closePicker}
         >
-          <View style={S.sortModalRoot}>
+          <View style={[S.sortModalRoot, modalHorizontalInsets]}>
             <Pressable style={S.sortBackdrop} onPress={closePicker} />
             <View
               style={[
                 S.sortSheet,
+                sheetContainerStyle,
                 { paddingBottom: Math.max(24, insets.bottom + 14) },
               ]}
             >

@@ -1,7 +1,10 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../hooks/useResponsiveLayout";
 import type {
   AppData,
   BudgetSummary,
@@ -29,6 +32,10 @@ import { translateCategory } from "../i18n/translations";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import { MonthNavigator, SheetHandle, Stat } from "../components/Common";
+import {
+  GlassCloseButton,
+  LiquidGlassView,
+} from "../components/LiquidGlass";
 import {
   CombinedSavingsTrendPanel,
   SurplusAllocationPanel,
@@ -70,6 +77,7 @@ export function OverviewScreen({
   go: (t: Tab) => void;
 }) {
   const { tr, locale } = useI18n();
+  const { bentoGap } = useResponsiveLayout();
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const dashboard = useMemo(
     () =>
@@ -229,6 +237,7 @@ export function OverviewScreen({
         budget={budget}
         personFilter={personFilter}
         isBusiness={isBusiness}
+        bentoGap={bentoGap}
         onAction={handleDashboardAction}
         onSetGoalMonthly={onSetGoalMonthly}
         onAddGoal={() => openAdd("goal")}
@@ -920,6 +929,7 @@ function OverviewBentoGrid({
   budget,
   personFilter,
   isBusiness,
+  bentoGap,
   onAction,
   onSetGoalMonthly,
   onAddGoal,
@@ -929,6 +939,7 @@ function OverviewBentoGrid({
   budget: BudgetSummary;
   personFilter: PersonFilter;
   isBusiness: boolean;
+  bentoGap: number;
   onAction: (action: OverviewCardAction) => void;
   onSetGoalMonthly?: (id: string, monthly: number) => void;
   onAddGoal: () => void;
@@ -979,7 +990,7 @@ function OverviewBentoGrid({
   flushSquares();
 
   return (
-    <View style={S.bentoGrid}>
+    <View style={[S.bentoGrid, { gap: bentoGap }]}>
       {blocks.map((block) => {
         if (block.kind === "money") {
           return (
@@ -1026,7 +1037,10 @@ function OverviewBentoGrid({
           );
         }
         return (
-          <View key={`${block.left.id}-${block.right.id}`} style={S.bentoRow}>
+          <View
+            key={`${block.left.id}-${block.right.id}`}
+            style={[S.bentoRow, { gap: bentoGap }]}
+          >
             <OverviewBentoTile
               card={block.left}
               variant="square"
@@ -1567,7 +1581,8 @@ function OverviewCustomizeModal({
   onMove: (id: OverviewCardId, direction: -1 | 1) => void;
   onReset: () => void;
 }) {
-  const insets = useSafeAreaInsets();
+  const { insets, modalHorizontalInsets, sheetContainerStyle } =
+    useResponsiveLayout();
   const { tr, locale } = useI18n();
   const isEn = locale === "en";
   const catalog = OVERVIEW_CARD_CATALOG[budgetType];
@@ -1586,13 +1601,15 @@ function OverviewCustomizeModal({
       transparent
       animationType="slide"
       statusBarTranslucent
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       onRequestClose={onClose}
     >
-      <View style={S.sortModalRoot}>
+      <View style={[S.sortModalRoot, modalHorizontalInsets]}>
         <Pressable style={S.sortBackdrop} onPress={onClose} />
         <View
           style={[
             S.overviewCustomizeSheet,
+            sheetContainerStyle,
             { paddingBottom: Math.max(22, insets.bottom + 12) },
           ]}
         >
@@ -1601,14 +1618,10 @@ function OverviewCustomizeModal({
             <Text style={S.sortSheetTitle}>
               {tr("Tilpass oversikten", "Customize overview")}
             </Text>
-            <Pressable
+            <GlassCloseButton
               onPress={onClose}
-              accessibilityRole="button"
               accessibilityLabel={tr("Lukk", "Close")}
-              style={({ pressed }) => [S.closeCircle, pressed && S.pressedSoft]}
-            >
-              <Ionicons name="close" size={21} color={C.ink} />
-            </Pressable>
+            />
           </View>
           <Text style={S.overviewCustomizeSub}>
             {tr(
@@ -1840,14 +1853,20 @@ function OverviewHero({
                 ? tr("Åpne resultat", "Open result")
                 : tr("Åpne budsjett", "Open budget")
             }
-            style={({ pressed }) => [S.heroLink, pressed && S.heroLinkPressed]}
+            style={({ pressed }) => [pressed && S.pressedSoft]}
           >
-            <Text style={S.heroLinkText} numberOfLines={1}>
-              {isBusiness
-                ? tr("Åpne resultat", "Open result")
-                : tr("Åpne budsjett", "Open budget")}
-            </Text>
-            <Ionicons name="chevron-forward" size={13} color={C.white} />
+            <LiquidGlassView
+              variant="heroAction"
+              interactive
+              style={S.heroLink}
+            >
+              <Text style={S.heroLinkText} numberOfLines={1}>
+                {isBusiness
+                  ? tr("Åpne resultat", "Open result")
+                  : tr("Åpne budsjett", "Open budget")}
+              </Text>
+              <Ionicons name="chevron-forward" size={13} color={C.white} />
+            </LiquidGlassView>
           </Pressable>
           <Pressable
             onPress={openQuickAdd}

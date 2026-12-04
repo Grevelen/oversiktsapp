@@ -9,6 +9,10 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { ActiveWorkspace, CloudSyncStatus, Icon } from "../domain/types";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../hooks/useResponsiveLayout";
 import { useI18n } from "../i18n";
 import {
   cloudStorageInfoText,
@@ -17,6 +21,7 @@ import {
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import { InfoTipButton } from "./InfoTip";
+import { GlassCloseButton } from "./LiquidGlass";
 
 export function CloudStatusModal({
   visible,
@@ -44,6 +49,7 @@ export function CloudStatusModal({
   openFamily?: () => void;
 }) {
   const { tr, locale } = useI18n();
+  const { dialogRootStyle, dialogCardStyle } = useResponsiveLayout();
   const [infoOpen, setInfoOpen] = useState(false);
 
   useEffect(() => {
@@ -142,11 +148,12 @@ export function CloudStatusModal({
       transparent
       animationType="fade"
       statusBarTranslucent
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       onRequestClose={close}
     >
-      <View style={S.cloudInfoRoot}>
+      <View style={[S.cloudInfoRoot, dialogRootStyle]}>
         <Pressable style={S.cloudInfoBackdrop} onPress={close} />
-        <View style={[S.cloudInfoCard, { overflow: "hidden" }]}>
+        <View style={[S.cloudInfoCard, dialogCardStyle, { overflow: "hidden" }]}>
           <View style={S.cloudInfoHead}>
             <View
               style={[
@@ -188,14 +195,10 @@ export function CloudStatusModal({
                 />
               </View>
             </View>
-            <Pressable
+            <GlassCloseButton
               onPress={close}
-              accessibilityRole="button"
               accessibilityLabel={tr("Lukk", "Close")}
-              style={({ pressed }) => [S.closeCircle, pressed && S.pressedSoft]}
-            >
-              <Ionicons name="close" size={21} color={C.ink} />
-            </Pressable>
+            />
           </View>
           <ScrollView
             showsVerticalScrollIndicator={false}

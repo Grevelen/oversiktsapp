@@ -11,7 +11,10 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  MODAL_SUPPORTED_ORIENTATIONS,
+  useResponsiveLayout,
+} from "../hooks/useResponsiveLayout";
 import { Ionicons } from "@expo/vector-icons";
 import type { AppData, PersonFilter } from "../domain/types";
 import {
@@ -27,6 +30,7 @@ import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import { applyBrandTypography } from "../theme/typography";
 import { SheetHandle } from "./Common";
+import { GlassCloseButton } from "./LiquidGlass";
 
 export function AgentCommandModal({
   visible,
@@ -43,7 +47,8 @@ export function AgentCommandModal({
   personFilter: PersonFilter;
   onApplyOperations: (operations: AgentOperation[], undoLabel: string) => void;
 }) {
-  const insets = useSafeAreaInsets();
+  const { insets, modalHorizontalInsets, sheetContainerStyle } =
+    useResponsiveLayout();
   const { tr, trCat, locale, isBusiness } = useI18n();
   const [input, setInput] = useState("");
   const [result, setResult] = useState<AgentTurnResult | null>(null);
@@ -249,16 +254,22 @@ export function AgentCommandModal({
       transparent
       animationType="slide"
       statusBarTranslucent
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       onRequestClose={close}
     >
       <KeyboardAvoidingView
-        style={S.modalWrap}
+        style={[
+          S.modalWrap,
+          modalHorizontalInsets,
+          { paddingTop: insets.top + 12 },
+        ]}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <Pressable style={S.backdrop} onPress={close} />
         <View
           style={[
             styles.sheet,
+            sheetContainerStyle,
             { paddingBottom: Math.max(24, insets.bottom + 14) },
           ]}
         >
@@ -276,14 +287,11 @@ export function AgentCommandModal({
                 )}
               </Text>
             </View>
-            <Pressable
+            <GlassCloseButton
               onPress={close}
-              accessibilityRole="button"
               accessibilityLabel={tr("Lukk", "Close")}
-              style={({ pressed }) => [S.closeCircle, pressed && S.pressedSoft]}
-            >
-              <Ionicons name="close" size={20} color={C.ink} />
-            </Pressable>
+              iconSize={20}
+            />
           </View>
 
           <View style={styles.inputRow}>

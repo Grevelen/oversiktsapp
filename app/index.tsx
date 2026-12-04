@@ -91,6 +91,7 @@ import {
 } from "../src/services/storeReview";
 import { useAppStorage } from "../src/hooks/useAppStorage";
 import { useCloudSync } from "../src/hooks/useCloudSync";
+import { useResponsiveLayout } from "../src/hooks/useResponsiveLayout";
 import { C } from "../src/theme/colors";
 import { S } from "../src/theme/styles";
 
@@ -100,6 +101,7 @@ import {
   type ScrollViewHandle,
 } from "../src/components/DragScrollContext";
 import { NavBar } from "../src/components/NavBar";
+import { LiquidGlassView } from "../src/components/LiquidGlass";
 import { CloudStatusModal } from "../src/components/CloudStatusModal";
 import {
   MoreMenuModal,
@@ -177,6 +179,7 @@ export default function App() {
   } | null>(null);
   const mainScrollRef = useRef<ScrollViewHandle>(null);
   const [scrollLocked, setScrollLocked] = useState(false);
+  const layout = useResponsiveLayout();
 
   const {
     workspace,
@@ -1509,7 +1512,14 @@ export default function App() {
       currency={activeCurrency}
       budgetType={data.budgetType}
     >
-      <SafeAreaView style={S.safe}>
+      <SafeAreaView
+        style={S.safe}
+        edges={
+          data.onboardingComplete
+            ? ["top", "left", "right"]
+            : ["top", "right", "bottom", "left"]
+        }
+      >
         <StatusBar style="dark" />
         <View style={S.page}>
           {!ready ? (
@@ -1560,7 +1570,23 @@ export default function App() {
               <ScrollView
                 ref={mainScrollRef}
                 scrollEnabled={!scrollLocked}
-                contentContainerStyle={S.scroll}
+                contentContainerStyle={[
+                  S.scroll,
+                  {
+                    paddingHorizontal: layout.horizontalPadding,
+                    paddingBottom:
+                      Math.max(10, layout.insets.bottom) +
+                      Math.min(64, layout.navHeight) +
+                      28,
+                  },
+                  layout.contentMaxWidth
+                    ? {
+                        width: "100%",
+                        maxWidth: layout.contentMaxWidth,
+                        alignSelf: "center",
+                      }
+                    : null,
+                ]}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode={
@@ -2054,7 +2080,29 @@ export default function App() {
           />
 
           {undo ? (
-            <View style={S.undoBar}>
+            <LiquidGlassView
+              variant="darkBar"
+              style={[
+                S.undoBar,
+                {
+                  bottom:
+                    Math.max(10, layout.insets.bottom) +
+                    Math.min(64, layout.navHeight) +
+                    14,
+                },
+                layout.navMaxWidth
+                  ? {
+                      left: undefined,
+                      right: undefined,
+                      width: Math.min(
+                        layout.usableWidth - 32,
+                        layout.navMaxWidth,
+                      ),
+                      alignSelf: "center",
+                    }
+                  : null,
+              ]}
+            >
               <Text style={S.undoText}>{undo.label}</Text>
               <Pressable
                 onPress={() => {
@@ -2080,9 +2128,31 @@ export default function App() {
               >
                 <Ionicons name="close" size={18} color={C.white} />
               </Pressable>
-            </View>
+            </LiquidGlassView>
           ) : notice ? (
-            <View style={S.undoBar}>
+            <LiquidGlassView
+              variant="darkBar"
+              style={[
+                S.undoBar,
+                {
+                  bottom:
+                    Math.max(10, layout.insets.bottom) +
+                    Math.min(64, layout.navHeight) +
+                    14,
+                },
+                layout.navMaxWidth
+                  ? {
+                      left: undefined,
+                      right: undefined,
+                      width: Math.min(
+                        layout.usableWidth - 32,
+                        layout.navMaxWidth,
+                      ),
+                      alignSelf: "center",
+                    }
+                  : null,
+              ]}
+            >
               <Text style={S.undoText}>{notice.label}</Text>
               {notice.actionLabel && notice.onAction ? (
                 <Pressable
@@ -2105,7 +2175,7 @@ export default function App() {
               >
                 <Ionicons name="close" size={18} color={C.white} />
               </Pressable>
-            </View>
+            </LiquidGlassView>
           ) : null}
         </View>
       </SafeAreaView>
