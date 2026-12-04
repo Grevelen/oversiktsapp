@@ -274,11 +274,6 @@ export function InsuranceForm({
             </Pressable>
           </View>
 
-          <Text style={[S.formLabel, { marginTop: 6 }]}>
-            {isBusiness
-              ? tr("Navn på bedriftsforsikring", "Business insurance name")
-              : tr("Navn på forsikring", "Insurance name")}
-          </Text>
           <TextInput
             ref={nameInputRef}
             key="category-input"
@@ -297,6 +292,11 @@ export function InsuranceForm({
               setField("name", v);
             }}
             onFocus={onInputFocus}
+            accessibilityLabel={
+              isBusiness
+                ? tr("Navn på bedriftsforsikring", "Business insurance name")
+                : tr("Navn på forsikring", "Insurance name")
+            }
             returnKeyType={fields.monthly ? "done" : "next"}
             onSubmitEditing={() => {
               if (!fields.monthly) amountInputRef.current?.focus();
@@ -313,7 +313,7 @@ export function InsuranceForm({
                   )
             }
             placeholderTextColor={C.muted}
-            style={S.input}
+            style={[S.input, { marginTop: 4 }]}
           />
 
           <TextSuggestions

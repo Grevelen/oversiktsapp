@@ -117,7 +117,6 @@ export function BudgetScreen({
   const { tr, trCat, locale, isBusiness } = useI18n();
   const [activeTab, setActiveTab] = useState<BudgetViewTab>("all");
   const [showFormula, setShowFormula] = useState(false);
-  const [addChooserOpen, setAddChooserOpen] = useState(false);
   const [editSections, setEditSections] = useState({
     income: false,
     expense: false,
@@ -137,7 +136,6 @@ export function BudgetScreen({
   useEffect(() => {
     if (!openSectionRequest) return;
     setActiveTab(openSectionRequest.section);
-    setAddChooserOpen(false);
   }, [openSectionRequest]);
 
   const toggleEditSection = (
@@ -797,7 +795,6 @@ export function BudgetScreen({
       addGoal();
       return;
     }
-    setAddChooserOpen((prev) => !prev);
   };
 
   const listHeading =
@@ -1335,10 +1332,7 @@ export function BudgetScreen({
             return (
               <Pressable
                 key={t.key}
-                onPress={() => {
-                  setActiveTab(t.key);
-                  setAddChooserOpen(false);
-                }}
+                onPress={() => setActiveTab(t.key)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
                 style={[BS.tabItem, active && BS.tabItemActive]}
@@ -1355,85 +1349,21 @@ export function BudgetScreen({
         </View>
       </ScrollView>
 
-      {/* 3. WORKSPACE HEADER + SINGLE PRIMARY CTA */}
+      {/* 3. WORKSPACE HEADER + SINGLE PRIMARY CTA (hidden on "Alle" where each card has its own +) */}
       <View style={BS.toolbarRow}>
         <Text numberOfLines={1} style={BS.toolbarTitle}>
           {listHeading}
         </Text>
-        <Pressable
-          onPress={handlePrimaryAdd}
-          accessibilityRole="button"
-          style={({ pressed }) => [BS.addPrimaryBtn, pressed && S.pressedSoft]}
-        >
-          <Text style={BS.addPrimaryText}>{primaryAddLabel}</Text>
-        </Pressable>
+        {activeTab !== "all" ? (
+          <Pressable
+            onPress={handlePrimaryAdd}
+            accessibilityRole="button"
+            style={({ pressed }) => [BS.addPrimaryBtn, pressed && S.pressedSoft]}
+          >
+            <Text style={BS.addPrimaryText}>{primaryAddLabel}</Text>
+          </Pressable>
+        ) : null}
       </View>
-
-      {/* Inline Quick Chooser when tapping "+ Legg til" on "Alle" tab */}
-      {activeTab === "all" && addChooserOpen ? (
-        <View style={BS.quickChooser}>
-          <Pressable
-            onPress={() => {
-              setAddChooserOpen(false);
-              addIncome();
-            }}
-            style={({ pressed }) => [
-              BS.quickChooserBtn,
-              pressed && S.pressedSubtle,
-            ]}
-          >
-            <View style={[BS.legendDot, { backgroundColor: C.dark }]} />
-            <Text style={BS.quickChooserText}>
-              {isBusiness ? tr("Inntekt", "Revenue") : tr("Inntekt", "Income")}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setAddChooserOpen(false);
-              addExpense();
-            }}
-            style={({ pressed }) => [
-              BS.quickChooserBtn,
-              pressed && S.pressedSubtle,
-            ]}
-          >
-            <View style={[BS.legendDot, { backgroundColor: C.red }]} />
-            <Text style={BS.quickChooserText}>
-              {isBusiness ? tr("Kostnad", "Cost") : tr("Utgift", "Expense")}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setAddChooserOpen(false);
-              addDebt();
-            }}
-            style={({ pressed }) => [
-              BS.quickChooserBtn,
-              pressed && S.pressedSubtle,
-            ]}
-          >
-            <View style={[BS.legendDot, { backgroundColor: C.amber }]} />
-            <Text style={BS.quickChooserText}>
-              {tr("Lån / gjeld", "Loan / debt")}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setAddChooserOpen(false);
-              addGoal();
-            }}
-            style={({ pressed }) => [
-              BS.quickChooserBtn,
-              pressed && S.pressedSubtle,
-            ]}
-          >
-            <View style={[BS.legendDot, { backgroundColor: C.savingBlue }]} />
-            <Text style={BS.quickChooserText}>
-              {isBusiness ? tr("Avsetning", "Reserve") : tr("Sparing", "Savings")}
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
 
       {/* 4. ACTIVE TAB CONTENT */}
       {activeTab === "all" ? (
@@ -1449,8 +1379,8 @@ export function BudgetScreen({
               ]}
             >
               <View style={BS.ledgerHeadLeft}>
-                <View style={[BS.sectionDot, { backgroundColor: C.green }]} />
-                <Text style={BS.ledgerHeadTitle}>
+                <Ionicons name="cash-outline" size={17} color={C.green} />
+                <Text style={BS.ledgerHeadTitle} numberOfLines={1}>
                   {isBusiness
                     ? tr("Driftsinntekter", "Operating revenue")
                     : tr("Inntekter", "Income")}
@@ -1459,9 +1389,31 @@ export function BudgetScreen({
                   {incomeGroupRows.length}
                 </Text>
               </View>
-              <Text style={BS.ledgerHeadTotal}>
-                {kr(Math.round(totals.income))}
-              </Text>
+              <View style={BS.ledgerHeadRight}>
+                <Text style={BS.ledgerHeadTotal}>
+                  {kr(Math.round(totals.income))}
+                </Text>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    addIncome();
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isBusiness
+                      ? tr("Legg til inntekt", "Add revenue")
+                      : tr("Legg til inntekt", "Add income")
+                  }
+                  style={({ pressed }) => [
+                    BS.ledgerHeadAddBtn,
+                    BS.ledgerHeadAddIncome,
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <Ionicons name="add" size={16} color={C.green} />
+                </Pressable>
+              </View>
             </Pressable>
             {incomeGroupRows.length === 0 ? (
               <Pressable
@@ -1516,8 +1468,8 @@ export function BudgetScreen({
               ]}
             >
               <View style={BS.ledgerHeadLeft}>
-                <View style={[BS.sectionDot, { backgroundColor: C.red }]} />
-                <Text style={BS.ledgerHeadTitle}>
+                <Ionicons name="receipt-outline" size={17} color={C.red} />
+                <Text style={BS.ledgerHeadTitle} numberOfLines={1}>
                   {isBusiness
                     ? tr("Driftskostnader", "Operating costs")
                     : tr("Utgifter", "Expenses")}
@@ -1528,9 +1480,31 @@ export function BudgetScreen({
                   </Text>
                 ) : null}
               </View>
-              <Text style={BS.ledgerHeadTotal}>
-                {kr(Math.round(debt.operatingExpense))}
-              </Text>
+              <View style={BS.ledgerHeadRight}>
+                <Text style={BS.ledgerHeadTotal}>
+                  {kr(Math.round(debt.operatingExpense))}
+                </Text>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    addExpense();
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isBusiness
+                      ? tr("Legg til kostnad", "Add cost")
+                      : tr("Legg til utgift", "Add expense")
+                  }
+                  style={({ pressed }) => [
+                    BS.ledgerHeadAddBtn,
+                    BS.ledgerHeadAddExpense,
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <Ionicons name="add" size={16} color={C.red} />
+                </Pressable>
+              </View>
             </Pressable>
             {operatingGroupRows.length === 0 ? (
               <Pressable
@@ -1585,8 +1559,8 @@ export function BudgetScreen({
               ]}
             >
               <View style={BS.ledgerHeadLeft}>
-                <View style={[BS.sectionDot, { backgroundColor: C.amber }]} />
-                <Text style={BS.ledgerHeadTitle}>
+                <Ionicons name="card-outline" size={17} color={C.amber} />
+                <Text style={BS.ledgerHeadTitle} numberOfLines={1}>
                   {isBusiness
                     ? tr("Finans og lån", "Financing & loans")
                     : tr("Lån og gjeld", "Loans & debt")}
@@ -1597,9 +1571,27 @@ export function BudgetScreen({
                   </Text>
                 ) : null}
               </View>
-              <Text style={BS.ledgerHeadTotal}>
-                {kr(Math.round(debt.total))}
-              </Text>
+              <View style={BS.ledgerHeadRight}>
+                <Text style={BS.ledgerHeadTotal}>
+                  {kr(Math.round(debt.total))}
+                </Text>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    addDebt();
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr("Legg til lån", "Add loan")}
+                  style={({ pressed }) => [
+                    BS.ledgerHeadAddBtn,
+                    BS.ledgerHeadAddDebt,
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <Ionicons name="add" size={16} color={C.amber} />
+                </Pressable>
+              </View>
             </Pressable>
             {filteredDebtRows.length === 0 ? (
               <Pressable
@@ -1650,10 +1642,12 @@ export function BudgetScreen({
               ]}
             >
               <View style={BS.ledgerHeadLeft}>
-                <View
-                  style={[BS.sectionDot, { backgroundColor: C.savingBlue }]}
+                <Ionicons
+                  name={isBusiness ? "wallet-outline" : "flag-outline"}
+                  size={17}
+                  color={C.savingBlue}
                 />
-                <Text style={BS.ledgerHeadTitle}>
+                <Text style={BS.ledgerHeadTitle} numberOfLines={1}>
                   {isBusiness
                     ? tr("Avsetninger", "Reserves")
                     : tr("Sparing", "Savings")}
@@ -1664,9 +1658,31 @@ export function BudgetScreen({
                   </Text>
                 ) : null}
               </View>
-              <Text style={BS.ledgerHeadTotal}>
-                {kr(Math.round(totals.saving))}
-              </Text>
+              <View style={BS.ledgerHeadRight}>
+                <Text style={BS.ledgerHeadTotal}>
+                  {kr(Math.round(totals.saving))}
+                </Text>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    addGoal();
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isBusiness
+                      ? tr("Legg til avsetning", "Add reserve")
+                      : tr("Legg til sparing", "Add savings")
+                  }
+                  style={({ pressed }) => [
+                    BS.ledgerHeadAddBtn,
+                    BS.ledgerHeadAddSaving,
+                    pressed && S.pressedSoft,
+                  ]}
+                >
+                  <Ionicons name="add" size={16} color={C.savingBlue} />
+                </Pressable>
+              </View>
             </Pressable>
             {savingGroupRows.length === 0 ? (
               <Pressable
@@ -2242,8 +2258,8 @@ export function BudgetScreen({
             <View style={[BS.ledgerCard, BS.ledgerCardDebt]}>
               <View style={[BS.ledgerCardHead, BS.ledgerCardHeadDebt]}>
                 <View style={BS.ledgerHeadLeft}>
-                  <View style={[BS.sectionDot, { backgroundColor: C.amber }]} />
-                  <Text style={BS.ledgerHeadTitle}>
+                  <Ionicons name="card-outline" size={17} color={C.amber} />
+                  <Text style={BS.ledgerHeadTitle} numberOfLines={1}>
                     {isBusiness
                       ? tr("Finans og lån", "Financing & loans")
                       : tr("Lån og gjeld", "Loans & debt")}
@@ -2899,8 +2915,18 @@ function BudgetGroups({
         >
           <View style={[BS.ledgerCardHead, toneStyle.head]}>
             <View style={BS.ledgerHeadLeft}>
-              <View
-                style={[BS.sectionDot, { backgroundColor: toneStyle.dot }]}
+              <Ionicons
+                name={
+                  tone === "income"
+                    ? "cash-outline"
+                    : tone === "saving"
+                      ? isBusiness
+                        ? "wallet-outline"
+                        : "flag-outline"
+                      : "receipt-outline"
+                }
+                size={17}
+                color={toneStyle.dot}
               />
               <Text style={BS.ledgerHeadTitle} numberOfLines={1}>
                 {totalLabel}
@@ -2933,6 +2959,20 @@ function BudgetGroups({
                 acc + (entry.kind === "group" ? entry.items.length : 1),
               0,
             );
+            const sectionIcon: Icon = (() => {
+              if (section.id === "groups") return "link-outline";
+              const rawCat = section.id.startsWith("cat-")
+                ? section.id.slice(4)
+                : section.title;
+              if (scope === "income") return incomeIcon(rawCat);
+              if (scope === "expense") return expenseGroupIcon(rawCat);
+              const firstEntry = section.entries[0];
+              if (firstEntry?.kind === "single") return firstEntry.item.icon;
+              if (firstEntry?.kind === "group") {
+                return firstEntry.items[0]?.icon ?? "flag-outline";
+              }
+              return isBusiness ? "wallet-outline" : "flag-outline";
+            })();
             return (
               <View
                 key={section.id}
@@ -2965,11 +3005,10 @@ function BudgetGroups({
                   ]}
                 >
                   <View style={BS.ledgerHeadLeft}>
-                    <View
-                      style={[
-                        BS.sectionDot,
-                        { backgroundColor: toneStyle.dot },
-                      ]}
+                    <Ionicons
+                      name={sectionIcon}
+                      size={17}
+                      color={toneStyle.dot}
                     />
                     <Text style={BS.ledgerHeadTitle} numberOfLines={1}>
                       {section.title}
@@ -3353,8 +3392,29 @@ const BS = StyleSheet.create(
     ledgerHeadRight: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 6,
+      gap: 8,
       flexShrink: 0,
+    },
+    ledgerHeadAddBtn: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      backgroundColor: C.surface,
+      borderWidth: 1,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    ledgerHeadAddIncome: {
+      borderColor: "rgba(11, 107, 80, 0.28)",
+    },
+    ledgerHeadAddExpense: {
+      borderColor: "rgba(179, 58, 58, 0.28)",
+    },
+    ledgerHeadAddDebt: {
+      borderColor: "rgba(148, 95, 11, 0.28)",
+    },
+    ledgerHeadAddSaving: {
+      borderColor: "rgba(31, 94, 122, 0.28)",
     },
     flexShrink: {
       flex: 1,

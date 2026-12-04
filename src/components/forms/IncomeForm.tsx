@@ -348,17 +348,17 @@ export function IncomeForm({
             </>
           ) : null}
 
-          <Text style={[S.formLabel, { marginTop: 10 }]}>
-            {isBusiness
-              ? tr("Navn på driftsinntekt", "Revenue name")
-              : tr("Navn på inntekt", "Income name")}
-          </Text>
           <TextInput
             ref={categoryInputRef}
             key="category-input"
             value={fields.category || ""}
             onChangeText={handleCategoryChange}
             onFocus={onInputFocus}
+            accessibilityLabel={
+              isBusiness
+                ? tr("Navn på driftsinntekt", "Revenue name")
+                : tr("Navn på inntekt", "Income name")
+            }
             returnKeyType={fields.monthly ? "done" : "next"}
             onSubmitEditing={() => {
               if (!fields.monthly) amountInputRef.current?.focus();
@@ -369,13 +369,15 @@ export function IncomeForm({
                     "F.eks. Varesalg, Fakturering eller Tilskudd",
                     "E.g. Product sales, Invoicing, or Grant",
                   )
-                : tr(
-                    "Velg over eller skriv inn her",
-                    "Choose above or type here",
-                  )
+                : showOptionList
+                  ? tr(
+                      "Velg over eller skriv inn her",
+                      "Choose above or type here",
+                    )
+                  : tr("Skriv inn navn", "Enter name")
             }
             placeholderTextColor={C.muted}
-            style={S.input}
+            style={[S.input, { marginTop: showOptionList ? 8 : 4 }]}
           />
 
           <TextSuggestions

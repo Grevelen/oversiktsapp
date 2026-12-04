@@ -574,13 +574,13 @@ export function ExpenseForm({
             </>
           ) : null}
 
-          <Text style={[S.formLabel, { marginTop: 10 }]}>{nameLabel}</Text>
           <TextInput
             ref={nameInputRef}
             key="category-input"
             value={fields.name || ""}
             onChangeText={handleNameChange}
             onFocus={onInputFocus}
+            accessibilityLabel={nameLabel}
             returnKeyType="next"
             onSubmitEditing={() => amountInputRef.current?.focus()}
             placeholder={
@@ -589,13 +589,15 @@ export function ExpenseForm({
                     "F.eks. Kontorleie, Fiken eller Annonsering",
                     "E.g. Office rent, Software, or Advertising",
                   )
-                : tr(
-                    "Velg over eller skriv inn her",
-                    "Choose above or type here",
-                  )
+                : showOptionList
+                  ? tr(
+                      "Velg over eller skriv inn her",
+                      "Choose above or type here",
+                    )
+                  : tr("Skriv inn navn", "Enter name")
             }
             placeholderTextColor={C.muted}
-            style={S.input}
+            style={[S.input, { marginTop: showOptionList ? 8 : 4 }]}
           />
 
           <TextSuggestions

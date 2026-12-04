@@ -327,19 +327,19 @@ export function GoalForm({
             </>
           ) : null}
 
-          <Text style={[S.formLabel, { marginTop: 10 }]}>{nameLabel}</Text>
           <TextInput
             ref={nameInputRef}
             value={fields.name || ""}
             onChangeText={(v) => setField("name", v)}
             onFocus={onInputFocus}
+            accessibilityLabel={nameLabel}
             returnKeyType="next"
             onSubmitEditing={() => {
               primaryAmountRef.current?.focus();
             }}
             placeholder={namePlaceholder}
             placeholderTextColor={C.muted}
-            style={S.input}
+            style={[S.input, { marginTop: suggestions.length > 0 ? 8 : 4 }]}
           />
 
           {isBusiness ? (

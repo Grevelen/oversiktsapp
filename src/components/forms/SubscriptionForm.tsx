@@ -269,17 +269,17 @@ export function SubscriptionForm({
             </>
           ) : null}
 
-          <Text style={[S.formLabel, { marginTop: 10 }]}>
-            {isBusiness
-              ? tr("Navn på programvare / avtale", "Software / agreement name")
-              : tr("Navn på abonnement", "Subscription name")}
-          </Text>
           <TextInput
             ref={nameInputRef}
             key="category-input"
             value={fields.name || ""}
             onChangeText={handleNameChange}
             onFocus={onInputFocus}
+            accessibilityLabel={
+              isBusiness
+                ? tr("Navn på programvare / avtale", "Software / agreement name")
+                : tr("Navn på abonnement", "Subscription name")
+            }
             returnKeyType={fields.monthly ? "done" : "next"}
             onSubmitEditing={() => {
               if (!fields.monthly) amountInputRef.current?.focus();
@@ -290,13 +290,15 @@ export function SubscriptionForm({
                     "F.eks. Fiken, Microsoft 365 eller Cloudflare",
                     "E.g. Microsoft 365, Accounting, or Hosting",
                   )
-                : tr(
-                    "Velg over eller skriv inn her",
-                    "Choose above or type here",
-                  )
+                : showOptionList
+                  ? tr(
+                      "Velg over eller skriv inn her",
+                      "Choose above or type here",
+                    )
+                  : tr("Skriv inn navn", "Enter name")
             }
             placeholderTextColor={C.muted}
-            style={S.input}
+            style={[S.input, { marginTop: showOptionList ? 8 : 4 }]}
           />
 
           <TextSuggestions
