@@ -515,11 +515,13 @@ export async function deleteCurrentAccount(
       );
       if (revokeError) {
         const raw = revokeError.message || "";
-        // Allow deletion to proceed cleanly in dev/TestFlight only if the function is not deployed yet (404).
+        // Only allow skipping Apple token revocation in local development when the Edge Function is not deployed yet.
+        const isDev = typeof __DEV__ !== "undefined" && __DEV__;
         const isNotDeployed =
-          raw.includes("404") ||
-          raw.toLowerCase().includes("not found") ||
-          raw.toLowerCase().includes("not configured");
+          isDev &&
+          (raw.includes("404") ||
+            raw.toLowerCase().includes("not found") ||
+            raw.toLowerCase().includes("not configured"));
         if (!isNotDeployed) {
           throw new Error(
             trAuth(

@@ -79,6 +79,14 @@ async function writeReviewMeta(meta: ReviewMeta): Promise<void> {
   }
 }
 
+export async function clearReviewMeta(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(REVIEW_META_KEY);
+  } catch {
+    // Best effort only.
+  }
+}
+
 export async function recordActiveAppDay(): Promise<void> {
   if (Platform.OS === "web") return;
   const today = todayIsoDate();

@@ -747,6 +747,72 @@ a:hover {
   color: var(--ink);
 }
 
+/* 3-step How It Works Grid & Home FAQ */
+.hero-trust {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 18px;
+  font-size: var(--text-sm);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.how-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  margin-top: 40px;
+}
+
+.how-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 26px;
+}
+
+.how-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--dark);
+  font-size: var(--text-sm);
+  font-weight: 800;
+  margin-bottom: 14px;
+}
+
+.how-card h3 {
+  margin: 0 0 8px;
+  font-size: var(--text-body);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.how-card p {
+  margin: 0;
+  color: var(--sub);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.home-faq-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 28px;
+}
+
+.home-faq-head .section-title {
+  margin-bottom: 0;
+}
+
 /* Closing Action Band */
 .closing-panel {
   display: flex;
@@ -1074,7 +1140,8 @@ a:hover {
   .workbench-grid,
   .editorial-split,
   .modes-grid,
-  .principles-grid {
+  .principles-grid,
+  .how-grid {
     grid-template-columns: 1fr;
     gap: 36px;
   }

@@ -47,6 +47,11 @@ import {
 } from "../domain/inviteMessage";
 import { copyTextWithFallback } from "../services/importFileService";
 import {
+  buildCsvExport,
+  buildJsonExportPayload,
+  type ExportBudgetEntry,
+} from "../domain/exportEngine";
+import {
   CURRENCY_OPTIONS,
   countText,
   getCurrencyMeta,
@@ -1409,22 +1414,42 @@ export function MoreMenuModal({
 
   const exportMyData = async () => {
     try {
+      const budgetEntries: ExportBudgetEntry[] = [];
+      for (const item of unifiedBudgetItems) {
+        let entryData: AppData | null = item.isActive
+          ? localData
+          : budgetDataMap[item.id] ?? null;
+        if (!entryData && onLoadBudgetData) {
+          try {
+            entryData = await onLoadBudgetData(item.id);
+          } catch {
+            entryData = null;
+          }
+        }
+        if (entryData) {
+          budgetEntries.push({
+            id: item.id,
+            name: item.name,
+            storage: item.isCloud ? "cloud" : "local",
+            role: item.role,
+            data: entryData,
+          });
+        }
+      }
+      const payload = buildJsonExportPayload({
+        account: session
+          ? {
+              name: userDisplayName,
+              email: session.user.email || null,
+            }
+          : null,
+        activeBudgetId,
+        activeData: localData,
+        budgets: budgetEntries,
+      });
       await Share.share({
-        title: tr("Mine data fra Overs", "My Overs data"),
-        message: JSON.stringify(
-          {
-            exportedAt: new Date().toISOString(),
-            account: session
-              ? {
-                  name: userDisplayName,
-                  email: session.user.email || null,
-                }
-              : null,
-            data: localData,
-          },
-          null,
-          2,
-        ),
+        title: tr("Mine data fra Overs (JSON)", "My Overs data (JSON)"),
+        message: JSON.stringify(payload, null, 2),
       });
     } catch (error) {
       Alert.alert(
@@ -1434,6 +1459,76 @@ export function MoreMenuModal({
           : tr("Dataene kunne ikke eksporteres.", "Could not export data."),
       );
     }
+  };
+
+  const exportMyDataCsv = async () => {
+    try {
+      const csv = buildCsvExport(localData, activeBudgetName, locale);
+      await Share.share({
+        title: tr(
+          `Overs – ${activeBudgetName} (CSV)`,
+          `Overs – ${activeBudgetName} (CSV)`,
+        ),
+        message: csv,
+      });
+    } catch (error) {
+      Alert.alert(
+        tr("Eksport feilet", "Export failed"),
+        error instanceof Error
+          ? error.message
+          : tr(
+              "Regnearket kunne ikke eksporteres.",
+              "Could not export spreadsheet.",
+            ),
+      );
+    }
+  };
+
+  const openFeedbackEmail = async () => {
+    const email = "hei@oversfinance.no";
+    const subject = tr(
+      `Tilbakemelding Overs ${appVersion}`,
+      `Feedback Overs ${appVersion}`,
+    );
+    const mailtoUrl = buildMailtoUrl({ to: email, subject, body: "" });
+    try {
+      const canMail = await Linking.canOpenURL(mailtoUrl);
+      if (canMail) {
+        await Linking.openURL(mailtoUrl);
+        return;
+      }
+    } catch {
+      // Fall through to Gmail / copy fallback.
+    }
+    Alert.alert(
+      tr("Send tilbakemelding", "Send feedback"),
+      tr(
+        `Fant ingen standard e-postapp på enheten. Send gjerne e-post til ${email}, eller åpne i Gmail.`,
+        `No default mail app was found on this device. Email us at ${email}, or open in Gmail.`,
+      ),
+      [
+        {
+          text: tr("Kopier e-post", "Copy email"),
+          onPress: () => {
+            void copyTextWithFallback(
+              email,
+              tr("E-post til Overs", "Overs email"),
+            );
+          },
+        },
+        {
+          text: "Gmail",
+          onPress: () => {
+            const gmailApp = buildGmailAppUrl({ to: email, subject, body: "" });
+            const gmailWeb = buildGmailWebUrl({ to: email, subject, body: "" });
+            void Linking.canOpenURL(gmailApp)
+              .then((ok) => Linking.openURL(ok ? gmailApp : gmailWeb))
+              .catch(() => Linking.openURL(gmailWeb));
+          },
+        },
+        { text: tr("Lukk", "Close"), style: "cancel" },
+      ],
+    );
   };
 
   const savePersonForBudget = async (budgetId: string) => {
@@ -2461,6 +2556,58 @@ export function MoreMenuModal({
                         )}
                       </View>
                     ) : null}
+
+                    <Text
+                      style={[
+                        S.cardSub,
+                        { marginTop: 12, lineHeight: 18 },
+                      ]}
+                    >
+                      {tr(
+                        "Ved å logge inn godtar du ",
+                        "By signing in, you agree to the ",
+                      )}
+                      <Text
+                        onPress={() =>
+                          void Linking.openURL(
+                            locale === "en"
+                              ? "https://oversfinance.no/en/terms"
+                              : "https://oversfinance.no/terms",
+                          )
+                        }
+                        style={{
+                          color: C.green,
+                          fontWeight: "600",
+                          textDecorationLine: "underline",
+                        }}
+                      >
+                        {tr("brukervilkårene", "Terms of Use")}
+                      </Text>
+                      {tr(
+                        " og bekrefter at du har lest ",
+                        " and acknowledge the ",
+                      )}
+                      <Text
+                        onPress={() =>
+                          void Linking.openURL(
+                            locale === "en"
+                              ? "https://oversfinance.no/en/privacy"
+                              : "https://oversfinance.no/privacy",
+                          )
+                        }
+                        style={{
+                          color: C.green,
+                          fontWeight: "600",
+                          textDecorationLine: "underline",
+                        }}
+                      >
+                        {tr("personvernerklæringen", "Privacy Policy")}
+                      </Text>
+                      {tr(
+                        ", inkludert at valgfrie poster du selv registrerer (som helse- eller fagforeningskategorier) lagres i skyen med ditt samtykke.",
+                        ", including cloud storage of optional entries you record (such as health or union categories) with your consent.",
+                      )}
+                    </Text>
                   </>
                 )}
                 {!session && authNotice ? (
@@ -4080,11 +4227,45 @@ export function MoreMenuModal({
                     {tr("Eksport og sikkerhetskopi", "Export & backup")}
                   </Text>
                   <Pressable
-                    onPress={exportMyData}
+                    onPress={() => void exportMyData()}
                     accessibilityRole="button"
                     accessibilityLabel={tr(
-                      "Eksporter mine data",
-                      "Export my data",
+                      "Eksporter alle data (JSON)",
+                      "Export all data (JSON)",
+                    )}
+                    style={({ pressed }) => [
+                      S.aboutPrivacyNote,
+                      { marginBottom: 10 },
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Ionicons name="share-outline" size={19} color={C.green} />
+                    <View style={S.flex}>
+                      <Text style={S.aboutPrivacyNoteText}>
+                        {tr(
+                          "Eksporter alle data (JSON)",
+                          "Export all data (JSON)",
+                        )}
+                      </Text>
+                      <Text style={S.cardSub}>
+                        {tr(
+                          "Komplett sikkerhetskopi av alle budsjetter",
+                          "Full backup of all your budgets",
+                        )}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={17}
+                      color={C.green}
+                    />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => void exportMyDataCsv()}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr(
+                      "Eksporter som regneark (CSV)",
+                      "Export as spreadsheet (CSV)",
                     )}
                     style={({ pressed }) => [
                       S.aboutPrivacyNote,
@@ -4092,10 +4273,23 @@ export function MoreMenuModal({
                       pressed && S.pressedSubtle,
                     ]}
                   >
-                    <Ionicons name="share-outline" size={19} color={C.green} />
+                    <Ionicons
+                      name="document-text-outline"
+                      size={19}
+                      color={C.green}
+                    />
                     <View style={S.flex}>
                       <Text style={S.aboutPrivacyNoteText}>
-                        {tr("Eksporter mine data", "Export my data")}
+                        {tr(
+                          "Eksporter som regneark (CSV)",
+                          "Export as spreadsheet (CSV)",
+                        )}
+                      </Text>
+                      <Text style={S.cardSub}>
+                        {tr(
+                          `Aktivt budsjett («${activeBudgetName}») for Excel og Numbers`,
+                          `Active budget (“${activeBudgetName}”) for Excel & Numbers`,
+                        )}
                       </Text>
                     </View>
                     <Ionicons
@@ -4311,16 +4505,7 @@ export function MoreMenuModal({
                 </View>
 
                 <Pressable
-                  onPress={() =>
-                    void Linking.openURL(
-                      `mailto:hei@oversfinance.no?subject=${encodeURIComponent(
-                        tr(
-                          `Tilbakemelding Overs ${appVersion}`,
-                          `Feedback Overs ${appVersion}`,
-                        ),
-                      )}`,
-                    )
-                  }
+                  onPress={() => void openFeedbackEmail()}
                   accessibilityRole="button"
                   accessibilityLabel={tr(
                     "Send tilbakemelding eller forslag",

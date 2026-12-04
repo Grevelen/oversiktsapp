@@ -15,6 +15,10 @@ import {
   isAllPersonFilter,
   sanitizePersonFilter,
 } from "../domain/statisticsEngine";
+import {
+  formatRenewalCountdown,
+  getUpcomingRenewals,
+} from "../domain/renewalsEngine";
 import { countText, fmtPct, kr } from "../domain/formatters";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
@@ -46,7 +50,7 @@ export function StatisticsModal({
   onReorderPeople?: (nextPeople: Person[]) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { tr, trCat, isBusiness } = useI18n();
+  const { tr, trCat, locale, isBusiness } = useI18n();
   const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
   const [showAllCategories, setShowAllCategories] = useState(false);
   const [expandedPersonId, setExpandedPersonId] = useState<string | null>(null);
@@ -79,6 +83,10 @@ export function StatisticsModal({
   const stats = useMemo(
     () => computeStatistics(data, monthKey, annual, personFilter),
     [data, monthKey, annual, personFilter],
+  );
+  const upcomingRenewals = useMemo(
+    () => getUpcomingRenewals(data, new Date(), personFilter, locale),
+    [data, personFilter, locale],
   );
 
   const unit = annual ? tr("/år", "/yr") : tr("/mnd", "/mo");
@@ -668,6 +676,32 @@ export function StatisticsModal({
                           {data.people.length > 0
                             ? ` • ${item.ownerLabel}`
                             : ""}
+                        </Text>
+                      </View>
+                      <Text style={S.statsDetailItemAmount}>
+                        {kr(Math.round(annual ? item.annual : item.monthly))}
+                        {unit}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+
+              {upcomingRenewals.length > 0 ? (
+                <View style={S.statsList}>
+                  <Text style={S.statsSubhead}>
+                    {tr("Kommende fornyelser", "Upcoming renewals")}
+                  </Text>
+                  {upcomingRenewals.slice(0, 6).map((item) => (
+                    <View key={item.id} style={S.statsDetailItemRow}>
+                      <View style={S.flex}>
+                        <Text style={S.statsDetailItemName}>
+                          {trCat(item.name)}
+                        </Text>
+                        <Text style={S.statsDetailItemSub}>
+                          {item.dateText} •{" "}
+                          {formatRenewalCountdown(item.daysUntil, locale)}
+                          {item.provider ? ` • ${item.provider}` : ""}
                         </Text>
                       </View>
                       <Text style={S.statsDetailItemAmount}>

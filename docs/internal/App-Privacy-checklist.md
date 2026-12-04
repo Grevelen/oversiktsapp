@@ -1,22 +1,28 @@
 # App Store Connect – App Privacy for Overs
 
-Oppdater svarene før ekstern TestFlight/App Store-distribusjon.
+Oppdater svarene i App Store Connect slik at de samsvarer 100 % med `app.json` (`privacyManifests`) før innsending til App Store.
 
-## Data knyttet til brukeren
-- Kontaktinformasjon: e-postadresse og eventuelt navn fra Apple/Google/e-postinnlogging.
-- Brukerinnhold: økonomidata brukeren registrerer, inkludert inntekter, utgifter, sparing, forsikringer og abonnement.
-- Bruker-ID: Supabase Auth user ID.
+## Data knyttet til brukeren (Linked to User, Tracking = No)
+- **Contact Info → Email Address:** e-postadresse fra Apple, Google eller e-postinnlogging (kun når brukeren velger å opprette konto).
+- **Contact Info → Name:** visningsnavn brukeren selv velger eller mottar fra Apple/Google.
+- **Identifiers → User ID:** Supabase Auth user ID.
+- **Financial Info → Other Financial Info:** økonomiske tall brukeren selv registrerer i skyen (inntekter, utgifter, gjeld, forsikringer, abonnement og sparemål).
+- **User Content → Other User Content:** fritekstnotater, egne kategorinavn, budsjettnavn og navn på personer/avdelinger som brukeren registrerer.
 
-## Formål
-- Appfunksjonalitet: konto, sikkerhetskopiering, synkronisering mellom egne enheter og gruppedeling.
-- Sikkerhet: autentisering, tilgangskontroll og konfliktkontroll.
+## Formål (for alle punktene over)
+- **App Functionality:** kontoinnlogging, sikkerhetskopiering, synkronisering mellom egne enheter, delte budsjetter, autentisering og misbruksbeskyttelse.
 
-## Ikke brukt til
-- Tredjepartsannonsering.
-- Utviklerens annonsering eller markedsføring.
-- Sporing på tvers av andre selskapers apper/nettsteder.
+## Ikke samlet inn / ikke brukt til
+- Ingen annonsering (verken tredjeparts eller egen markedsføring).
+- Ingen sporing på tvers av andre selskapers apper eller nettsteder (`NSPrivacyTracking: false`).
+- Ingen tredjeparts analyse-SDK-er, krasjrapportering eller ekstern KI-deling.
+- Ingen bankinnlogging, kontonummer eller betalingskortinformasjon.
 
-## Kontroll før innsending
-- Supabase/Expo SDK-enes faktiske datapraksis må kontrolleres mot gjeldende privacy manifests og avtaler.
-- Kontosletting må være tilgjengelig inne i appen.
-- Privacy Policy URL må peke til den publiserte nye erklæringen.
+## Kontroll før innsending til App Store v1.0
+- [ ] Kjør `supabase/migrations/0011_member_email_minimization.sql` i Supabase SQL Editor.
+- [ ] Verifiser at Supabase-prosjektet kjører i EU/EØS og at DPA er godtatt i Supabase, Resend og Cloudflare.
+- [ ] Deploy og test `revoke-apple-token` ende-til-ende på fysisk iPhone med Sign in with Apple (Guideline 5.1.1(v) / TN3194).
+- [ ] Verifiser `200 OK` over HTTPS på `oversfinance.no/privacy`, `/terms`, `/support`, `/en/privacy`, `/en/terms` og `/en/support`.
+- [ ] Kontroller Xcode Privacy Report ved produksjonsbygg (sjekk at ingen pakke krever ekstra `NSPrivacyAccessedAPITypes` som `SystemBootTime`).
+- [ ] Synk `version` til `1.0.0` i både `app.json` og `package.json`.
+- [ ] Unngå tredjeparts merkenavn (f.eks. Netflix, Spotify, Apple TV+) i App Store-skjermbildene.

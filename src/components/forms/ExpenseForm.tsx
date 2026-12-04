@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   Keyboard,
   Pressable,
@@ -31,6 +31,10 @@ import {
   normalizeCategoryText,
 } from "../../domain/categoryMatcher";
 import { dateText, groupDigits, kr, num } from "../../domain/formatters";
+import {
+  estimateMonthlyReferenceNok,
+  getExpenseReferenceCategory,
+} from "../../domain/referenceEstimates";
 import { useI18n } from "../../i18n";
 import { C } from "../../theme/colors";
 import { S } from "../../theme/styles";
@@ -80,10 +84,13 @@ export function ExpenseForm({
   onInputFocus?: (e: NativeSyntheticEvent<unknown>) => void;
   personPicker?: ReactNode;
 }) {
-  const { tr, trCat } = useI18n();
+  const { tr, trCat, currency } = useI18n();
   const autoOpenedRef = useRef(false);
   const nameInputRef = useRef<TextInputInstance>(null);
   const amountInputRef = useRef<TextInputInstance>(null);
+  const [refHelperOpen, setRefHelperOpen] = useState(false);
+  const [refAdults, setRefAdults] = useState(1);
+  const [refChildren, setRefChildren] = useState(0);
   const resolvedBudgetType = resolveBudgetType(budgetType);
   const expenseGroups = getExpenseGroups(customCategories, resolvedBudgetType);
   const subscriptionGroups = getSubscriptionGroups(
@@ -130,6 +137,19 @@ export function ExpenseForm({
   const isNonVatBusinessExpense =
     isBusiness &&
     (expenseGroup === "Lønn og personal" || expenseGroup === "Skatt og avgifter");
+  const referenceCategory =
+    !isBusiness && currency === "NOK" && expensePeriod === "month"
+      ? getExpenseReferenceCategory(exactMatch?.label || fields.name || "")
+      : null;
+  const referenceEstimateNok = referenceCategory
+    ? estimateMonthlyReferenceNok(
+        referenceCategory,
+        refAdults,
+        referenceCategory === "childEquipment"
+          ? Math.max(1, refChildren)
+          : refChildren,
+      )
+    : null;
 
   const customSaveKind: CustomCategoryKind =
     expenseGroup === "Abonnement"
@@ -686,6 +706,157 @@ export function ExpenseForm({
                 onFocus={onInputFocus}
                 autoFocus={autoFocusAmount}
               />
+              {referenceCategory && referenceEstimateNok !== null ? (
+                <View style={{ marginBottom: 8 }}>
+                  <Pressable
+                    onPress={() => setRefHelperOpen((v) => !v)}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: refHelperOpen }}
+                    style={({ pressed }) => [
+                      S.extraToggle,
+                      { marginTop: 0, marginBottom: refHelperOpen ? 8 : 0 },
+                      pressed && S.pressedSubtle,
+                    ]}
+                  >
+                    <Text style={S.extraToggleText}>
+                      {refHelperOpen
+                        ? tr(
+                            "Skjul veiledende månedsestimat",
+                            "Hide reference estimate",
+                          )
+                        : tr(
+                            "Usikker på beløp? Veiledende estimat (Norge)",
+                            "Unsure? Norwegian reference estimate",
+                          )}
+                    </Text>
+                    <Ionicons
+                      name={refHelperOpen ? "chevron-up" : "chevron-down"}
+                      size={16}
+                      color={C.green}
+                    />
+                  </Pressable>
+                  {refHelperOpen ? (
+                    <View
+                      style={[
+                        S.personInfoCard,
+                        { marginTop: 0, marginBottom: 0, gap: 10 },
+                      ]}
+                    >
+                      <Text style={S.personInfoText}>
+                        {tr(
+                          "Veiledende norsk husholdningsestimat – juster alltid etter eget forbruk.",
+                          "Illustrative Norwegian household estimate — always adjust to your own spending.",
+                        )}
+                      </Text>
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          flexWrap: "wrap",
+                          gap: 8,
+                          alignItems: "center",
+                        }}
+                      >
+                        {referenceCategory !== "childEquipment" ? (
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              gap: 6,
+                            }}
+                          >
+                            <Text style={S.cardSub}>
+                              {tr("Voksne:", "Adults:")}
+                            </Text>
+                            {[1, 2, 3].map((n) => (
+                              <Pressable
+                                key={`a-${n}`}
+                                onPress={() => setRefAdults(n)}
+                                accessibilityRole="button"
+                                accessibilityState={{
+                                  selected: refAdults === n,
+                                }}
+                                style={[
+                                  S.chip,
+                                  refAdults === n && S.chipOn,
+                                  { paddingHorizontal: 10, paddingVertical: 5 },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    S.chipText,
+                                    refAdults === n && S.chipTextOn,
+                                  ]}
+                                >
+                                  {n}
+                                </Text>
+                              </Pressable>
+                            ))}
+                          </View>
+                        ) : null}
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 6,
+                          }}
+                        >
+                          <Text style={S.cardSub}>{tr("Barn:", "Kids:")}</Text>
+                          {(referenceCategory === "childEquipment"
+                            ? [1, 2, 3]
+                            : [0, 1, 2, 3]
+                          ).map((n) => {
+                            const effectiveChildren =
+                              referenceCategory === "childEquipment"
+                                ? Math.max(1, refChildren)
+                                : refChildren;
+                            const active = effectiveChildren === n;
+                            return (
+                              <Pressable
+                                key={`c-${n}`}
+                                onPress={() => setRefChildren(n)}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: active }}
+                                style={[
+                                  S.chip,
+                                  active && S.chipOn,
+                                  { paddingHorizontal: 10, paddingVertical: 5 },
+                                ]}
+                              >
+                                <Text
+                                  style={[S.chipText, active && S.chipTextOn]}
+                                >
+                                  {n}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                      <Pressable
+                        onPress={() => {
+                          setField(
+                            "monthly",
+                            groupDigits(String(referenceEstimateNok)),
+                          );
+                          setRefHelperOpen(false);
+                        }}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          S.secondaryButton,
+                          pressed && S.pressedSoft,
+                        ]}
+                      >
+                        <Text style={S.secondaryButtonText}>
+                          {tr(
+                            `Bruk veiledende ${kr(referenceEstimateNok)}/mnd`,
+                            `Use estimate ${kr(referenceEstimateNok)}/mo`,
+                          )}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
               {expensePeriod === "once" ? (
                 <FormDateField
                   label={tr(

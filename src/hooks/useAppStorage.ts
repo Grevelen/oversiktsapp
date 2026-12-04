@@ -9,6 +9,7 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { ActiveWorkspace, AppData, BudgetType } from "../domain/types";
 import { uid } from "../domain/formatters";
+import { clearReviewMeta } from "../services/storeReview";
 import {
   HOUSEHOLD_STORAGE_PREFIX,
   LOCAL_BUDGETS_INDEX_KEY,
@@ -561,6 +562,7 @@ export function useAppStorage() {
     await AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
     await AsyncStorage.removeItem(STORAGE_OWNER_KEY).catch(() => {});
     await AsyncStorage.removeItem(WORKSPACE_STORAGE_KEY).catch(() => {});
+    await clearReviewMeta();
     const resetIndex: LocalBudgetSummary[] = [
       { id: LOCAL_DEFAULT_BUDGET_ID, name: "" },
     ];

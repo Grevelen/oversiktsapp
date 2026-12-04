@@ -4,8 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Privacy Policy | Overs</title>
-  <meta name="description" content="Learn how Overs handles personal data, local storage, optional cloud sync, shared budgets, and account deletion.">
+  <meta name="description" content="Plain-language explanation of how Overs handles personal data, local storage, optional cloud sync, shared budgets, backups, and account deletion.">
   <meta name="theme-color" content="#0B3427">
+  <meta name="apple-itunes-app" content="app-id=6829312788">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Overs">
+  <meta property="og:title" content="Privacy Policy | Overs">
+  <meta property="og:description" content="How Overs handles personal data, local storage, optional cloud sync, shared budgets, and account deletion.">
+  <meta property="og:url" content="https://oversfinance.no/en/privacy">
+  <meta property="og:image" content="https://oversfinance.no/assets/icon.png">
+  <meta property="og:locale" content="en_US">
+  <meta name="twitter:card" content="summary">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
@@ -35,59 +44,86 @@
   <main class="wrap-narrow page-main">
     <div class="doc-header">
       <h1>Privacy Policy for Overs</h1>
-      <p class="doc-meta">Last updated: November 30, 2026</p>
+      <p class="doc-meta">Last updated: December 4, 2026 · Version 1.1</p>
     </div>
 
     <article class="doc-body">
+      <p>Overs helps you keep a calm, structured overview of your finances. Below we explain in plain language what data is processed, why, which providers help operate the service, how long data is kept, and what rights you have.</p>
+
       <h2>1. Data controller & contact</h2>
-      <p>Overs (“we”, “us”) is responsible for the processing of personal data described in this policy. For privacy questions or to exercise your rights, contact us at <a href="mailto:privacy@oversfinance.no">privacy@oversfinance.no</a>.</p>
+      <p>Overs (“we”, “us”) is the data controller for the processing of personal data described in this policy. For privacy questions or to exercise your rights, contact us at <a href="mailto:privacy@oversfinance.no">privacy@oversfinance.no</a>.</p>
 
       <h2>2. Local use without an account</h2>
-      <p>Overs works fully locally on your device without creating an account. While signed out, all budget entries stay exclusively on your phone and are never sent to our servers. Overs does not collect advertising identifiers, does not track you across apps or websites, and never stores bank logins or payment card details.</p>
+      <p>Overs works fully locally on your device without creating an account — including when you create multiple local budgets. While signed out, all budget entries stay on your own device and are never sent to our servers.</p>
+      <p>Please note that local app storage may be included in your own device backup (such as iCloud Backup) if you have enabled device backups in iOS. The app also checks for app updates via Expo/EAS without sending any budget figures or account details.</p>
+      <p>Overs does not collect advertising identifiers, does not track you across apps or websites, does not send your data to third-party AI models, and never asks for bank logins or payment card details.</p>
 
-      <h2>3. Data processed when you sign in</h2>
-      <p>If you choose to sign in (via Apple, Google, or a 6-digit email one-time code) to enable cloud backup or shared budgets, we process:</p>
+      <h2>3. Data processed when you sign in or contact us</h2>
+      <p>Creating an account is entirely optional. If you choose not to sign in, the only consequence is that cross-device cloud sync and real-time shared budgets are unavailable. If you choose to sign in (via Apple, Google, or a 6-digit email one-time code), we process:</p>
       <ul>
-        <li><strong>Account details:</strong> unique user ID, email address, and the display name provided by you or your sign-in provider.</li>
-        <li><strong>Financial entries you record:</strong> income, expenses, insurance, subscriptions, savings goals, people/departments, custom categories, and your language and currency preferences.</li>
-        <li><strong>Shared budgets & technical metadata:</strong> budget memberships and roles, hashed one-time invite codes, revision counters, and sync timestamps.</li>
+        <li><strong>Account details:</strong> unique user ID, email address (or Apple’s Hide My Email relay address), and the display name provided by you or your sign-in provider.</li>
+        <li><strong>Financial entries you record:</strong> income, expenses, insurance, subscriptions, savings goals, people/departments, custom categories, notes, and your language, currency, and budget type preferences.</li>
+        <li><strong>Optional categories that may reflect special category data (GDPR Art. 9):</strong> Certain optional default categories you may choose to record — such as sickness or disability benefits, health or disability insurance, medical/pharmacy costs, or trade union dues — can indirectly reveal health information or union membership. Recording such entries is completely optional; you can use generic categories or keep Overs strictly local without an account.</li>
+        <li><strong>Shared budgets & technical metadata:</strong> budget memberships and roles, hashed one-time invite codes, revision counters, sync timestamps, and IP addresses during authentication and abuse protection (such as rate-limiting invite code attempts).</li>
+        <li><strong>Support & feedback emails:</strong> if you email <code>hei@</code>, <code>support@</code>, or <code>privacy@oversfinance.no</code>, we process your email address and message content to reply to you. The app never attaches figures from your budget when opening a feedback email.</li>
       </ul>
 
-      <h2>4. Purpose & legal basis</h2>
-      <p>We process this data to deliver the features you request: authentication, cross-device cloud backup and sync, sharing budgets with people you invite, and protecting the service against abuse (such as rate-limiting invite code attempts). The legal basis under the GDPR is performance of a contract (Art. 6(1)(b)) and legitimate interest in service security (Art. 6(1)(f)).</p>
-
-      <h2>5. Processors & hosting region</h2>
+      <h2>4. Purpose, legal basis & automated decisions</h2>
       <ul>
-        <li><strong>Supabase (EU/EEA):</strong> used for authentication, database storage, access control, and real-time sync. Our project is hosted in a European region.</li>
-        <li><strong>Resend:</strong> used to deliver 6-digit one-time sign-in codes by email.</li>
+        <li><strong>Delivering the service (contract – GDPR Art. 6(1)(b)):</strong> authentication, cross-device cloud backup and sync, and sharing budgets with people you explicitly invite.</li>
+        <li><strong>Special category entries you record in the cloud (explicit consent – GDPR Art. 9(2)(a)):</strong> if you sign in and voluntarily record items revealing health or union membership, those entries are stored and synced in the cloud based on your explicit consent when signing in and choosing to record them. You may withdraw consent at any time by editing or deleting the entry, or by deleting your account.</li>
+        <li><strong>Security, abuse prevention & support (legitimate interest – GDPR Art. 6(1)(f)):</strong> protecting the service from unauthorized access, rate-limiting failed invite code attempts, fixing bugs, and answering support inquiries.</li>
+      </ul>
+      <p>Overs does <strong>not</strong> carry out automated decision-making or profiling that produces legal or similarly significant effects (GDPR Art. 22). All summaries and calculations run locally on your device based strictly on the numbers you enter.</p>
+
+      <h2>5. Processors, hosting region & international transfers</h2>
+      <p>We only share data with the providers needed to run the app and website:</p>
+      <ul>
+        <li><strong>Supabase (EU/EEA):</strong> database, authentication, access control, and real-time sync. Our project is hosted in a European region within the EU/EEA.</li>
+        <li><strong>Resend:</strong> delivery of 6-digit one-time sign-in codes by email. Resend receives only your email address and one-time code, never your budget figures.</li>
+        <li><strong>Cloudflare:</strong> hosting of <code>oversfinance.no</code> (Cloudflare Pages) and routing of email sent to <code>hei@</code>, <code>support@</code>, and <code>privacy@oversfinance.no</code> (Email Routing). Cloudflare processes technical request data such as IP address to serve the website and protect against abuse.</li>
         <li><strong>Apple / Google:</strong> used only if you choose “Continue with Apple” or “Continue with Google”.</li>
-        <li><strong>Expo / EAS:</strong> used to build and deliver app updates.</li>
+        <li><strong>Expo / EAS:</strong> building and delivering app updates.</li>
+        <li><strong>Google Fonts (website only):</strong> <code>oversfinance.no</code> loads the Plus Jakarta Sans font from Google Fonts, which receives your browser’s IP address. The website uses no cookies or analytics tools.</li>
       </ul>
+      <p>Several of these providers have parent companies or subprocessors outside the EU/EEA (primarily in the United States). Whenever data is transferred outside the EU/EEA, we minimize what is transferred and rely on EU-approved safeguards: the <strong>EU–US Data Privacy Framework (DPF)</strong> and/or <strong>EU Standard Contractual Clauses (SCCs)</strong>. Contact <a href="mailto:privacy@oversfinance.no">privacy@oversfinance.no</a> if you would like details or a copy of the applicable transfer safeguards.</p>
 
-      <h2>6. Shared budgets & invite codes</h2>
-      <p>When you invite someone to a shared budget, Overs generates a random 8-digit one-time code. Only a cryptographic hash of the code is stored. Codes expire after 24 hours and become invalid after a single use. Invited users must sign in and explicitly confirm before joining, and then receive read/write access to that shared budget. Your personal budget always remains separate.</p>
+      <h2>6. When you share a budget</h2>
+      <p>When you invite someone to a cloud budget, Overs generates a random 8-digit one-time code. Only a cryptographic SHA-256 hash of the code is stored. Codes expire automatically after 24 hours, work only once, and are protected by rate-limiting.</p>
+      <p>Invited users must sign in and explicitly confirm before joining. Members of a shared budget can view, add, edit, and delete all entries in that shared budget — including income, expenses, savings, people, and departments. Other members also see your display name (and your email address only if you have not set a display name). Your other private budgets always remain completely separate.</p>
 
-      <h2>7. Security</h2>
-      <p>All network traffic is encrypted using HTTPS/TLS. Database access is enforced with authentication and Row Level Security (RLS), ensuring personal cloud data is only accessible to the account owner and shared budget data is only accessible to members of that budget.</p>
+      <h2>7. Security & internal access</h2>
+      <p>All network traffic is encrypted using HTTPS/TLS. Authentication tokens are stored encrypted in iOS Keychain (locked to the device). Database access is enforced with authentication and Row Level Security (RLS), ensuring private cloud data is only accessible to the account owner and shared budget data is only accessible to members of that budget.</p>
+      <p>Nobody at Overs reads or browses your budgets during normal operation. Technical database access is strictly restricted and only used when required to troubleshoot technical issues or when you explicitly ask for assistance.</p>
 
-      <h2>8. Retention, export & account deletion</h2>
-      <p>You can export all your data as JSON at any time from inside the app (<em>Menu → Data & privacy → Export my data</em>).</p>
+      <h2>8. Retention, backups, export & account deletion</h2>
+      <p>We do not keep personal data longer than necessary:</p>
+      <ul>
+        <li><strong>Account & cloud data:</strong> retained while your account is active, and immediately removed from the production database when you delete your account.</li>
+        <li><strong>Database backups:</strong> Supabase maintains automated backups for disaster recovery. Backups are automatically overwritten after a short retention window (typically 7–30 days). If a backup ever has to be restored, previously deleted accounts are deleted again.</li>
+        <li><strong>Invite codes:</strong> unused codes expire after 24 hours. Used codes are kept only in hashed form with the budget until the budget is deleted, and references to your user ID are cleared upon account deletion.</li>
+        <li><strong>Support & feedback emails:</strong> emails sent to <code>hei@</code>, <code>support@</code>, or <code>privacy@oversfinance.no</code> are deleted once resolved and no later than 12 months, unless longer retention is required by law.</li>
+      </ul>
+      <p>You can export your data at any time inside the app (<em>Menu → Import budget & data</em>): as <strong>JSON</strong> (all accessible budgets) or as <strong>CSV</strong> (active budget, ready for Excel and Numbers).</p>
       <p>You can permanently delete your account inside the app (<em>Menu → Account & cloud → Delete account</em>). Upon deletion:</p>
       <ul>
-        <li>your personal cloud data, profile, and shared budget memberships are permanently removed,</li>
+        <li>your personal cloud data, profile, local device caches, and shared budget memberships are permanently removed,</li>
         <li>if you signed in with Apple, your Sign in with Apple authorization token is revoked with Apple,</li>
-        <li>if you own a shared budget with other members, those members must be removed (or the budget deleted) before deleting your account.</li>
+        <li>if you own a shared budget with other members, those members must be removed (or the budget deleted) first under <em>Menu → Budgets</em>.</li>
       </ul>
       <p>Locally cached data on other devices must be cleared directly on those devices (or by uninstalling the app).</p>
 
       <h2>9. Third-party sharing</h2>
-      <p>Overs never sells personal data and does not share data for advertising. Data is only shared with the processors listed in section 5, with people you explicitly invite into a shared budget, or where required by law.</p>
+      <p>Overs never sells personal data, never shares data for advertising or marketing, and never sends your budgets to third-party AI services. Data is only shared with the processors listed in section 5, with people you explicitly invite into a shared budget, or where required by law.</p>
 
-      <h2>10. Your rights</h2>
-      <p>Under the GDPR and Norwegian privacy law, you have the right to access, rectify, erase, restrict, or port your data, and to object to processing where applicable. Contact <a href="mailto:privacy@oversfinance.no">privacy@oversfinance.no</a>. You also have the right to lodge a complaint with your supervisory authority (in Norway: <a href="https://www.datatilsynet.no/en/" rel="noopener">Datatilsynet</a>).</p>
+      <h2>10. Age requirement</h2>
+      <p>Overs is intended for users aged 13 and over in Norway (Norwegian Personal Data Act § 5) or the applicable minimum digital consent age in your EEA country. If you are below that age, a parent or guardian must consent before you create an account with cloud sync.</p>
 
-      <h2>11. Changes</h2>
-      <p>We update this policy whenever features, providers, or data practices change and revise the date at the top. The current version is always available at <a href="https://oversfinance.no/en/privacy">oversfinance.no/en/privacy</a> and inside the app.</p>
+      <h2>11. Your rights</h2>
+      <p>Under the GDPR and Norwegian privacy law, you have the right to access, rectify, erase, restrict, or port your data, to withdraw consent, and to object to processing based on legitimate interest. Most actions are available directly in the app (editing, export, and account deletion); for any other request, email <a href="mailto:privacy@oversfinance.no">privacy@oversfinance.no</a>. You also have the right to lodge a complaint with your supervisory authority (in Norway: <a href="https://www.datatilsynet.no/en/" rel="noopener">Datatilsynet</a>).</p>
+
+      <h2>12. Changes</h2>
+      <p>We update this policy whenever features, providers, or data practices change and revise the date and version number at the top. The current version is always available at <a href="https://oversfinance.no/en/privacy">oversfinance.no/en/privacy</a> and inside the app under <em>Menu → About Overs</em>.</p>
     </article>
   </main>
 

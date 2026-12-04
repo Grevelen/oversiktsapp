@@ -888,7 +888,7 @@ export function buildInsights(
           ),
       icon: "wallet-outline",
       target: "Sparing",
-      kind: "action",
+      kind: "observation",
       priority: 30,
       reason: isBusiness
         ? tr(
