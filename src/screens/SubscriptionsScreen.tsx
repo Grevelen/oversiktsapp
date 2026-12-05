@@ -1,13 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View } from "react-native";
 import type {
   ItemGroup,
   Person,
@@ -15,7 +7,7 @@ import type {
   SortMode,
   Subscription,
 } from "../domain/types";
-import { countText, fmtPct, kr, periodLabel } from "../domain/formatters";
+import { countText, kr, periodLabel } from "../domain/formatters";
 import { subIcon } from "../domain/catalogs";
 import {
   buildDisplayEntries,
@@ -30,20 +22,17 @@ import {
   getSelectedFilterIds,
   isSharedItem,
 } from "../domain/statisticsEngine";
-import {
-  MODAL_SUPPORTED_ORIENTATIONS,
-  useResponsiveLayout,
-} from "../hooks/useResponsiveLayout";
 import { useI18n } from "../i18n";
-import { C } from "../theme/colors";
-import { S } from "../theme/styles";
 import {
   EmptyState,
-  FactRow,
   Section,
   SortControl,
   Summary,
 } from "../components/Common";
+import {
+  BudgetDetailModal,
+  type SelectedBudgetDetail,
+} from "../components/BudgetDetailModal";
 import {
   DraggableEntryItem,
   useDraggableEntries,
@@ -77,7 +66,6 @@ export function SubscriptionsScreen({
   edit: (id: string) => void;
 }) {
   const { tr, trCat, locale } = useI18n();
-  const { dialogRootStyle, dialogCardStyle } = useResponsiveLayout();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {},
@@ -407,186 +395,57 @@ export function SubscriptionsScreen({
         onDissolve={organization.onDissolveGroup}
       />
 
-      <Modal
-        visible={selected !== null}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
-        onRequestClose={() => setSelectedId(null)}
-      >
-        <View style={[S.insuranceModalRoot, dialogRootStyle]}>
-          <Pressable
-            style={S.insuranceModalBackdrop}
-            onPress={() => setSelectedId(null)}
-          />
-          {selected ? (
-            <View style={[S.insuranceModalCard, dialogCardStyle]}>
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={S.insuranceModalContent}
-              >
-                <View style={S.modalHead}>
-                  <View style={S.flex}>
-                    <Text style={S.greenKicker}>
-                      {tr("ABONNEMENT", "SUBSCRIPTION")}
-                    </Text>
-                    <Text style={S.modalTitle}>{trCat(selected.name)}</Text>
-                  </View>
-                  <Pressable
-                    onPress={() => setSelectedId(null)}
-                    accessibilityRole="button"
-                    accessibilityLabel={tr("Lukk", "Close")}
-                    style={({ pressed }) => [
-                      S.closeCircle,
-                      pressed && S.pressedSoft,
-                    ]}
-                  >
-                    <Ionicons name="close" size={21} color={C.ink} />
-                  </Pressable>
-                </View>
-                <View style={S.insProviderRow}>
-                  <View style={S.insProviderIcon}>
-                    <Ionicons
-                      name={subIcon(selected.name, selected.category)}
-                      size={22}
-                      color={C.green}
-                    />
-                  </View>
-                  <View style={S.flex}>
-                    <Text style={S.insEyebrow}>
-                      {tr("KATEGORI", "CATEGORY")}
-                    </Text>
-                    <Text style={S.insProvider}>
-                      {trCat(selected.category)}
-                    </Text>
-                  </View>
-                </View>
-                <View style={S.insPricePanel}>
-                  <View style={S.flex}>
-                    <Text style={[S.insEyebrow, { color: C.heroMuted }]}>
-                      {tr("PRIS", "PRICE")}
-                    </Text>
-                    <Text
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.75}
-                      style={S.insPrice}
-                    >
-                      {kr(
-                        Math.round(
-                          annual ? selected.monthly * 12 : selected.monthly,
-                        ),
-                      )}
-                      <Text style={S.insPriceUnit}>
-                        /{annual ? tr("år", "yr") : tr("mnd", "mo")}
-                      </Text>
-                    </Text>
-                  </View>
-                  <View style={S.insAnnual}>
-                    <Text style={S.insAnnualLabel}>
-                      {annual
-                        ? tr("Per måned", "Per month")
-                        : tr("Per år", "Per year")}
-                    </Text>
-                    <Text style={S.insAnnualValue}>
-                      {kr(
-                        Math.round(
-                          annual ? selected.monthly : selected.monthly * 12,
-                        ),
-                      )}
-                    </Text>
-                  </View>
-                </View>
-                <View style={S.insSection}>
-                  <Text style={S.insSectionTitle}>
-                    {tr("Betaling", "Billing")}
-                  </Text>
-                  {selectedShare > 0 && selectedShare < 100 ? (
-                    <FactRow
-                      label={tr("Valgt andel", "Selected share")}
-                      value={`${fmtPct(selectedShare)} (${kr(Math.round(selected.monthly * (selectedShare / 100) * (annual ? 12 : 1)))}/${annual ? tr("år", "yr") : tr("mnd", "mo")})`}
-                    />
-                  ) : null}
-                  <FactRow
-                    label={tr("Registrert beløp", "Recorded amount")}
-                    value={`${kr(Math.round(selected.registeredAmount ?? selected.monthly))} • ${periodLabel(selected.registeredPeriod ?? "month", locale).toLowerCase()}`}
-                  />
-                  {selected.renewal ? (
-                    <FactRow
-                      label={tr(
-                        "Neste betaling / fornyelse",
-                        "Next billing / renewal",
-                      )}
-                      value={selected.renewal}
-                    />
-                  ) : null}
-                  {people.length > 0 ? (
-                    <FactRow
-                      label={tr("Tilknyttet", "Assigned to")}
-                      value={
-                        formatSplitsSummary(selected.splits, people) ||
-                        tr("Felles", "Shared")
-                      }
-                    />
-                  ) : null}
-                </View>
-                {selected.note ? (
-                  <View style={S.insSection}>
-                    <Text style={S.insSectionTitle}>{tr("Notat", "Note")}</Text>
-                    <Text style={S.insNoteText}>{selected.note}</Text>
-                  </View>
-                ) : null}
-                <View style={S.insBudgetTag}>
-                  <Ionicons name="checkmark-circle" size={17} color={C.green} />
-                  <Text style={S.insBudgetTagText}>
-                    {tr("Lagt til i budsjettet", "Included in your budget")}
-                  </Text>
-                </View>
-              </ScrollView>
-              <View style={S.popupStickyFooter}>
-                <Pressable
-                  onPress={() => {
-                    const id = selected.id;
-                    setSelectedId(null);
-                    if (Platform.OS === "ios") {
-                      setTimeout(() => edit(id), 180);
-                    } else {
-                      edit(id);
-                    }
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={tr("Rediger", "Edit")}
-                  style={({ pressed }) => [
-                    S.insEditAction,
-                    pressed && S.pressedSoft,
-                  ]}
-                >
-                  <Ionicons name="pencil-outline" size={18} color={C.green} />
-                  <Text style={S.insEditActionText}>
-                    {tr("Rediger", "Edit")}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    const current = selected;
-                    setSelectedId(null);
-                    del(current.id, trCat(current.name));
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={tr("Slett", "Delete")}
-                  style={({ pressed }) => [
-                    S.insDeleteAction,
-                    pressed && S.pressedSoft,
-                  ]}
-                >
-                  <Ionicons name="trash-outline" size={20} color={C.red} />
-                </Pressable>
-              </View>
-            </View>
-          ) : null}
-        </View>
-      </Modal>
+      <BudgetDetailModal
+        selected={
+          selected
+            ? ({
+                tone: "expense",
+                icon: subIcon(selected.name, selected.category),
+                title: trCat(selected.name),
+                subtitle: `${tr("Abonnement", "Subscription")} · ${trCat(selected.category)}`,
+                category: selected.category,
+                monthly: selected.monthly,
+                share: selectedShare,
+                details: [
+                  {
+                    label: tr("Registrert beløp", "Recorded amount"),
+                    value: `${kr(Math.round(selected.registeredAmount ?? selected.monthly))} · ${periodLabel(selected.registeredPeriod ?? "month", locale).toLowerCase()}`,
+                  },
+                  ...(selected.renewal
+                    ? [
+                        {
+                          label: tr(
+                            "Neste betaling / fornyelse",
+                            "Next billing / renewal",
+                          ),
+                          value: selected.renewal,
+                        },
+                      ]
+                    : []),
+                  ...(people.length > 0
+                    ? [
+                        {
+                          label: tr("Tilknyttet", "Assigned to"),
+                          value:
+                            formatSplitsSummary(selected.splits, people) ||
+                            tr("Felles", "Shared"),
+                        },
+                      ]
+                    : []),
+                ],
+                note: selected.note || undefined,
+                footerHint: tr(
+                  "Lagt til i budsjettet",
+                  "Included in your budget",
+                ),
+                onEdit: () => edit(selected.id),
+                onDelete: () => del(selected.id, trCat(selected.name)),
+              } satisfies SelectedBudgetDetail)
+            : null
+        }
+        annual={annual}
+        close={() => setSelectedId(null)}
+      />
     </>
   );
 }

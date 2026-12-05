@@ -260,6 +260,7 @@ export function BudgetScreen({
     );
     const displayName = hasOrigin ? x.origin! : trCat(x.category);
     return {
+      tone: "income",
       kicker: isBusiness
         ? tr("DRIFTSINNTEKT (EKS. MVA)", "OPERATING REVENUE (EXCL. VAT)")
         : tr("INNTEKT", "INCOME"),
@@ -332,13 +333,20 @@ export function BudgetScreen({
       manualItem?.origin &&
         manualItem.origin !== "Ikke oppgitt" &&
         manualItem.origin !== "Ikke registrert" &&
-        manualItem.origin !== "Not specified",
+        manualItem.origin !== "Not specified" &&
+        trCat(manualItem.origin).trim().toLowerCase() !==
+          trCat(x.name).trim().toLowerCase(),
     );
     const loanSplit =
       isDebtRow && manualItem
         ? getDebtItemSplit(manualItem, annual, share / 100)
         : null;
+    const interestPct =
+      loanSplit && loanSplit.hasSplit && loanSplit.total > 0
+        ? Math.round((loanSplit.interest / loanSplit.total) * 100)
+        : 0;
     return {
+      tone: isDebtRow ? "debt" : "expense",
       kicker: isDebtRow
         ? tr("LÅN OG GJELD", "LOANS & DEBT")
         : x.source === "insurance"
@@ -358,6 +366,10 @@ export function BudgetScreen({
       monthly: x.monthly,
       share,
       isOneTime,
+      debtSplit:
+        loanSplit && loanSplit.hasSplit
+          ? { interestPct, principalPct: Math.max(0, 100 - interestPct) }
+          : undefined,
       details: [
         ...(peopleTag
           ? [{ label: tr("Tilknyttet", "Assigned to"), value: peopleTag }]
@@ -466,6 +478,7 @@ export function BudgetScreen({
     const linkedGoal = data.goals.find((g) => g.id === x.sourceId);
     const peopleTag = peopleBadgeFor(x.splits);
     return {
+      tone: "saving",
       kicker: isBusiness
         ? tr("AVSETNING / KONTO", "RESERVE / ACCOUNT")
         : tr("SPARING (EGENKAPITAL)", "SAVINGS (EQUITY)"),

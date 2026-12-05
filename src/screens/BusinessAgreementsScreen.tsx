@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type {
   Insurance,
@@ -17,7 +10,6 @@ import type {
 import {
   countText,
   dateText,
-  fmtPct,
   getCurrencyMeta,
   kr,
   parseDate,
@@ -32,14 +24,14 @@ import {
   getSelectedFilterIds,
   isSharedItem,
 } from "../domain/statisticsEngine";
-import {
-  MODAL_SUPPORTED_ORIENTATIONS,
-  useResponsiveLayout,
-} from "../hooks/useResponsiveLayout";
 import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
-import { EmptyState, FactRow, Summary } from "../components/Common";
+import { EmptyState, Summary } from "../components/Common";
+import {
+  BudgetDetailModal,
+  type SelectedBudgetDetail,
+} from "../components/BudgetDetailModal";
 import { GestureBudgetLine } from "../components/GestureBudgetLine";
 
 export type AgreementFilter = "all" | "software" | "insurance" | "renewals";
@@ -101,7 +93,6 @@ export function BusinessAgreementsScreen({
   delInsurance: (id: string, title: string) => void;
 }) {
   const { tr, trCat, locale, currency } = useI18n();
-  const { dialogRootStyle, dialogCardStyle } = useResponsiveLayout();
   const [filter, setFilter] = useState<AgreementFilter>("all");
   const [selectedRef, setSelectedRef] = useState<{
     kind: "subscription" | "insurance";
@@ -627,264 +618,140 @@ export function BusinessAgreementsScreen({
       )}
 
       {/* Detail modal for either Subscription or Insurance */}
-      <Modal
-        visible={selected !== null}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
-        onRequestClose={() => setSelectedRef(null)}
-      >
-        <View style={[S.insuranceModalRoot, dialogRootStyle]}>
-          <Pressable
-            style={S.insuranceModalBackdrop}
-            onPress={() => setSelectedRef(null)}
-          />
-          {selected ? (
-            <View style={[S.insuranceModalCard, dialogCardStyle]}>
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={S.insuranceModalContent}
-              >
-                <View style={S.modalHead}>
-                  <View style={S.flex}>
-                    <Text style={S.greenKicker}>
-                      {selected.kind === "subscription"
-                        ? tr("PROGRAMVARE / AVTALE", "SOFTWARE / SERVICE")
-                        : tr("BEDRIFTSFORSIKRING", "BUSINESS INSURANCE")}
-                    </Text>
-                    <Text style={S.modalTitle}>
-                      {selected.kind === "subscription"
-                        ? trCat(selected.item.name)
-                        : trCat(selected.item.type)}
-                    </Text>
-                  </View>
-                  <Pressable
-                    onPress={() => setSelectedRef(null)}
-                    accessibilityRole="button"
-                    accessibilityLabel={tr("Lukk", "Close")}
-                    style={({ pressed }) => [
-                      S.closeCircle,
-                      pressed && S.pressedSoft,
-                    ]}
-                  >
-                    <Ionicons name="close" size={21} color={C.ink} />
-                  </Pressable>
-                </View>
-
-                <View style={S.insProviderRow}>
-                  <View style={S.insProviderIcon}>
-                    <Ionicons
-                      name={
-                        selected.kind === "subscription"
-                          ? subIcon(selected.item.name, selected.item.category)
-                          : insIcon(selected.item.type)
-                      }
-                      size={22}
-                      color={C.green}
-                    />
-                  </View>
-                  <View style={S.flex}>
-                    <Text style={S.insEyebrow}>
-                      {selected.kind === "subscription"
-                        ? tr("KATEGORI", "CATEGORY")
-                        : tr("SELSKAP", "PROVIDER")}
-                    </Text>
-                    <Text style={S.insProvider}>
-                      {selected.kind === "subscription"
-                        ? trCat(selected.item.category)
-                        : selected.item.provider === "Ikke registrert"
-                          ? tr("Ikke registrert", "Not recorded")
-                          : selected.item.provider}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={S.insPricePanel}>
-                  <View style={S.flex}>
-                    <Text style={[S.insEyebrow, { color: C.heroMuted }]}>
-                      {tr("KOSTNAD (EKS. MVA)", "COST (EXCL. VAT)")}
-                    </Text>
-                    <Text
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.75}
-                      style={S.insPrice}
-                    >
-                      {kr(
-                        Math.round(
-                          annual
-                            ? selected.item.monthly * 12
-                            : selected.item.monthly,
+      <BudgetDetailModal
+        selected={
+          selected
+            ? (() => {
+                const isSub = selected.kind === "subscription";
+                const providerLabel =
+                  !isSub &&
+                  selected.item.provider &&
+                  selected.item.provider !== "Ikke registrert"
+                    ? selected.item.provider
+                    : null;
+                const detail: SelectedBudgetDetail = {
+                  tone: "expense",
+                  icon: isSub
+                    ? subIcon(selected.item.name, selected.item.category)
+                    : insIcon(selected.item.type),
+                  title: isSub
+                    ? trCat(selected.item.name)
+                    : trCat(selected.item.type),
+                  subtitle: isSub
+                    ? `${tr("Programvare / avtale", "Software / service")} · ${trCat(selected.item.category)}`
+                    : providerLabel
+                      ? `${tr("Bedriftsforsikring", "Business insurance")} · ${providerLabel}`
+                      : tr("Bedriftsforsikring", "Business insurance"),
+                  category: isSub ? selected.item.category : "Forsikringer",
+                  monthly: selected.item.monthly,
+                  share: selected.share,
+                  details: [
+                    {
+                      label: tr("Registrert beløp", "Recorded amount"),
+                      value: `${kr(Math.round(selected.item.registeredAmount ?? selected.item.monthly))} · ${periodLabel(selected.item.registeredPeriod ?? "month", locale).toLowerCase()}`,
+                    },
+                    ...(providerLabel
+                      ? [
+                          {
+                            label: tr("Selskap", "Provider"),
+                            value: providerLabel,
+                          },
+                        ]
+                      : []),
+                    ...(isSub && selected.item.renewal
+                      ? [
+                          {
+                            label: tr(
+                              "Neste betaling / fornyelse",
+                              "Next billing / renewal",
+                            ),
+                            value: selected.item.renewal,
+                          },
+                        ]
+                      : []),
+                    ...(!isSub &&
+                    (selected.item.coverage || selected.item.coverageType)
+                      ? [
+                          {
+                            label: tr("Dekning", "Coverage"),
+                            value:
+                              selected.item.coverage ||
+                              selected.item.coverageType ||
+                              "",
+                          },
+                        ]
+                      : []),
+                    ...(!isSub &&
+                    (selected.item.expiryDate || selected.item.renewal)
+                      ? [
+                          {
+                            label: tr("Fornyelse", "Renewal"),
+                            value:
+                              selected.item.expiryDate ||
+                              selected.item.renewal ||
+                              "",
+                          },
+                        ]
+                      : []),
+                    ...(!isSub && selected.item.deductible
+                      ? [
+                          {
+                            label: tr("Egenandel", "Deductible"),
+                            value: selected.item.deductible,
+                          },
+                        ]
+                      : []),
+                    ...(!isSub && selected.item.insuredValue
+                      ? [
+                          {
+                            label: tr("Forsikringssum", "Insured value"),
+                            value: `${selected.item.insuredValue} ${selected.item.insuredValueUnit === "G" && currency === "NOK" ? "G" : currencySymbol}`,
+                          },
+                        ]
+                      : []),
+                    ...(people.length > 0
+                      ? [
+                          {
+                            label: tr(
+                              "Avdeling / tilknyttet",
+                              "Dept / assigned to",
+                            ),
+                            value:
+                              formatSplitsSummary(
+                                selected.item.splits,
+                                people,
+                              ) || tr("Felles", "Shared"),
+                          },
+                        ]
+                      : []),
+                  ],
+                  note: selected.item.note || undefined,
+                  footerHint: tr(
+                    "Inngår i driftskostnader på Resultat",
+                    "Included in operating costs on Result",
+                  ),
+                  onEdit: () =>
+                    isSub
+                      ? editSubscription(selected.item.id)
+                      : editInsurance(selected.item.id),
+                  onDelete: () =>
+                    isSub
+                      ? delSubscription(
+                          selected.item.id,
+                          trCat(selected.item.name),
+                        )
+                      : delInsurance(
+                          selected.item.id,
+                          trCat(selected.item.type),
                         ),
-                      )}
-                      <Text style={S.insPriceUnit}>
-                        /{annual ? tr("år", "yr") : tr("mnd", "mo")}
-                      </Text>
-                    </Text>
-                  </View>
-                  <View style={S.insAnnual}>
-                    <Text style={S.insAnnualLabel}>
-                      {annual
-                        ? tr("Per måned", "Per month")
-                        : tr("Per år", "Per year")}
-                    </Text>
-                    <Text style={S.insAnnualValue}>
-                      {kr(
-                        Math.round(
-                          annual
-                            ? selected.item.monthly
-                            : selected.item.monthly * 12,
-                        ),
-                      )}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={S.insSection}>
-                  <Text style={S.insSectionTitle}>
-                    {tr("Avtaledetaljer", "Agreement details")}
-                  </Text>
-                  {selected.share > 0 && selected.share < 100 ? (
-                    <FactRow
-                      label={tr("Valgt andel", "Selected share")}
-                      value={`${fmtPct(selected.share)} (${kr(Math.round(selected.item.monthly * (selected.share / 100) * (annual ? 12 : 1)))}/${annual ? tr("år", "yr") : tr("mnd", "mo")})`}
-                    />
-                  ) : null}
-                  <FactRow
-                    label={tr("Registrert beløp", "Recorded amount")}
-                    value={`${kr(Math.round(selected.item.registeredAmount ?? selected.item.monthly))} • ${periodLabel(selected.item.registeredPeriod ?? "month", locale).toLowerCase()}`}
-                  />
-                  {selected.kind === "subscription" && selected.item.renewal ? (
-                    <FactRow
-                      label={tr(
-                        "Neste betaling / fornyelse",
-                        "Next billing / renewal",
-                      )}
-                      value={selected.item.renewal}
-                    />
-                  ) : null}
-                  {selected.kind === "insurance" ? (
-                    <>
-                      {selected.item.coverage || selected.item.coverageType ? (
-                        <FactRow
-                          label={tr("Dekning", "Coverage")}
-                          value={
-                            selected.item.coverage ||
-                            selected.item.coverageType ||
-                            ""
-                          }
-                        />
-                      ) : null}
-                      {selected.item.expiryDate || selected.item.renewal ? (
-                        <FactRow
-                          label={tr("Fornyelse", "Renewal")}
-                          value={
-                            selected.item.expiryDate ||
-                            selected.item.renewal ||
-                            ""
-                          }
-                        />
-                      ) : null}
-                      {selected.item.deductible ? (
-                        <FactRow
-                          label={tr("Egenandel", "Deductible")}
-                          value={selected.item.deductible}
-                        />
-                      ) : null}
-                      {selected.item.insuredValue ? (
-                        <FactRow
-                          label={tr("Forsikringssum", "Insured value")}
-                          value={`${selected.item.insuredValue} ${selected.item.insuredValueUnit === "G" && currency === "NOK" ? "G" : currencySymbol}`}
-                        />
-                      ) : null}
-                    </>
-                  ) : null}
-                  {people.length > 0 ? (
-                    <FactRow
-                      label={tr("Avdeling / tilknyttet", "Dept / assigned to")}
-                      value={
-                        formatSplitsSummary(selected.item.splits, people) ||
-                        tr("Felles", "Shared")
-                      }
-                    />
-                  ) : null}
-                </View>
-
-                {selected.item.note ? (
-                  <View style={S.insSection}>
-                    <Text style={S.insSectionTitle}>
-                      {tr("Notat", "Note")}
-                    </Text>
-                    <Text style={S.insNoteText}>{selected.item.note}</Text>
-                  </View>
-                ) : null}
-
-                <View style={S.insBudgetTag}>
-                  <Ionicons name="checkmark-circle" size={17} color={C.green} />
-                  <Text style={S.insBudgetTagText}>
-                    {tr(
-                      "Inngår i driftskostnader på Resultat",
-                      "Included in operating costs on Result",
-                    )}
-                  </Text>
-                </View>
-              </ScrollView>
-
-              <View style={S.popupStickyFooter}>
-                <Pressable
-                  onPress={() => {
-                    const current = selected;
-                    setSelectedRef(null);
-                    const openEditor = () =>
-                      current.kind === "subscription"
-                        ? editSubscription(current.item.id)
-                        : editInsurance(current.item.id);
-                    if (Platform.OS === "ios") {
-                      setTimeout(openEditor, 180);
-                    } else {
-                      openEditor();
-                    }
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={tr("Rediger", "Edit")}
-                  style={({ pressed }) => [
-                    S.insEditAction,
-                    pressed && S.pressedSoft,
-                  ]}
-                >
-                  <Ionicons name="pencil-outline" size={18} color={C.green} />
-                  <Text style={S.insEditActionText}>
-                    {tr("Rediger", "Edit")}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    const current = selected;
-                    setSelectedRef(null);
-                    if (current.kind === "subscription") {
-                      delSubscription(
-                        current.item.id,
-                        trCat(current.item.name),
-                      );
-                    } else {
-                      delInsurance(current.item.id, trCat(current.item.type));
-                    }
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={tr("Slett", "Delete")}
-                  style={({ pressed }) => [
-                    S.insDeleteAction,
-                    pressed && S.pressedSoft,
-                  ]}
-                >
-                  <Ionicons name="trash-outline" size={20} color={C.red} />
-                </Pressable>
-              </View>
-            </View>
-          ) : null}
-        </View>
-      </Modal>
+                };
+                return detail;
+              })()
+            : null
+        }
+        annual={annual}
+        close={() => setSelectedRef(null)}
+      />
     </>
   );
 }

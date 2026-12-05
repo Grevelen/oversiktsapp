@@ -302,6 +302,7 @@ export function BusinessRevenueScreen({
     );
     const displayName = hasOrigin ? x.origin! : trCat(x.category);
     return {
+      tone: "income",
       kicker: tr("DRIFTSINNTEKT (EKS. MVA)", "OPERATING REVENUE (EXCL. VAT)"),
       icon: incomeIcon(x.category),
       title: displayName,
