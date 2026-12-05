@@ -18,7 +18,6 @@ import { useI18n } from "../i18n";
 import { C } from "../theme/colors";
 import { S } from "../theme/styles";
 import { applyBrandTypography } from "../theme/typography";
-import { SheetHandle } from "./Common";
 import { GlassCloseButton } from "./LiquidGlass";
 
 export type DetailTone = "income" | "expense" | "debt" | "saving" | "neutral";
@@ -101,8 +100,7 @@ export function BudgetDetailModal({
   close: () => void;
 }) {
   const { tr, trCat, locale } = useI18n();
-  const { insets, modalHorizontalInsets, sheetContainerStyle } =
-    useResponsiveLayout();
+  const { dialogRootStyle, dialogCardStyle } = useResponsiveLayout();
 
   const hasPartialShare =
     selected !== null &&
@@ -197,17 +195,16 @@ export function BudgetDetailModal({
     <Modal
       visible={!!selected}
       transparent
-      animationType="slide"
+      animationType="fade"
       statusBarTranslucent
       supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       onRequestClose={close}
     >
-      <View style={[S.sortModalRoot, modalHorizontalInsets]}>
-        <Pressable style={S.sortBackdrop} onPress={close} />
+      <View style={[S.insuranceModalRoot, dialogRootStyle]}>
+        <Pressable style={S.insuranceModalBackdrop} onPress={close} />
         {selected ? (
-          <View style={[DS.sheet, sheetContainerStyle]}>
+          <View style={[DS.dialog, dialogCardStyle]}>
             <View style={DS.topBar}>
-              <SheetHandle />
               <View style={DS.closeRow}>
                 <GlassCloseButton
                   onPress={close}
@@ -220,9 +217,7 @@ export function BudgetDetailModal({
               showsVerticalScrollIndicator={false}
               contentContainerStyle={[
                 DS.scrollContent,
-                !hasActions && {
-                  paddingBottom: Math.max(24, insets.bottom + 14),
-                },
+                !hasActions && { paddingBottom: 22 },
               ]}
             >
               {/* Centered Wallet Hero */}
@@ -403,12 +398,7 @@ export function BudgetDetailModal({
 
             {/* Always-visible compact sticky footer */}
             {hasActions ? (
-              <View
-                style={[
-                  DS.stickyFooter,
-                  { paddingBottom: Math.max(16, insets.bottom + 8) },
-                ]}
-              >
+              <View style={DS.stickyFooter}>
                 {selected.onEdit ? (
                   <Pressable
                     onPress={() => deferAfterClose(selected.onEdit)}
@@ -462,22 +452,25 @@ export function BudgetDetailModal({
 
 const DS = StyleSheet.create(
   applyBrandTypography({
-    sheet: {
+    dialog: {
       backgroundColor: C.surface,
-      borderTopLeftRadius: 28,
-      borderTopRightRadius: 28,
-      maxHeight: "88%",
+      borderRadius: 26,
+      maxHeight: "82%",
       width: "100%",
       overflow: "hidden",
+      shadowColor: C.ink,
+      shadowOpacity: 0.16,
+      shadowRadius: 24,
+      shadowOffset: { width: 0, height: 10 },
+      elevation: 10,
     },
     topBar: {
-      paddingTop: 10,
-      paddingHorizontal: 18,
+      paddingTop: 14,
+      paddingHorizontal: 16,
     },
     closeRow: {
       flexDirection: "row",
       justifyContent: "flex-end",
-      marginTop: -4,
     },
     scrollContent: {
       paddingHorizontal: 20,
@@ -485,7 +478,7 @@ const DS = StyleSheet.create(
     },
     hero: {
       alignItems: "center",
-      marginTop: -10,
+      marginTop: -12,
       marginBottom: 18,
     },
     iconTile: {
@@ -644,8 +637,8 @@ const DS = StyleSheet.create(
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
-      paddingHorizontal: 20,
-      paddingTop: 11,
+      paddingHorizontal: 18,
+      paddingVertical: 12,
       borderTopWidth: 1,
       borderTopColor: C.cardHairline,
       backgroundColor: C.surface,
